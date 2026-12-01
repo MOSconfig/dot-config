@@ -1267,7 +1267,8 @@ tui_install() {
   if { [ -L "$dest" ] && [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; } || { [ ! -L "$dest" ] && [ -e "$dest" ]; }; then
     echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2
     # Only a regular file is checked (a FIFO or device could block the check); then reload for the base.
-    [ "$base_changed" = 1 ] && [ -f "$dest" ] && tui_reload "$app" "$App" "$var" "$dest"
+    [ "$base_changed" = 1 ] && [ -f "$dest" ] && { [ "$app" != apollo ] || tui_base_ok "$file" "$dest"; } \
+      && tui_reload "$app" "$App" "$var" "$dest"
     return 0
   fi
   # Both folders must be where they say (no link below $HOME), so neither can alias the other.
@@ -1284,7 +1285,7 @@ tui_install() {
   fi
   # apollo reads herdr's config as its base, so the overlay must never be a file herdr reads.
   if [ "$app" = apollo ] && ! tui_base_ok "$file" "$dest"; then
-    echo "Warning: ${name}: herdr's config could be $dest or $file (a link, alias or HERDR_CONFIG_PATH); left both alone." >&2; return 0
+    echo "Warning: ${name}: herdr is not on the setup install manages (HERDR_CONFIG_PATH or XDG_CONFIG_HOME set, or ~/.config/herdr/config.toml not install's link); left apollo alone." >&2; return 0
   fi
   mkdir -p "$state" || { echo "Warning: ${name}: could not create $state." >&2; return 0; }
   # The Settings screen writes a few values into FILE through the link; they are carried over. One
@@ -1333,7 +1334,7 @@ tui_install() {
     echo "Warning: ${name}: $file changed while install ran; kept it. Run install.sh again." >&2; return 0
   fi
   if [ "$app" = apollo ] && ! tui_base_ok "$file" "$dest"; then
-    rm -f "$tmp"; echo "Warning: ${name}: herdr's config could be $dest or $file (a link, alias or HERDR_CONFIG_PATH); left both alone." >&2; return 0
+    rm -f "$tmp"; echo "Warning: ${name}: herdr's setup changed while install ran; left apollo alone." >&2; return 0
   fi
   if [ "$same" = 1 ] && [ "$(stat -f '%Lp' "$file" 2>/dev/null || stat -c '%a' "$file")" = 644 ]; then
     rm -f "$tmp"
@@ -1452,28 +1453,22 @@ EOF
   chmod 644 "$out"
 }
 
-# tui_base_ok FILE...: true when no path herdr reads is, or could become, one of FILE. herdr reads
-# HERDR_CONFIG_PATH, else $XDG_CONFIG_HOME/herdr/config.toml, else ~/.config/herdr/config.toml (herdr
-# 0.9.5 src/config/io.rs config_path). All of them, plus herdr's state file: each that exists is a
-# regular file (no FIFO or device, which a check could block on) and is not the same file (-ef) as an
-# existing FILE; none is a dangling link; HERDR_CONFIG_PATH (when set) is absolute and exists; herdr's
-# folders hold no link. Nothing is made or deleted to test this.
-# shortcut: another process that retargets one of these between this test and the mv is not caught.
+# tui_base_ok FILE...: true only for the herdr setup install manages, where herdr reads exactly one
+# known file: HERDR_CONFIG_PATH and XDG_CONFIG_HOME unset (set, even empty, they move or replace that
+# path), ~/.config/herdr/config.toml is install's own link to herdr's state file, which is a regular
+# file, and no folder on the way holds a link. Then the apollo overlay (FILE) cannot be that file. Any
+# other setup is refused rather than reasoned about: herdr has more config paths than install should
+# guess at (debug builds, a temp folder, relative or empty XDG). Nothing is made or deleted to test this.
+# shortcut: another process that changes one of these between this test and the mv is not caught.
 tui_base_ok() {
-  local b f
+  local f hl hs
+  [ -z "${HERDR_CONFIG_PATH+x}" ] && [ -z "${XDG_CONFIG_HOME+x}" ] || return 1
+  hl="${HOME}/.config/herdr/config.toml"; hs="$(tui_state herdr)/config.toml"
   home_path_physical "${HOME}/.config/herdr" && home_path_physical "$(tui_state herdr)" || return 1
-  if [ -n "${HERDR_CONFIG_PATH:-}" ]; then
-    case "$HERDR_CONFIG_PATH" in /*) ;; *) return 1 ;; esac
-    [ -e "$HERDR_CONFIG_PATH" ] || return 1
-  fi
-  for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" \
-      ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME/herdr/config.toml"} ${HERDR_CONFIG_PATH:+"$HERDR_CONFIG_PATH"}; do
-    if [ -L "$b" ] && [ ! -e "$b" ]; then return 1; fi
-    [ -e "$b" ] || continue
-    [ -f "$b" ] || return 1
-    for f in "$@"; do
-      { [ -e "$f" ] && [ "$b" -ef "$f" ]; } && return 1
-    done
+  [ -L "$hl" ] && [ "$(readlink -n "$hl"; echo x)" = "$hs"x ] || return 1
+  [ -f "$hs" ] && [ ! -L "$hs" ] || return 1
+  for f in "$@"; do
+    { [ -e "$f" ] && [ "$f" -ef "$hs" ]; } && return 1
   done
   return 0
 }

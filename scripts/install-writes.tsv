@@ -69,7 +69,7 @@ tui_install	temp-only	rm -f "$tmp"
 tui_install	temp-only	rm -f "$tmp"
 tui_install	journaled	elif mv -f "$tmp" "$file"; then
 tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: could not update $file." >&2; return 0
-tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: herdr's config could be $dest or $file (a link, alias or HERDR_CONFIG_PATH); left both alone." >&2; return 0
+tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: herdr's setup changed while install ran; left apollo alone." >&2; return 0
 tui_install	temp-only	[ -e "$file" ] || rm -f "$snap"
 tui_install	temp-only	if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
 tui_install	temp-only	rm -f "$snap"

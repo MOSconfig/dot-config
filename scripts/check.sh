@@ -4617,23 +4617,38 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   out="$(perl -e 'alarm 20; exec @ARGV' bash -c 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1"; repo_root="$2"; herdr_tui_changed=1; apollo_tui_install' _ "$real_repo/install.sh" "$repo_root" 2>&1)" \
     || fail "a kept FIFO blocked install"
   [ -p "$D" ] && [ ! -s "$STUB_LOG" ] || fail "a kept FIFO was checked or reloaded: $(calls)"
-  # (5d) HERDR_CONFIG_PATH is herdr's: apollo still checks and reloads its own default session.
-  # A HERDR_CONFIG_PATH that names a missing file could become apollo's, so it must name one that exists.
-  fresh; stub herdr; stub apollo; printf 'onboarding = false\n' >"$t/herdr-other.toml"
-  HERDR_CONFIG_PATH="$t/herdr-other.toml" apollo_tui_install >/dev/null 2>&1
-  [ "$(calls | sed 's#|[^|]*/\.config\.toml\.[^|]*|#|TMP|#')" = "apollo|$t/herdr-other.toml|TMP|config check"$'\n'"apollo|$t/herdr-other.toml||server reload-config" ] \
-    || fail "HERDR_CONFIG_PATH changed apollo's check or reload: $(calls)"
+  # (5d) Only install's own herdr setup is trusted: any HERDR_CONFIG_PATH or XDG_CONFIG_HOME (even empty
+  # or relative), or a herdr config that is not install's link, leaves apollo alone with one warning.
+  for env in "HERDR_CONFIG_PATH=$t/herdr-other.toml" "HERDR_CONFIG_PATH=" "XDG_CONFIG_HOME=" "XDG_CONFIG_HOME=xdg"; do
+    fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1; printf 'onboarding = false\n' >"$t/herdr-other.toml"; : >"$STUB_LOG"
+    out="$(env "$env" bash -c 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1"; repo_root="$2"; apollo_tui_install' _ "$real_repo/install.sh" "$repo_root" 2>&1)"
+    [ ! -e "$F" ] && [ ! -L "$D" ] && [ ! -s "$STUB_LOG" ] && [ "$(grep -c '^Warning:' <<<"$out")" = 1 ] \
+      || fail "apollo ran with $env: $out / $(calls)"
+  done
+  # A parent folder link (an XDG herdr folder pointing at apollo's) is refused too, through XDG being set.
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1; mkdir -p "$t/x2" "$L"; ln -s "$L" "$t/x2/herdr"
+  XDG_CONFIG_HOME="$t/x2" apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote through an XDG herdr folder link"
+  rm -rf "$t/x2"
+  # A kept apollo file is not reloaded when herdr's setup is not the managed one (no check on a FIFO base).
+  fresh; stub herdr; stub apollo 'read -r _ <"$HERDR_CONFIG_PATH"'; herdr_tui_install >/dev/null 2>&1
+  mkdir -p "$L"; printf 'onboarding = false\n' >"$D"; mkfifo "$t/fifo"; : >"$STUB_LOG"
+  perl -e 'alarm 20; exec @ARGV' env HERDR_CONFIG_PATH="$t/fifo" bash -c 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1"; repo_root="$2"; herdr_tui_changed=1; apollo_tui_install' _ "$real_repo/install.sh" "$repo_root" >/dev/null 2>&1 \
+    || fail "a kept apollo file reloaded against a FIFO base"
+  [ ! -s "$STUB_LOG" ] || fail "a kept apollo file was checked against an unmanaged base: $(calls)"
+  rm -f "$t/fifo"
 
-  # (6) Apollo without herdr: no base file, the overlay still installs once apollo accepts it.
+  # (6) Apollo without install's herdr setup (no herdr, so no managed link): left alone with one warning.
   fresh; stub apollo
   out="$(apollo_tui_install 2>&1)" || fail "apollo without herdr failed: $out"
-  [ "$(readlink "$D")" = "$F" ] && [ ! -e "$HD" ] || fail "apollo without herdr was not installed: $out"
+  [ ! -e "$F" ] && [ ! -L "$D" ] && [ "$(grep -c '^Warning:' <<<"$out")" = 1 ] || fail "apollo ran without herdr's managed setup: $out"
 
   # (7) A rejected overlay is never installed; APOLLO_CONFIG_PATH elsewhere skips the reload.
-  fresh; stub apollo '[ "$1" = config ] && exit 1; exit 0'
+  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; stub apollo '[ "$1" = config ] && exit 1; exit 0'
   out="$(apollo_tui_install 2>&1)"
-  [ ! -e "$F" ] && [ ! -L "$D" ] && grep -q 'Warning:' <<<"$out" || fail "a rejected overlay was installed: $out"
-  fresh; stub apollo; APOLLO_CONFIG_PATH="$t/other.toml" apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] && grep -q 'rejected' <<<"$out" || fail "a rejected overlay was installed: $out"
+  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; stub apollo; : >"$STUB_LOG"
+  APOLLO_CONFIG_PATH="$t/other.toml" apollo_tui_install >/dev/null 2>&1
   ! grep -q reload-config "$STUB_LOG" || fail "reloaded an apollo that uses another config: $(calls)"
 
   # (8) Wiring: after herdr, through herdr_step; both wiki pages document it.
