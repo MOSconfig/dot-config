@@ -51,17 +51,55 @@ The generated file lives at `~/.local/state/dot-configs/herdr/config.toml`. `~/.
 | `green`, `yellow`, `red` | `colors.done`, `colors.working`, `colors.blocked` |
 | `blue`, `mauve`, `teal` | `ansi[4]`, `ansi[5]`, `ansi[6]` |
 
-The layout follows Apollo tmux: tab bar at the bottom, a zoom mark and an `HH:MM` clock on the right, no outer frame or gaps between panes, and symbol status marks.
+The layout follows Apollo tmux: tab bar at the bottom, a zoom mark and an `HH:MM` clock on the right, no outer frame or gaps between panes. New tabs open at once, without asking for a name.
+
+The sidebar is hidden: it takes no columns, and `prefix+b` shows or hides it. Herdr remembers your last `prefix+b` choice for each server and uses it over this setting at the next launch. So if the sidebar still shows on a machine that had used it, press `prefix+b` once; if it is already hidden, leave it. Install never touches Herdr's own files in `~/.local/state/herdr/`. At 64 columns or fewer, Herdr uses its narrow layout, with a 2-row header at the top.
+
+### Keys
+
+The keys follow [native tmux](Tmux.md) and RMUX. The prefix is `ctrl+q`; press it twice to send `ctrl+q` to the pane. `scripts/check.sh herdr` fails if `config/tmux/tmux.conf` or `config/rmux/rmux.conf` stops using `C-q`.
+
+| After `ctrl+q` | Action |
+|---|---|
+| `\|` / `-` | Split right / split down |
+| `c` | New tab |
+| `n` or `,` | Rename tab |
+| `Left` or `p` / `Right` | Previous / next tab |
+| `1`–`9` | Go to tab |
+| `&` | Close tab |
+| `h` `j` `k` `l` | Focus a pane |
+| `H` `J` `K` `L` | Resize a pane (one step per prefix) |
+| `o` | Next pane |
+| `;` or `Tab` | Last pane |
+| `x` / `z` | Close pane / zoom |
+| `v` or `[` | Copy mode |
+| `r` | Reload config |
+| `d` | Detach |
+| `$` | Rename workspace |
+| `w` or `s` | Workspace picker |
+| `?` | All keys |
+
+Herdr's own actions moved off the tmux keys: `R` resize mode, `S` settings, `O` the notification target, `alt+h/j/k/l` swap panes. Workspaces (`N` new, `D` close), `g` go to, `G` new worktree, `P` rename pane and `b` sidebar keep Herdr's keys.
+
+Herdr 0.9.5 cannot match two tmux keys:
+
+- No repeat like `bind -r`. Each resize or tab move needs the prefix again. For many steps, use resize mode: `ctrl+q R`, then hold `h/j/k/l`, then `Esc`.
+- No last window. `Tab` and `;` go to the last focused pane, which can be in another tab.
+
+### Settings changes are kept
+
+Herdr's Settings screen writes into this file through the link. Install keeps what it writes there: `theme.name`, `theme.auto_switch`, `ui.status_indicators`, `ui.sound.enabled` and `ui.toast.delivery`. Everything else comes from `herdr_tui_generate`. Install reads them as TOML with `python3` 3.11 or newer (`tomllib`). A file it cannot read, or a value outside the set Settings writes, keeps the current file with one warning and calls `herdr` zero times. If Settings saves while install runs, install keeps that save, warns, and picks it up on the next run. A save in the last moment before the replace is not caught, because Herdr's Settings screen takes no lock; after changing Settings, run `uu` again if install was running.
 
 Install never replaces your own Herdr TUI config:
 
 - It links `~/.config/herdr/config.toml` only when nothing is there. Any other file, link, or folder there is kept, with one warning. To switch, move it aside and rerun `./install.sh`.
 - It never writes through a link. If a link sits below your home folder on the way to `~/.config/herdr` or `~/.local/state/dot-configs/herdr`, it warns and changes nothing.
 - A missing or bad color in the theme warns and keeps the current file.
+- New content runs through `herdr config check` before it replaces the file. If herdr rejects it, or `herdr` is not installed, install keeps the current file (or links nothing on a first install) and warns.
 
-When it makes the link or the generated file changes, install runs `herdr config check` on that file, then `herdr server reload-config`. A failure only warns. If `HERDR_CONFIG_PATH` points to another file, it does not reload. An unchanged rerun does not call `herdr`.
+When it makes the link or the generated file changes, install then runs `herdr server reload-config`. A failure only warns. If `HERDR_CONFIG_PATH` points to another file, it does not reload. An unchanged rerun does not call `herdr`.
 
-To change the look, edit `themes/apollo.json` in herdr-config, or the token map in `herdr_tui_generate`. Edits to the generated file are lost on the next change.
+To change the look, edit `themes/apollo.json` in herdr-config, or the token map in `herdr_tui_generate`. To change a key, edit the `[keys]` block in `herdr_tui_generate`. Other edits to the generated file are lost on the next change.
 
 ## Agent hooks
 

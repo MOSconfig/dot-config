@@ -51,17 +51,55 @@ Herdr 不会通过链接加载 mod 的 `svg()` 和 `image()` 文件，这样图�
 | `green`、`yellow`、`red` | `colors.done`、`colors.working`、`colors.blocked` |
 | `blue`、`mauve`、`teal` | `ansi[4]`、`ansi[5]`、`ansi[6]` |
 
-布局跟随 Apollo tmux：标签栏在底部，右侧有缩放标记和 `HH:MM` 时钟，没有外框和窗格间隙，状态用符号标记。
+布局跟随 Apollo tmux：标签栏在底部，右侧有缩放标记和 `HH:MM` 时钟，没有外框和窗格间隙。新标签页立即打开，不询问名称。
+
+侧边栏是隐藏的：它不占任何列，`prefix+b` 显示或隐藏它。Herdr 会为每个服务器记住你上一次的 `prefix+b` 选择，并在下次启动时优先使用它。所以如果在以前用过侧边栏的机器上它仍然显示，按一次 `prefix+b`；如果它已经隐藏，就不用管。安装从不修改 Herdr 自己在 `~/.local/state/herdr/` 中的文件。宽度不超过 64 列时，Herdr 使用窄屏布局，顶部有两行标题。
+
+### 按键
+
+按键跟随[原生 tmux](Tmux-zh-CN.md) 和 RMUX。前缀是 `ctrl+q`；按两次会把 `ctrl+q` 发送给窗格。如果 `config/tmux/tmux.conf` 或 `config/rmux/rmux.conf` 不再使用 `C-q`，`scripts/check.sh herdr` 会失败。
+
+| 按 `ctrl+q` 后 | 操作 |
+|---|---|
+| `\|` / `-` | 向右分屏 / 向下分屏 |
+| `c` | 新标签页 |
+| `n` 或 `,` | 重命名标签页 |
+| `Left` 或 `p` / `Right` | 上一个 / 下一个标签页 |
+| `1`–`9` | 跳到标签页 |
+| `&` | 关闭标签页 |
+| `h` `j` `k` `l` | 切换窗格焦点 |
+| `H` `J` `K` `L` | 调整窗格大小（每次前缀一步） |
+| `o` | 下一个窗格 |
+| `;` 或 `Tab` | 上一个窗格 |
+| `x` / `z` | 关闭窗格 / 缩放 |
+| `v` 或 `[` | 复制模式 |
+| `r` | 重新加载配置 |
+| `d` | 分离 |
+| `$` | 重命名工作区 |
+| `w` 或 `s` | 工作区选择器 |
+| `?` | 全部按键 |
+
+Herdr 自己的操作已从 tmux 按键上移开：`R` 调整大小模式，`S` 设置，`O` 通知目标，`alt+h/j/k/l` 交换窗格。工作区（`N` 新建、`D` 关闭）、`g` 跳转、`G` 新建 worktree、`P` 重命名窗格和 `b` 侧边栏保留 Herdr 的按键。
+
+Herdr 0.9.5 无法对应两个 tmux 按键：
+
+- 没有类似 `bind -r` 的重复。每次调整大小或切换标签页都要再按一次前缀。需要多步时，用调整大小模式：`ctrl+q R`，然后按住 `h/j/k/l`，最后按 `Esc`。
+- 没有“上一个窗口”。`Tab` 和 `;` 跳到上一个获得焦点的窗格，它可能在另一个标签页中。
+
+### 保留设置中的修改
+
+Herdr 的设置界面会通过链接写入这个文件。安装会保留它写入的这些值：`theme.name`、`theme.auto_switch`、`ui.status_indicators`、`ui.sound.enabled` 和 `ui.toast.delivery`。其他内容都来自 `herdr_tui_generate`。安装用 `python3` 3.11 或更新版本（`tomllib`）按 TOML 读取它们。如果文件无法读取，或某个值不在设置界面会写入的范围内，安装会保留当前文件，输出一条警告，并且不调用 `herdr`。如果安装运行期间设置界面保存了修改，安装会保留这次保存，输出警告，并在下次运行时采用它。替换前最后一瞬间的保存不会被发现，因为 Herdr 的设置界面不加锁；如果修改设置时安装正在运行，请再运行一次 `uu`。
 
 安装从不替换你自己的 Herdr TUI 配置：
 
 - 只有 `~/.config/herdr/config.toml` 不存在时才创建链接。那里已有的文件、链接或文件夹都会保留，并输出一条警告。要切换，请先把它移走，再重新运行 `./install.sh`。
 - 从不通过链接写入。如果在家目录下通往 `~/.config/herdr` 或 `~/.local/state/dot-configs/herdr` 的路径上有链接，它会警告且不做任何修改。
 - 主题中缺少颜色或颜色无效时，会警告并保留当前文件。
+- 新内容在替换文件之前先经过 `herdr config check`。如果 herdr 拒绝它，或没有安装 `herdr`，安装会保留当前文件（首次安装时不创建链接），并输出警告。
 
-创建链接或生成的文件有变化时，安装会对该文件运行 `herdr config check`，然后运行 `herdr server reload-config`。失败只会警告。如果 `HERDR_CONFIG_PATH` 指向其他文件，则不重新加载。没有变化的重新运行不会调用 `herdr`。
+创建链接或生成的文件有变化时，安装随后运行 `herdr server reload-config`。失败只会警告。如果 `HERDR_CONFIG_PATH` 指向其他文件，则不重新加载。没有变化的重新运行不会调用 `herdr`。
 
-要修改外观，请编辑 herdr-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。对生成文件的修改会在下次变化时丢失。
+要修改外观，请编辑 herdr-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。要修改按键，请编辑 `herdr_tui_generate` 中的 `[keys]` 块。对生成文件的其他修改会在下次变化时丢失。
 
 ## Agent hook
 
