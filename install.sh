@@ -1464,8 +1464,9 @@ tui_base_ok() {
   local f hl hs
   [ -z "${HERDR_CONFIG_PATH+x}" ] && [ -z "${XDG_CONFIG_HOME+x}" ] || return 1
   # herdr uses HOME only when it is valid UTF-8 (else a temp folder), and a relative HOME moves every path.
+  # Plain printable ASCII is always valid UTF-8, so require that rather than judge UTF-8 validity.
   case "${HOME:-}" in /*) ;; *) return 1 ;; esac
-  printf '%s' "$HOME" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
+  ! printf '%s' "$HOME" | LC_ALL=C grep -q '[^ -~]' || return 1
   hl="${HOME}/.config/herdr/config.toml"; hs="$(tui_state herdr)/config.toml"
   home_path_physical "${HOME}/.config/herdr" && home_path_physical "$(tui_state herdr)" || return 1
   [ -L "$hl" ] && [ "$(readlink -n "$hl"; echo x)" = "$hs"x ] && [ "$hl" -ef "$hs" ] || return 1

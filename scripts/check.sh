@@ -4631,10 +4631,20 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   apollo_tui_install >/dev/null 2>&1
   [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo ran with a linked herdr folder"
   rm -f "$HOME/.config/herdr"; rm -rf "$t/herdr-real"
-  # A relative HOME is refused (herdr would resolve every path from its own folder).
+  # A relative HOME is refused, even when everything else would pass: the managed link's text and
+  # target both match from "." (a hard link where the relative link points), so only the HOME check stops it.
   fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1
-  ( cd "$HOME" && HOME=. apollo_tui_install >/dev/null 2>&1 )
-  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo ran with a relative HOME"
+  ( cd "$HOME" && rm -f .config/herdr/config.toml && ln -s ./.local/state/dot-configs/herdr/config.toml .config/herdr/config.toml \
+    && mkdir -p .config/herdr/.local/state/dot-configs/herdr && ln .local/state/dot-configs/herdr/config.toml .config/herdr/.local/state/dot-configs/herdr/config.toml \
+    && HOME=. apollo_tui_install >/dev/null 2>&1 )
+  [ ! -e "$F" ] && [ ! -e "$HOME/.local/state/dot-configs/apollo" ] && [ ! -L "$D" ] || fail "apollo ran with a relative HOME"
+  # A HOME that is not plain printable ASCII is refused (herdr would not use a non-UTF-8 one).
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1
+  mkdir -p "$t/h\303\266me" 2>/dev/null; hn="$(printf '%s/h\303\266me' "$t")"; mkdir -p "$hn"
+  cp -R "$HOME/." "$hn/"; rm -f "$hn/.config/herdr/config.toml"; ln -s "$hn/.local/state/dot-configs/herdr/config.toml" "$hn/.config/herdr/config.toml"
+  HOME="$hn" apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$hn/.local/state/dot-configs/apollo" ] && [ ! -L "$hn/.config/apollo/config.toml" ] || fail "apollo ran with a non-ASCII HOME"
+  rm -rf "$hn"
   # A kept apollo file is not reloaded when herdr's setup is not the managed one (no check on a FIFO base).
   fresh; stub herdr; stub apollo 'read -r _ <"$HERDR_CONFIG_PATH"'; herdr_tui_install >/dev/null 2>&1
   mkdir -p "$L"; printf 'onboarding = false\n' >"$D"; mkfifo "$t/fifo"; : >"$STUB_LOG"
