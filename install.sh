@@ -1099,12 +1099,12 @@ herdr_install_prepare() {
 tui_state() { printf '%s\n' "${HOME}/.local/state/dot-configs/$1"; }
 
 # herdr_tui_settings LIVE: print the values Herdr's Settings screen writes into config.toml (through the
-# link) as TOML values "name auto indicators sound toast", "-" for one LIVE lacks. A missing LIVE prints
+# link) as TOML values "name auto indicators sound toast onboarding", "-" for one LIVE lacks. A missing LIVE prints
 # all "-". 1 when LIVE exists but cannot be read as TOML (needs python3 3.11+ for tomllib), or holds a
 # value outside the set that screen writes; see wiki/Herdr.md.
 herdr_tui_settings() {
   local live="$1"
-  [ -e "$live" ] || [ -L "$live" ] || { echo "- - - - -"; return 0; }
+  [ -e "$live" ] || [ -L "$live" ] || { echo "- - - - - -"; return 0; }
   have_cmd python3 || return 1
   python3 -I - "$live" <<'PY'
 import json, sys
@@ -1122,7 +1122,8 @@ rules = [(("theme", "name"), lambda v: isinstance(v, str) and v in themes),
          (("theme", "auto_switch"), lambda v: isinstance(v, bool)),
          (("ui", "status_indicators"), lambda v: v in ("dots", "symbols")),
          (("ui", "sound", "enabled"), lambda v: isinstance(v, bool)),
-         (("ui", "toast", "delivery"), lambda v: v in ("off", "herdr", "terminal", "system"))]
+         (("ui", "toast", "delivery"), lambda v: v in ("off", "herdr", "terminal", "system")),
+         (("onboarding",), lambda v: isinstance(v, bool))]
 out = []
 for path, ok in rules:
     v = cfg
@@ -1161,8 +1162,8 @@ herdr_tui_generate() {
   local accent chrome surface selected hover dim muted foreground done working blocked blue mauve teal
   read -r accent chrome surface selected hover dim muted foreground done working blocked blue mauve teal <<<"$colors"
   settings="$(herdr_tui_settings "$live")" || return 1
-  local name auto indicators sound toast
-  read -r name auto indicators sound toast <<<"$settings"
+  local name auto indicators sound toast onboarding
+  read -r name auto indicators sound toast onboarding <<<"$settings"
   [ "$name" != - ] || name='"gruvbox"'
   [ "$auto" != - ] || auto=false
   [ "$indicators" != - ] || indicators='"dots"'
@@ -1259,13 +1260,12 @@ tui_install() {
   tui_last_changed=0
   local live="${HOME}/.config/${app}" state dest file theme="${repo_root}/config/herdr/themes/apollo.json" tmp made=0 changed=0 same
   state="$(tui_state "$app")"; dest="${live}/config.toml"; file="${state}/config.toml"
-  # Ownership first: only a missing DEST or our exact link (byte for byte) is ours.
-  if [ -L "$dest" ]; then
-    if [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-      echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2; return 0
-    fi
-  elif [ -e "$dest" ]; then
-    echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2; return 0
+  # Ownership first: only a missing DEST or our exact link (byte for byte) is ours. A DEST we keep still
+  # gets a reload when the base it merges over changed (apollo).
+  if { [ -L "$dest" ] && [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; } || { [ ! -L "$dest" ] && [ -e "$dest" ]; }; then
+    echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2
+    [ "$base_changed" = 1 ] && tui_reload "$app" "$App" "$var" "$dest"
+    return 0
   fi
   # Both folders must be where they say (no link below $HOME), so neither can alias the other.
   # shortcut: a process that changes these folders or DEST while install runs (between a check and the
@@ -1353,9 +1353,17 @@ tui_install() {
   if [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
     echo "Warning: $dest changed during install; the running ${App} was not reloaded." >&2; return 0
   fi
+  # New bytes were checked before they replaced the file; an unchanged file is checked before a reload.
+  [ "$changed" = 1 ] && tui_reload "$app" "$App" "$var" "$dest" checked || tui_reload "$app" "$App" "$var" "$dest"
+  return 0
+}
+
+# tui_reload APP App VAR DEST [checked]: reload APP's running server, after `APP config check` on DEST
+# (skipped with "checked"); not when VAR points to another file.
+tui_reload() {
+  local app="$1" App="$2" var="$3" dest="$4"
   have_cmd "$app" || return 0
-  # New bytes were checked before they replaced the file; a link to an unchanged file is checked here.
-  if [ "$changed" = 0 ] && ! ( export "$var=$dest"; "$app" config check ) >/dev/null 2>&1; then
+  if [ "${5:-}" != checked ] && ! ( export "$var=$dest"; "$app" config check ) >/dev/null 2>&1; then
     echo "Warning: ${app} config check failed for $dest; the running ${App} was not reloaded." >&2; return 0
   fi
   if [ -n "${!var:-}" ] && ! [ "${!var}" -ef "$dest" ]; then
@@ -1379,15 +1387,16 @@ apollo_tui_generate() {
   local accent chrome dim muted blocked blue
   read -r accent chrome dim muted blocked blue <<<"$colors"
   settings="$(herdr_tui_settings "$live")" || return 1
-  local name auto indicators sound toast
-  read -r name auto indicators sound toast <<<"$settings"
+  local name auto indicators sound toast onboarding
+  read -r name auto indicators sound toast onboarding <<<"$settings"
+  [ "$onboarding" != - ] || onboarding=false
   {
     # The tab bar follows config/tmux/tmux.conf with the Apollo tmux theme: tmux puts the bar color
     # behind inactive and activity tabs, and caps every pill.
     cat <<EOF &&
 # Generated by dot-configs install.sh from config/herdr/themes/apollo.json; do not edit.
 # apollo reads ~/.config/herdr/config.toml first, then this file. Settings changes here are kept.
-onboarding = false
+onboarding = ${onboarding}
 
 [ui]
 host_hyperlinks = "always"
@@ -1445,10 +1454,19 @@ tui_reads_base() {
   local f b
   for f in "$@"; do
     for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" "${HERDR_CONFIG_PATH:-}"; do
-      [ -n "$b" ] && [ "$f" -ef "$b" ] && return 0
+      [ -n "$b" ] || continue
+      # -ef needs both files to exist; a path that does not exist yet can still be the same one, so
+      # compare where each path resolves too (links followed, even a dangling one).
+      [ "$f" -ef "$b" ] && return 0
+      [ "$(tui_resolve "$f")" = "$(tui_resolve "$b")" ] && return 0
     done
   done
   return 1
+}
+
+# tui_resolve PATH: PATH with every link followed (a missing last part kept as named), absolute.
+tui_resolve() {
+  python3 -I -c 'import os, sys; print(os.path.realpath(os.path.abspath(sys.argv[1])))' "$1" 2>/dev/null || printf '%s\n' "$1"
 }
 
 # herdr_tui_changed: 1 when this run changed herdr's config, so apollo (which reads it) reloads too.

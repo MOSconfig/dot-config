@@ -4472,9 +4472,9 @@ run_apollo_tui_smoke() (
   cp "$real_repo/config/herdr/themes/apollo.json" "$repo_root/config/herdr/themes/apollo.json"
   theme="$repo_root/config/herdr/themes/apollo.json"
   mkdir -p "$t/bin"
-  # One stub log for both apps: "app|config env|args".
+  # One stub log for both apps: "app|HERDR_CONFIG_PATH|APOLLO_CONFIG_PATH|args".
   stub() { local app="$1"; shift
-    printf '%s\n' '#!/usr/bin/env bash' "printf '%s|%s|%s\n' $app \"\${HERDR_CONFIG_PATH:-}\${APOLLO_CONFIG_PATH:-}\" \"\$*\" >>\"\$STUB_LOG\"" "$@" >"$t/bin/$app"
+    printf '%s\n' '#!/usr/bin/env bash' "printf '%s|%s|%s|%s\n' $app \"\${HERDR_CONFIG_PATH:-}\" \"\${APOLLO_CONFIG_PATH:-}\" \"\$*\" >>\"\$STUB_LOG\"" "$@" >"$t/bin/$app"
     chmod +x "$t/bin/$app"; }
   # Only the stubs decide which of herdr and apollo exist; python3 (tomllib) and jq stay the caller's.
   ln -sf "$(command -v python3)" "$t/bin/python3"; ln -sf "$(command -v jq)" "$t/bin/jq"
@@ -4514,13 +4514,17 @@ PYT
   sed -n '/^apollo_tui_generate()/,/^}/p' install.sh | grep -Eiq '#[0-9a-f]{3,8}\b' && fail "the generator holds a color literal"
   # Settings values in LIVE are kept; a bad one refuses and leaves OUT alone.
   printf '%s\n' 'onboarding = false' '[ui]' 'status_indicators = "symbols"' '[theme]' 'name = "nord"' 'auto_switch = true' \
-    '[ui.toast]' 'delivery = "herdr"' >"$t/gen/live.toml"
+    '[ui.toast]' 'delivery = "herdr"' '[ui.sound]' 'enabled = false' >"$t/gen/live.toml"
   apollo_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" || fail "the generator refused valid Settings"
   python3 -I -c '
 import sys, tomllib
 c = tomllib.load(open(sys.argv[1], "rb"))
 assert c["ui"]["status_indicators"] == "symbols" and c["theme"] == {"name": "nord", "auto_switch": True}, c
-assert c["ui"]["toast"] == {"delivery": "herdr"} and "sound" not in c["ui"], c' "$t/gen/kept.toml" || fail "Settings were not kept"
+assert c["ui"]["toast"] == {"delivery": "herdr"} and c["ui"]["sound"] == {"enabled": False}, c
+assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were not kept"
+  printf '%s\n' 'onboarding = true' >"$t/gen/live.toml"
+  apollo_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" && grep -qx 'onboarding = true' "$t/gen/kept.toml" \
+    || fail "a saved onboarding choice was not kept"
   printf 'keep\n' >"$t/gen/out.toml"; printf '%s\n' '[theme]' 'name = "mine"' >"$t/gen/live.toml"
   ! apollo_tui_generate "$theme" "$t/gen/out.toml" "$t/gen/live.toml" 2>/dev/null && [ "$(cat "$t/gen/out.toml")" = keep ] \
     || fail "a bad Settings value was accepted"
@@ -4536,7 +4540,7 @@ assert c["ui"]["toast"] == {"delivery": "herdr"} and "sound" not in c["ui"], c' 
   herdr_tui_install >/dev/null 2>&1; : >"$STUB_LOG"
   out="$(apollo_tui_install 2>&1)" || fail "apollo install failed: $out"
   [ "$(readlink "$D")" = "$F" ] && [ -f "$F" ] || fail "fresh install did not link $D to $F"
-  [ "$(calls | sed 's#^apollo|.*/\.config\.toml\.[^|]*|#apollo|TMP|#')" = "apollo|TMP|config check"$'\n'"apollo||server reload-config" ] \
+  [ "$(calls | sed 's#^apollo||.*/\.config\.toml\.[^|]*|#apollo||TMP|#')" = "apollo||TMP|config check"$'\n'"apollo|||server reload-config" ] \
     || fail "fresh install calls: $(calls)"
   # An unchanged rerun of both steps calls nothing; herdr's file is byte for byte the same.
   cp "$HF" "$t/herdr.before"; : >"$STUB_LOG"; herdr_tui_install >/dev/null 2>&1; out="$(apollo_tui_install 2>&1)"
@@ -4545,7 +4549,7 @@ assert c["ui"]["toast"] == {"delivery": "herdr"} and "sound" not in c["ui"], c' 
   # (4) Herdr's base changed in this run: apollo reloads once although its own file did not change.
   jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
   : >"$STUB_LOG"; herdr_tui_install >/dev/null 2>&1; apollo_tui_install >/dev/null 2>&1
-  [ "$(grep -c '^apollo||server reload-config$' "$STUB_LOG")" = 1 ] || fail "a base change did not reload apollo once: $(calls)"
+  [ "$(grep -c '^apollo|||server reload-config$' "$STUB_LOG")" = 1 ] || fail "a base change did not reload apollo once: $(calls)"
   cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
 
   # (5) The overlay never replaces a file herdr reads, even through an alias.
@@ -4554,6 +4558,23 @@ assert c["ui"]["toast"] == {"delivery": "herdr"} and "sound" not in c["ui"], c' 
   out="$(apollo_tui_install 2>&1)"
   cmp -s "$HF" "$t/herdr.before" && [ ! -L "$D" ] && ! grep -q '^apollo' "$STUB_LOG" && grep -q 'Warning:' <<<"$out" \
     || fail "apollo wrote a file herdr reads: $out / $(calls)"
+
+  # (5b) Also when the shared file does not exist yet: HERDR_CONFIG_PATH names apollo's overlay, or herdr's
+  # config is a dangling link to it.
+  fresh; stub herdr; stub apollo
+  HERDR_CONFIG_PATH="$D" apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file HERDR_CONFIG_PATH names"
+  fresh; stub apollo; mkdir -p "$HOME/.config/herdr"; ln -s "$F" "$HD"
+  apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file herdr's config links to"
+  # (5c) A user's own apollo file is kept, and still reloads apollo when herdr's base changed.
+  fresh; stub herdr; stub apollo; mkdir -p "$L"; printf 'onboarding = false\n' >"$D"
+  herdr_tui_install >/dev/null 2>&1; : >"$STUB_LOG"; out="$(apollo_tui_install 2>&1)"
+  grep -qx 'onboarding = false' "$D" && [ ! -L "$D" ] && grep -q "kept $D" <<<"$out" \
+    && grep -q '^apollo|||server reload-config$' "$STUB_LOG" || fail "a kept apollo file missed the base reload: $(calls) / $out"
+  # (5d) HERDR_CONFIG_PATH is herdr's: apollo still checks and reloads its own default session.
+  fresh; stub herdr; stub apollo; HERDR_CONFIG_PATH="$t/herdr-other.toml" apollo_tui_install >/dev/null 2>&1
+  grep -q "^apollo|$t/herdr-other.toml||server reload-config$" "$STUB_LOG" || fail "HERDR_CONFIG_PATH changed apollo's reload: $(calls)"
 
   # (6) Apollo without herdr: no base file, the overlay still installs once apollo accepts it.
   fresh; stub apollo
