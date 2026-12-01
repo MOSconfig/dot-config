@@ -151,6 +151,9 @@ class StoreTests(unittest.TestCase):
                 self.manager.run(self.runtime, ['list-sessions'])
                 self.assertEqual(run.call_args.args[0][1], '-u')
                 self.assertEqual(run.call_args.args[0][2:], argv[1:])
+                # A call that may start a server runs in HOME: tmux keeps the folder it starts in, which may be deleted.
+                self.manager.run(self.runtime, ['new-session'], no_start=False)
+                self.assertEqual(run.call_args.kwargs['cwd'], str(self.home))
             default = store.Store(home=self.home, socket=self.home / 'second')
             self.assertIn(str(default.installed), ('/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'))
 
@@ -832,6 +835,41 @@ class RuntimeTests(unittest.TestCase):
                 created = execute.call_args.args[1][-1].split(':')[0]
                 self.manager.open(str(project), name, 't', argv)
                 self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', created])
+
+    def test_private_server_started_from_a_deleted_folder_still_opens_panes_where_asked(self):
+        # tmux 3.8 starts every new pane in the server's own folder when that folder is gone, even with -c.
+        caller = self.home / 'gone'
+        project = self.home / 'proj'
+        caller.mkdir()
+        project.mkdir()
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(caller)
+        self.manager.bootstrap(self.runtime, 'first')
+        os.chdir(here)
+        # With no folder given, the first session still opens where the caller ran tt.
+        self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'first', '#{session_path}']),
+                         str(caller))
+        caller.rmdir()
+        marker = self.home / 'marker'
+        self.manager.command(self.runtime, self.manager.new_session(
+            'second', cwd=str(project), argv=['/bin/sh', '-c', 'pwd -P > "$1"; sleep 30', 'sh', str(marker)]))
+        for _ in range(100):
+            if marker.exists() and marker.read_text(): break
+            store.time.sleep(.05)
+        self.assertEqual(marker.read_text().strip(), str(project))
+
+    def test_private_tt_from_a_deleted_folder_opens_its_first_session_in_home(self):
+        gone = self.home / 'gone'
+        gone.mkdir()
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(gone)
+        gone.rmdir()
+        self.manager.bootstrap(self.runtime, 'first')
+        os.chdir(here)
+        self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'first', '#{session_path}']),
+                         str(self.home))
 
     def test_private_first_launch_creates_owned_socket_directory(self):
         socket = self.home / 'new' / 'sock'

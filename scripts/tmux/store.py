@@ -273,8 +273,11 @@ class Store(PrivateState):
         # prints '_' per byte, and length-prefixed records could not be read). Attached clients
         # (argv() + execve) keep tmux's own detection, so a non-UTF-8 terminal gets what it can show.
         argv = self.argv(runtime, args, no_start)
+        # A call that may start a server runs in HOME. tmux keeps the folder it starts in, and once that
+        # folder is deleted every new pane opens there, even one given -c.
         return subprocess.run(argv[:1] + ['-u'] + argv[1:], env=self.environment(), capture_output=True,
-                              encoding='utf-8', errors='strict', timeout=30)
+                              encoding='utf-8', errors='strict', timeout=30,
+                              cwd=None if no_start else str(self.home))
 
     def command(self, runtime, args, no_start=True):
         result = self.run(runtime, args, no_start)
@@ -416,6 +419,13 @@ class Store(PrivateState):
         if not socket_parent.exists():
             socket_parent.mkdir(mode=0o700, exist_ok=True)
         canonical_socket(self.socket)
+        # The server starts in HOME, so a first session given no folder is named the caller's, or HOME
+        # when that one is already gone.
+        if not cwd:
+            try:
+                cwd = os.getcwd()
+            except FileNotFoundError:
+                cwd = str(self.home)
         args = self.new_session(name, width, height, cwd, window_name, argv)
         output = self.command(runtime, args, no_start=False)
         deadline = time.monotonic() + 5
