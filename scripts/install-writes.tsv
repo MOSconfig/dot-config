@@ -68,6 +68,9 @@ apollo_tui_generate	temp-only	} >"$out" || return 1
 tui_install	temp-only	rm -f "$tmp"
 tui_install	temp-only	rm -f "$tmp"
 tui_install	journaled	elif mv -f "$tmp" "$file"; then
+tui_install	journaled	( set -C; : >"$file" ) 2>/dev/null || { echo "Warning: ${name}: could not write in $state." >&2; return 0; }
+tui_install	journaled	[ "$placed" = 1 ] && rm -f "$file"
+tui_install	journaled	rm -f "$dest" "$file"
 tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: could not update $file." >&2; return 0
 tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
 tui_install	temp-only	[ -e "$file" ] || rm -f "$snap"

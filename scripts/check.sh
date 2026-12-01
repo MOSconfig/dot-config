@@ -4567,14 +4567,30 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   fresh; stub apollo; mkdir -p "$HOME/.config/herdr"; ln -s "$F" "$HD"
   apollo_tui_install >/dev/null 2>&1
   [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file herdr's config links to"
+  fresh; stub apollo; mkdir -p "$S/child" "$HOME/x"; ln -s "$S/child" "$HOME/x/short"
+  HERDR_CONFIG_PATH="$HOME/x/short/../config.toml" apollo_tui_install >/dev/null 2>&1
+  [ ! -s "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file a .. through a link names"
+  fresh; stub apollo; mkdir -p "$S"
+  if [ -e "$(dirname "$S")/APOLLO" ]; then
+    HERDR_CONFIG_PATH="$(dirname "$S")/APOLLO/config.toml" apollo_tui_install >/dev/null 2>&1
+    [ ! -s "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file a case variant names"
+  fi
   # (5c) A user's own apollo file is kept, and still reloads apollo when herdr's base changed.
   fresh; stub herdr; stub apollo; mkdir -p "$L"; printf 'onboarding = false\n' >"$D"
   herdr_tui_install >/dev/null 2>&1; : >"$STUB_LOG"; out="$(apollo_tui_install 2>&1)"
   grep -qx 'onboarding = false' "$D" && [ ! -L "$D" ] && grep -q "kept $D" <<<"$out" \
-    && grep -q '^apollo|||server reload-config$' "$STUB_LOG" || fail "a kept apollo file missed the base reload: $(calls) / $out"
+    && [ "$(calls)" = "apollo||$D|config check"$'\n'"apollo|||server reload-config" ] \
+    || fail "a kept apollo file missed the check or the base reload: $(calls) / $out"
+  # A kept FIFO (or anything not a regular file) is never opened: no check, no reload, no hang.
+  fresh; stub herdr; stub apollo 'read -r _ <"$APOLLO_CONFIG_PATH"'; mkdir -p "$L"; mkfifo "$D"
+  herdr_tui_changed=1; : >"$STUB_LOG"
+  out="$(perl -e 'alarm 20; exec @ARGV' bash -c 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1"; repo_root="$2"; herdr_tui_changed=1; apollo_tui_install' _ "$real_repo/install.sh" "$repo_root" 2>&1)" \
+    || fail "a kept FIFO blocked install"
+  [ -p "$D" ] && [ ! -s "$STUB_LOG" ] || fail "a kept FIFO was checked or reloaded: $(calls)"
   # (5d) HERDR_CONFIG_PATH is herdr's: apollo still checks and reloads its own default session.
   fresh; stub herdr; stub apollo; HERDR_CONFIG_PATH="$t/herdr-other.toml" apollo_tui_install >/dev/null 2>&1
-  grep -q "^apollo|$t/herdr-other.toml||server reload-config$" "$STUB_LOG" || fail "HERDR_CONFIG_PATH changed apollo's reload: $(calls)"
+  [ "$(calls | sed 's#|[^|]*/\.config\.toml\.[^|]*|#|TMP|#')" = "apollo|$t/herdr-other.toml|TMP|config check"$'\n'"apollo|$t/herdr-other.toml||server reload-config" ] \
+    || fail "HERDR_CONFIG_PATH changed apollo's check or reload: $(calls)"
 
   # (6) Apollo without herdr: no base file, the overlay still installs once apollo accepts it.
   fresh; stub apollo
