@@ -122,7 +122,7 @@ It holds only what apollo adds:
 | Bell | `colors.chrome` | `colors.blocked` |
 | `PREFIX` and clock | `colors.muted` | `colors.chrome` |
 
-The rules from the Herdr TUI above hold here too: the same Settings values are kept (apollo saves them into this file), new content runs through `APOLLO_CONFIG_PATH=<file> apollo config check` before it replaces the file, and anything already at `~/.config/apollo/config.toml` is kept with one warning. The file is never one herdr reads: if it is the same file as herdr's config, install leaves it alone. When this file or herdr's config changes, install runs `apollo server reload-config`, unless `APOLLO_CONFIG_PATH` points to another file.
+The rules from the Herdr TUI above hold here too: the same Settings values are kept (apollo saves them into this file), new content runs through `APOLLO_CONFIG_PATH=<file> apollo config check` before it replaces the file, and anything already at `~/.config/apollo/config.toml` is kept with one warning. The file is never one herdr reads. herdr reads `HERDR_CONFIG_PATH`, else `$XDG_CONFIG_HOME/herdr/config.toml`, else `~/.config/herdr/config.toml`. If any of these is the same file as the overlay, a dangling link, not a regular file, or a relative or missing `HERDR_CONFIG_PATH`, or if herdr's folders hold a link, install leaves apollo alone with one warning. When this file or herdr's config changes, install runs `apollo server reload-config`, unless `APOLLO_CONFIG_PATH` points to another file.
 
 ## Agent hooks
 

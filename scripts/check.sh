@@ -4479,7 +4479,7 @@ run_apollo_tui_smoke() (
   # Only the stubs decide which of herdr and apollo exist; python3 (tomllib) and jq stay the caller's.
   ln -sf "$(command -v python3)" "$t/bin/python3"; ln -sf "$(command -v jq)" "$t/bin/jq"
   export PATH="$t/bin:/usr/bin:/bin" STUB_LOG="$t/stub.log"
-  unset HERDR_CONFIG_PATH APOLLO_CONFIG_PATH
+  unset HERDR_CONFIG_PATH APOLLO_CONFIG_PATH XDG_CONFIG_HOME
   fresh() { rm -rf "$t/home"; mkdir -p "$t/home"; export HOME="$t/home"
     L="$HOME/.config/apollo"; D="$L/config.toml"; S="$HOME/.local/state/dot-configs/apollo"; F="$S/config.toml"
     HD="$HOME/.config/herdr/config.toml"; HF="$HOME/.local/state/dot-configs/herdr/config.toml"
@@ -4590,6 +4590,20 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   stub apollo '[ "$1" = config ] && [ ! -e "'"$F"'" ] && printf "%s\n" "onboarding = true" >"'"$F"'"; exit 0'
   out="$(apollo_tui_install 2>&1)"
   grep -qx 'onboarding = true' "$F" || fail "a Settings save during install was lost: $out"
+
+  # (5f) herdr's XDG config, a relative HERDR_CONFIG_PATH, and a FIFO at herdr's config: all refused.
+  fresh; stub herdr; stub apollo; mkdir -p "$t/xdg/herdr"; ln -s "$F" "$t/xdg/herdr/config.toml"
+  XDG_CONFIG_HOME="$t/xdg" apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file herdr's XDG config links to"
+  rm -rf "$t/xdg"
+  fresh; stub herdr; stub apollo; mkdir -p "$t/cwd"; printf 'onboarding = false\n' >"$t/cwd/config.toml"
+  ( cd "$t/cwd" && HERDR_CONFIG_PATH=config.toml apollo_tui_install >/dev/null 2>&1 )
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo trusted a relative HERDR_CONFIG_PATH"
+  fresh; stub herdr; stub apollo 'read -r _ <"$HOME/.config/herdr/config.toml"'; mkdir -p "$HOME/.config/herdr"
+  mkfifo "$HD"; : >"$STUB_LOG"
+  perl -e 'alarm 20; exec @ARGV' bash -c 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1"; repo_root="$2"; apollo_tui_install' _ "$real_repo/install.sh" "$repo_root" >/dev/null 2>&1 \
+    || fail "a FIFO at herdr's config blocked install"
+  [ ! -e "$F" ] && [ ! -s "$STUB_LOG" ] || fail "apollo checked against a FIFO base: $(calls)"
 
   # (5c) A user's own apollo file is kept, and still reloads apollo when herdr's base changed.
   fresh; stub herdr; stub apollo; mkdir -p "$L"; printf 'onboarding = false\n' >"$D"

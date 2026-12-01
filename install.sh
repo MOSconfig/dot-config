@@ -1452,19 +1452,25 @@ EOF
   chmod 644 "$out"
 }
 
-# tui_base_ok FILE...: true when no path herdr reads is, or could become, one of FILE: herdr's
-# folders hold no link (as herdr's own install requires), no herdr path is a dangling link,
-# HERDR_CONFIG_PATH (when set) names a file that exists, and no existing herdr file is the same file
-# (-ef: links, hard links, case) as an existing FILE. Nothing is made or deleted to test this.
+# tui_base_ok FILE...: true when no path herdr reads is, or could become, one of FILE. herdr reads
+# HERDR_CONFIG_PATH, else $XDG_CONFIG_HOME/herdr/config.toml, else ~/.config/herdr/config.toml (herdr
+# 0.9.5 src/config/io.rs config_path). All of them, plus herdr's state file: each that exists is a
+# regular file (no FIFO or device, which a check could block on) and is not the same file (-ef) as an
+# existing FILE; none is a dangling link; HERDR_CONFIG_PATH (when set) is absolute and exists; herdr's
+# folders hold no link. Nothing is made or deleted to test this.
+# shortcut: another process that retargets one of these between this test and the mv is not caught.
 tui_base_ok() {
   local b f
   home_path_physical "${HOME}/.config/herdr" && home_path_physical "$(tui_state herdr)" || return 1
-  for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" ${HERDR_CONFIG_PATH:+"$HERDR_CONFIG_PATH"}; do
+  if [ -n "${HERDR_CONFIG_PATH:-}" ]; then
+    case "$HERDR_CONFIG_PATH" in /*) ;; *) return 1 ;; esac
+    [ -e "$HERDR_CONFIG_PATH" ] || return 1
+  fi
+  for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" \
+      ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME/herdr/config.toml"} ${HERDR_CONFIG_PATH:+"$HERDR_CONFIG_PATH"}; do
     if [ -L "$b" ] && [ ! -e "$b" ]; then return 1; fi
-    if [ ! -e "$b" ]; then
-      [ "$b" = "${HERDR_CONFIG_PATH:-}" ] && return 1
-      continue
-    fi
+    [ -e "$b" ] || continue
+    [ -f "$b" ] || return 1
     for f in "$@"; do
       { [ -e "$f" ] && [ "$b" -ef "$f" ]; } && return 1
     done

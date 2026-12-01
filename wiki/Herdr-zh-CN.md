@@ -122,7 +122,7 @@ apollo 先读取 `~/.config/herdr/config.toml`（上面的按键、侧边栏、�
 | 响铃 | `colors.chrome` | `colors.blocked` |
 | `PREFIX` 和时钟 | `colors.muted` | `colors.chrome` |
 
-上面 Herdr TUI 的规则在这里同样适用：保留相同的设置值（apollo 把它们保存到这个文件），新内容在替换文件之前先经过 `APOLLO_CONFIG_PATH=<file> apollo config check`，`~/.config/apollo/config.toml` 已有的内容会保留并输出一条警告。这个文件绝不是 herdr 读取的文件：如果它和 herdr 的配置是同一个文件，安装不会修改它。当这个文件或 herdr 的配置变化时，安装运行 `apollo server reload-config`，除非 `APOLLO_CONFIG_PATH` 指向其他文件。
+上面 Herdr TUI 的规则在这里同样适用：保留相同的设置值（apollo 把它们保存到这个文件），新内容在替换文件之前先经过 `APOLLO_CONFIG_PATH=<file> apollo config check`，`~/.config/apollo/config.toml` 已有的内容会保留并输出一条警告。这个文件绝不是 herdr 读取的文件。herdr 读取 `HERDR_CONFIG_PATH`，否则读取 `$XDG_CONFIG_HOME/herdr/config.toml`，再否则读取 `~/.config/herdr/config.toml`。如果其中任何一个与 overlay 是同一个文件、是失效的链接、不是普通文件，或者 `HERDR_CONFIG_PATH` 是相对路径或不存在，或者 herdr 的文件夹中有链接，安装都不会处理 apollo，并输出一条警告。当这个文件或 herdr 的配置变化时，安装运行 `apollo server reload-config`，除非 `APOLLO_CONFIG_PATH` 指向其他文件。
 
 ## Agent hook
 
