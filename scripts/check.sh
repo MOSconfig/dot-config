@@ -4582,10 +4582,10 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   sed -i.tmp 's/^onboarding = false$/onboarding = true/' "$F"; rm -f "$F.tmp"; rm -f "$D"
   HERDR_CONFIG_PATH="$D" apollo_tui_install >/dev/null 2>&1
   grep -qx 'onboarding = true' "$F" || fail "a refused run deleted the saved apollo overlay"
-  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; rm -f "$HD"; mkdir -p "$L"; ln -s "$F" "$D"
-  stub apollo '[ "$1" = config ] && ln -s "'"$F"'" "'"$HD"'"; exit 0'
-  apollo_tui_install >/dev/null 2>&1
-  [ ! -e "$F" ] || fail "herdr's config was linked to the overlay during install, and the overlay was written"
+  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; mkdir -p "$L"; ln -s "$F" "$D"
+  stub apollo '[ "$1" = config ] && rm -f "'"$HD"'" && ln -s "'"$F"'" "'"$HD"'" && echo retarget >>"$STUB_LOG"; exit 0'
+  : >"$STUB_LOG"; apollo_tui_install >/dev/null 2>&1
+  grep -qx retarget "$STUB_LOG" && [ ! -e "$F" ] || fail "herdr's link retargeted during install was not refused before the replace: $(calls)"
   fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; mkdir -p "$L" "$S"; ln -s "$F" "$D"
   stub apollo '[ "$1" = config ] && [ ! -e "'"$F"'" ] && printf "%s\n" "onboarding = true" >"'"$F"'"; exit 0'
   out="$(apollo_tui_install 2>&1)"
@@ -4625,11 +4625,16 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
     [ ! -e "$F" ] && [ ! -L "$D" ] && [ ! -s "$STUB_LOG" ] && [ "$(grep -c '^Warning:' <<<"$out")" = 1 ] \
       || fail "apollo ran with $env: $out / $(calls)"
   done
-  # A parent folder link (an XDG herdr folder pointing at apollo's) is refused too, through XDG being set.
-  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1; mkdir -p "$t/x2" "$L"; ln -s "$L" "$t/x2/herdr"
-  XDG_CONFIG_HOME="$t/x2" apollo_tui_install >/dev/null 2>&1
-  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote through an XDG herdr folder link"
-  rm -rf "$t/x2"
+  # A herdr folder that is a link (XDG unset) is refused by the folder check itself.
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1
+  mv "$HOME/.config/herdr" "$t/herdr-real"; ln -s "$t/herdr-real" "$HOME/.config/herdr"
+  apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo ran with a linked herdr folder"
+  rm -f "$HOME/.config/herdr"; rm -rf "$t/herdr-real"
+  # A relative HOME is refused (herdr would resolve every path from its own folder).
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1
+  ( cd "$HOME" && HOME=. apollo_tui_install >/dev/null 2>&1 )
+  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo ran with a relative HOME"
   # A kept apollo file is not reloaded when herdr's setup is not the managed one (no check on a FIFO base).
   fresh; stub herdr; stub apollo 'read -r _ <"$HERDR_CONFIG_PATH"'; herdr_tui_install >/dev/null 2>&1
   mkdir -p "$L"; printf 'onboarding = false\n' >"$D"; mkfifo "$t/fifo"; : >"$STUB_LOG"
