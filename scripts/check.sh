@@ -763,6 +763,27 @@ run_global_instructions_smoke() {
     source config/zsh/custom.zsh
     [[ -z "${COPILOT_CUSTOM_INSTRUCTIONS_DIRS+x}" ]]
   '
+  # ls and ll print file names as OSC 8 links on a terminal (SonicTerm opens them, also inside tmux,
+  # RMUX and herdr panes), and plain names into a pipe, a file or $(...).
+  (
+    local d
+    d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
+    mkdir -p "$d/bin" "$d/dir"; : >"$d/dir/sample"
+    printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$EZA_LOG"' >"$d/bin/eza"; chmod +x "$d/bin/eza"
+    EZA_LOG="$d/log" PATH="$d/bin:$PATH" zsh -f -c '
+      source config/zsh/custom.zsh
+      cd "$1"
+      ls | cat >/dev/null; ll | cat >/dev/null
+      ls --hyperlink=always | cat >/dev/null
+      script -q /dev/null zsh -f -c "source \"$2\"; ls; ll -a" >/dev/null 2>&1 </dev/null
+    ' _ "$d/dir" "$PWD/config/zsh/custom.zsh"
+    # The choice comes first, so a --hyperlink= you pass yourself is last and wins in eza.
+    [ "$(cat "$d/log")" = $'--hyperlink=never\n--hyperlink=never -l\n--hyperlink=never --hyperlink=always\n--hyperlink=always\n--hyperlink=always -l -a' ] \
+      || { echo "ls/ll hyperlink choice: $(cat "$d/log")" >&2; exit 1; }
+    # Sourcing it under ERR_EXIT, with or without the old aliases, reaches the end of the file.
+    zsh -f -c 'setopt ERR_EXIT; source config/zsh/custom.zsh; alias ls=eza; source config/zsh/custom.zsh; [[ $(whence -w ls) = "ls: function" ]]' \
+      || { echo "config/zsh/custom.zsh stops under ERR_EXIT" >&2; exit 1; }
+  ) || return 1
   COPILOT_CUSTOM_INSTRUCTIONS_DIRS="$HOME/one,$HOME/two" zsh -f -c '
     source config/zsh/custom.zsh
     [[ "$COPILOT_CUSTOM_INSTRUCTIONS_DIRS" = "$HOME/one,$HOME/two" ]]
@@ -4064,6 +4085,14 @@ run_herdr_app_smoke() (
 
 # Herdr TUI (~/.config/herdr/config.toml): generated from the theme the Herdr app
 # uses, linked only where nothing else is, never written through a link or alias.
+# herdr_mux_prefix CONF: the prefix the last active `set -g prefix` line in a tmux or RMUX config sets.
+herdr_mux_prefix() {
+  # -o sets only an unset option, so it never overrides an earlier prefix.
+  awk '($1 == "set" || $1 == "set-option") { i = 2; o = 0; while (i <= NF && $i ~ /^-/) { if ($i ~ /o/) o = 1; i++ }
+         if ($i == "prefix" && !(o && p != "")) p = $(i + 1) }
+       END { print p }' "$1"
+}
+
 run_herdr_tui_smoke() (
   set -euo pipefail
   local t out ino L D S F want
@@ -4103,10 +4132,85 @@ assert cfg["theme"]["custom"] == want, (cfg["theme"]["custom"], want)
 assert cfg["onboarding"] is False
 assert cfg["theme"]["name"] == "gruvbox" and cfg["theme"]["auto_switch"] is False
 ui = cfg["ui"]
-assert ui == {"status_indicators": "symbols", "tab_bar_position": "bottom", "pane_outer_borders": False,
-              "pane_gaps": False, "tab_bar_right": [{"type": "zoom"}, {"type": "datetime", "format": "%H:%M"}]}, ui
-assert set(cfg) == {"onboarding", "ui", "theme"} and set(cfg["theme"]) == {"name", "auto_switch", "custom"}
+assert ui == {"status_indicators": "dots", "tab_bar_position": "bottom", "pane_outer_borders": False,
+              "pane_gaps": False, "tab_bar_right": [{"type": "zoom"}, {"type": "datetime", "format": "%H:%M"}],
+              "sidebar_start_collapsed": True, "sidebar_collapsed_mode": "hidden",
+              "prompt_new_tab_name": False}, ui
+# The tmux / RMUX keymap (wiki/Herdr.md): prefix C-q, the same keys as config/tmux/tmux.conf.
+keys = {"prefix": "ctrl+q", "reload_config": "prefix+r", "resize_mode": "prefix+shift+r",
+        "split_vertical": "prefix+|", "split_horizontal": "prefix+minus", "copy_mode": ["prefix+v", "prefix+["],
+        "rename_tab": ["prefix+n", "prefix+,"], "next_tab": "prefix+right", "previous_tab": ["prefix+left", "prefix+p"],
+        "last_pane": ["prefix+tab", "prefix+;"], "cycle_pane_next": "prefix+o",
+        "open_notification_target": "prefix+shift+o",
+        "resize_pane_left": "prefix+H", "resize_pane_down": "prefix+J", "resize_pane_up": "prefix+K",
+        "resize_pane_right": "prefix+L", "swap_pane_left": "prefix+alt+h", "swap_pane_down": "prefix+alt+j",
+        "swap_pane_up": "prefix+alt+k", "swap_pane_right": "prefix+alt+l", "detach": "prefix+d",
+        "close_tab": ["prefix+&", "prefix+shift+x"], "rename_workspace": ["prefix+$", "prefix+shift+w"],
+        "workspace_picker": ["prefix+w", "prefix+s"], "settings": "prefix+shift+s"}
+assert cfg["keys"] == keys, cfg["keys"]
+assert set(cfg) == {"onboarding", "ui", "keys", "theme"} and set(cfg["theme"]) == {"name", "auto_switch", "custom"}
 PYT
+  # The herdr prefix is the tmux and RMUX prefix.
+  for f in config/tmux/tmux.conf config/rmux/rmux.conf; do
+    [ "$(herdr_mux_prefix "$real_repo/$f")" = C-q ] || fail "$f no longer uses prefix C-q; update the Herdr TUI keymap with it"
+  done
+  printf '%s\n' 'set -g prefix C-q' 'set -go prefix C-a' >"$t/gen/mux.conf"
+  [ "$(herdr_mux_prefix "$t/gen/mux.conf")" = C-q ] || fail "the prefix check let -o override the prefix"
+  for last in 'set -g prefix C-a' 'set-option -g prefix C-a' 'set -gq prefix C-a'; do
+    printf '%s\n' 'set -g prefix C-q' '# set -g prefix C-b' "$last" >"$t/gen/mux.conf"
+    [ "$(herdr_mux_prefix "$t/gen/mux.conf")" = C-a ] || fail "the prefix check missed: $last"
+  done
+  # (1b) Settings-owned values (Herdr's Settings screen writes these through the link) come from LIVE,
+  # read as TOML: CRLF, comments, spacing and a header comment do not hide a value.
+  printf '%s\r\n' 'onboarding = false' '' '[ui]' 'status_indicators = "symbols"' 'tab_bar_position = "top"' \
+    '' '[theme] # mine' '  name="nord"   # base' 'auto_switch = true' '' '[ui.sound]' 'enabled = false' \
+    '' '[ui.toast]' 'delivery = "terminal"' '' '[keys]' 'prefix = "ctrl+a"' >"$t/gen/live.toml"
+  herdr_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" || fail "the generator refused valid Settings values"
+  python3 -I - "$t/gen/kept.toml" <<'PYT'
+import sys, tomllib
+cfg = tomllib.load(open(sys.argv[1], "rb"))
+assert cfg["ui"]["status_indicators"] == "symbols" and cfg["theme"]["name"] == "nord", cfg
+assert cfg["theme"]["auto_switch"] is True, cfg
+assert cfg["ui"]["sound"] == {"enabled": False} and cfg["ui"]["toast"] == {"delivery": "terminal"}, cfg
+# Only the Settings values are kept: the repo still owns the layout and the keymap.
+assert cfg["ui"]["tab_bar_position"] == "bottom" and cfg["keys"]["prefix"] == "ctrl+q", cfg
+PYT
+  # A look-alike line inside a multiline string is not a value.
+  printf '%s\n' '[ui]' 'note = """' '[ui.sound]' 'enabled = true' '"""' '[ui.sound]' 'enabled = false' >"$t/gen/live.toml"
+  herdr_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" || fail "the generator refused a multiline string"
+  python3 -I -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["ui"]["sound"] == {"enabled": False}' \
+    "$t/gen/kept.toml" || fail "a value inside a string was read as a Setting"
+  # Settings values are optional: no sound or toast line in LIVE writes no [ui.sound] or [ui.toast].
+  printf '%s\n' '[ui]' 'status_indicators = "dots"' >"$t/gen/live.toml"
+  herdr_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" || fail "the generator refused a partial LIVE"
+  ! grep -Eq '^\[ui\.(sound|toast)\]' "$t/gen/kept.toml" || fail "the generator invented a sound or toast section"
+  # A value outside the set Herdr's Settings screen writes, or a LIVE that is not TOML: refuse, OUT untouched.
+  printf 'keep\n' >"$t/gen/config.toml"
+  for bad in indicator theme auto sound toast twice broken array; do
+    case "$bad" in
+      indicator) printf '%s\n' '[ui]' 'status_indicators = "stars"' ;;
+      theme) printf '%s\n' '[theme]' 'name = "my-own"' ;;
+      auto) printf '%s\n' '[theme]' 'auto_switch = "yes"' ;;
+      sound) printf '%s\n' '[ui.sound]' 'enabled = "true"' ;;
+      toast) printf '%s\n' '[ui.toast]' 'delivery = "popup"' ;;
+      twice) printf '%s\n' '[ui]' 'status_indicators = "dots"' 'status_indicators = "symbols"' ;;
+      broken) printf '%s\n' '[ui' 'status_indicators = "dots"' ;;
+      array) printf '%s\n' '[[ui.sound]]' 'enabled = false' ;;
+    esac >"$t/gen/live.toml"
+    ! herdr_tui_generate "$theme" "$t/gen/config.toml" "$t/gen/live.toml" 2>/dev/null \
+      || fail "the generator accepted a bad Settings value ($bad)"
+    [ "$(cat "$t/gen/config.toml")" = keep ] || fail "a refused Settings value ($bad) changed the output"
+  done
+  # An unreadable LIVE is not an absent one.
+  printf '%s\n' '[theme]' 'name = "nord"' >"$t/gen/live.toml"; chmod 000 "$t/gen/live.toml"
+  if [ ! -r "$t/gen/live.toml" ]; then
+    ! herdr_tui_generate "$theme" "$t/gen/config.toml" "$t/gen/live.toml" 2>/dev/null || fail "the generator read past an unreadable LIVE"
+  fi
+  chmod 644 "$t/gen/live.toml"
+  # A failed write in the middle of the file fails the generator (no partial config).
+  printf '%s\n' '[ui.sound]' 'enabled = false' >"$t/gen/live.toml"
+  ( printf() { return 1; }; ! herdr_tui_generate "$theme" "$t/gen/part.toml" "$t/gen/live.toml" ) \
+    || fail "the generator hid a failed write"
   sed -n '/^herdr_tui_generate()/,/^}/p' install.sh | grep -Eiq '#[0-9a-f]{3,8}\b' && fail "the generator holds a color literal"
   printf 'keep\n' >"$t/gen/config.toml"
   for bad in missing word newline multi; do
@@ -4125,7 +4229,8 @@ PYT
   out="$(herdr_tui_install 2>&1)" || fail "install failed: $out"
   [ -f "$F" ] && [ ! -L "$F" ] && [ "$(readlink "$D")" = "$F" ] || fail "fresh install did not link $D to $F"
   [ "$(stat -f '%Lp' "$F" 2>/dev/null || stat -c '%a' "$F")" = 644 ] || fail "the state file is not 0644"
-  [ "$(calls)" = "$D|config check"$'\n'"|server reload-config" ] || fail "fresh install calls: $(calls)"
+  [ "$(calls | sed 's#^.*/\.config\.toml\.[^|]*|#TMP|#')" = "TMP|config check"$'\n'"|server reload-config" ] \
+    || fail "fresh install calls: $(calls)"
   : >"$HERDR_STUB_LOG"; ino="$(ls -i "$F" | awk '{print $1}')"
   out="$(herdr_tui_install 2>&1)"
   [ ! -s "$HERDR_STUB_LOG" ] && [ -z "$out" ] && [ "$(ls -i "$F" | awk '{print $1}')" = "$ino" ] \
@@ -4201,7 +4306,7 @@ PYT
   fresh
   mv() { command mv "$@"; mkdir -p "$L"; command ln -s "$t/foreign.toml" "$D"; }
   out="$(herdr_tui_install 2>&1)"; unset -f mv
-  [ "$(readlink "$D")" = "$t/foreign.toml" ] && [ ! -s "$HERDR_STUB_LOG" ] && [ "$(warnings "$out")" = 1 ] \
+  [ "$(readlink "$D")" = "$t/foreign.toml" ] && ! grep -q -e "^$D|" -e reload-config "$HERDR_STUB_LOG" && [ "$(warnings "$out")" = 1 ] \
     || fail "a DEST that changed during install was checked or reloaded: $(calls) / $out"
   # (4f) Fixing the mode never touches another name for the same file (a hard link keeps its mode).
   fresh; herdr_tui_install >/dev/null 2>&1; chmod 600 "$F"; command ln "$F" "$t/backup.toml"; : >"$HERDR_STUB_LOG"
@@ -4241,26 +4346,101 @@ PYT
   [ "$(warnings "$out")" = 1 ] && cmp -s "$F" "$t/state.before" || fail "a missing theme changed state: $out"
   cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
 
-  # (6) Reload rules: failed check skips reload; failed reload warns; another HERDR_CONFIG_PATH is not reloaded;
-  # the same file under another spelling is; no herdr on PATH still links.
+  # (5b) A Settings change in the live file survives install, and only that change: one rewrite, one reload.
+  fresh; herdr_tui_install >/dev/null 2>&1
+  sed -i.tmp 's/^status_indicators = "dots"$/status_indicators = "symbols"/' "$F"; rm -f "$F.tmp"
+  : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+  grep -qx 'status_indicators = "symbols"' "$F" && [ ! -s "$HERDR_STUB_LOG" ] && [ -z "$out" ] \
+    || fail "a Settings change was reverted, or reloaded for nothing: $(calls) / $out"
+  # A refused Settings value keeps the live file, warns once, calls herdr zero times.
+  sed -i.tmp 's/^status_indicators = "symbols"$/status_indicators = "stars"/' "$F"; rm -f "$F.tmp"
+  cp "$F" "$t/state.before"; : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)" || fail "a bad Settings value failed install"
+  cmp -s "$F" "$t/state.before" && [ "$(warnings "$out")" = 1 ] && [ ! -s "$HERDR_STUB_LOG" ] \
+    || fail "a bad Settings value changed state or called herdr: $(calls) / $out"
+
+  # (5c) A Settings save while install runs is kept, not replaced; the next run picks it up.
+  fresh; herdr_tui_install >/dev/null 2>&1
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  stub '[ "$1" = config ] && printf "%s\n" "" "[ui.sound]" "enabled = false" >>"$HOME/.config/herdr/config.toml"; exit 0'
+  : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+  grep -qx 'enabled = false' "$F" && [ "$(warnings "$out")" = 1 ] && ! grep -q reload-config "$HERDR_STUB_LOG" \
+    || fail "a Settings save during install was lost: $out"
+  stub; out="$(herdr_tui_install 2>&1)"
+  grep -q '"#010203"' "$F" && grep -qx 'enabled = false' "$F" || fail "the next run lost the save or the theme: $out"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  # The generated file comes from the same snapshot install compares: a save made after the snapshot
+  # and undone before the compare is never mixed in.
+  fresh; herdr_tui_install >/dev/null 2>&1
+  sed -i.tmp 's/^name = "gruvbox"$/name = "nord"/' "$F"; rm -f "$F.tmp"
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  eval "herdr_tui_generate_real() $(declare -f herdr_tui_generate | tail -n +2)"
+  herdr_tui_generate() { sed -i.tmp 's/^name = "nord"$/name = "vesper"/' "$F"; rm -f "$F.tmp"; herdr_tui_generate_real "$@"; }
+  stub '[ "$1" = config ] && sed -i.tmp "s/^name = \"vesper\"$/name = \"nord\"/" "$HOME/.local/state/dot-configs/herdr/config.toml" && rm -f "$HOME/.local/state/dot-configs/herdr/config.toml.tmp"; exit 0'
+  out="$(herdr_tui_install 2>&1)"
+  eval "herdr_tui_generate() $(declare -f herdr_tui_generate_real | tail -n +2)"; unset -f herdr_tui_generate_real; stub
+  grep -qx 'name = "nord"' "$F" && grep -q '"#010203"' "$F" || fail "a save outside the snapshot leaked in: $(grep '^name' "$F") / $out"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  # New bytes are always checked, even if the live file briefly matches the new config while install runs.
+  fresh; herdr_tui_install >/dev/null 2>&1; chmod 600 "$F"
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  : >"$HERDR_STUB_LOG"; herdr_tui_install >/dev/null 2>&1
+  grep -q '"#010203"' "$F" && grep -q '|config check' "$HERDR_STUB_LOG" || fail "new bytes were installed without a check: $(calls)"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  # An unreadable state file is kept: one warning, no herdr call.
+  fresh; herdr_tui_install >/dev/null 2>&1; chmod 000 "$F"
+  if [ ! -r "$F" ]; then
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    [ "$(warnings "$out")" = 1 ] && [ ! -s "$HERDR_STUB_LOG" ] || fail "an unreadable state file was replaced: $(calls) / $out"
+  fi
+  chmod 644 "$F"
+  # Herdr's own state (the saved sidebar choice) is never touched.
+  fresh; mkdir -p "$HOME/.local/state/herdr/client-shell"
+  printf '{"sidebar_collapsed":false}\n' >"$HOME/.local/state/herdr/client-shell/local-0.json"
+  herdr_tui_install >/dev/null 2>&1; herdr_tui_install >/dev/null 2>&1
+  [ "$(cat "$HOME/.local/state/herdr/client-shell/local-0.json")" = '{"sidebar_collapsed":false}' ] \
+    && [ "$(find "$HOME/.local/state/herdr" | wc -l | tr -d ' ')" = 3 ] || fail "install touched Herdr's own state"
+
+  # (6) Reload rules: a config herdr rejects is never installed (checked before it replaces the old one);
+  # failed reload warns; another HERDR_CONFIG_PATH is not reloaded; the same file under another spelling
+  # is; no herdr on PATH still links.
+  fresh; herdr_tui_install >/dev/null 2>&1; cp "$F" "$t/state.before"
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  stub '[ "$1" = config ] && exit 1; exit 0'; : >"$HERDR_STUB_LOG"
+  out="$(herdr_tui_install 2>&1)" || fail "a failed check failed the install"
+  cmp -s "$F" "$t/state.before" && [ "$(warnings "$out")" = 1 ] || fail "a rejected config replaced the old one: $out"
+  case "$(calls)" in *"|config check"*) ;; *) fail "the new config was not checked: $(calls)" ;; esac
+  case "$(calls)" in *reload-config*) fail "a rejected config was reloaded: $(calls)" ;; esac
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  # A fresh install whose config herdr rejects links nothing.
   fresh; stub '[ "$1" = config ] && exit 1; exit 0'
   out="$(herdr_tui_install 2>&1)" || fail "a failed check failed the install"
-  [ "$(calls)" = "$D|config check" ] && [ "$(warnings "$out")" = 1 ] || fail "failed check: $(calls) / $out"
+  [ ! -e "$F" ] && [ ! -L "$D" ] && [ "$(warnings "$out")" = 1 ] || fail "failed check on a fresh install: $(calls) / $out"
   fresh; stub '[ "$1" = server ] && exit 1; exit 0'
   out="$(herdr_tui_install 2>&1)"; [ "$(warnings "$out")" = 1 ] || fail "a failed reload did not warn once: $out"
   fresh; HERDR_CONFIG_PATH="$t/other.toml" herdr_tui_install >/dev/null 2>&1
-  [ "$(calls)" = "$D|config check" ] || fail "reloaded a server using another config: $(calls)"
+  ! grep -q reload-config "$HERDR_STUB_LOG" || fail "reloaded a server using another config: $(calls)"
   fresh; HERDR_CONFIG_PATH="$L/./config.toml" herdr_tui_install >/dev/null 2>&1
   [ "$(wc -l <"$HERDR_STUB_LOG" | tr -d ' ')" = 2 ] || fail "skipped reload for the same file: $(calls)"
+  # No herdr: new bytes cannot be checked, so a fresh install links nothing and an existing file stays.
+  # Only herdr is missing: the same python3 (with tomllib) and jq stay on PATH.
+  mkdir -p "$t/nh"; ln -sf "$(command -v python3)" "$t/nh/python3"; ln -sf "$(command -v jq)" "$t/nh/jq"
   fresh; rm -f "$t/bin/herdr"
-  PATH="$t/bin:/usr/bin:/bin" herdr_tui_install >/dev/null 2>&1; [ "$(readlink "$D")" = "$F" ] || fail "no herdr: not linked"
+  out="$(PATH="$t/nh:/usr/bin:/bin" herdr_tui_install 2>&1)"
+  [ ! -e "$F" ] && [ ! -L "$D" ] && [ "$(warnings "$out")" = 1 ] && grep -q 'herdr is not installed' <<<"$out" \
+    || fail "no herdr: installed unchecked bytes: $out"
+  fresh; herdr_tui_install >/dev/null 2>&1; cp "$F" "$t/state.before"; rm -f "$t/bin/herdr"
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  out="$(PATH="$t/nh:/usr/bin:/bin" herdr_tui_install 2>&1)"
+  cmp -s "$F" "$t/state.before" && [ "$(readlink "$D")" = "$F" ] && [ "$(warnings "$out")" = 1 ] \
+    && grep -q 'herdr is not installed' <<<"$out" || fail "no herdr: replaced the config without a check: $out"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
 
   # (7) A failed ln deletes nothing: a folder that appears with our link inside is reported and kept.
   fresh; stub
   ln() { mkdir -p "$D"; command ln -s "$F" "$D/config.toml"; return 1; }
   out="$(herdr_tui_install 2>&1)"; unset -f ln
   [ -d "$D" ] && [ "$(readlink "$D/config.toml")" = "$F" ] && [ "$(warnings "$out")" = 1 ] || fail "failed ln: $out"
-  [ ! -s "$HERDR_STUB_LOG" ] || fail "failed ln: called herdr"
+  ! grep -q -e "^$D|" -e reload-config "$HERDR_STUB_LOG" || fail "failed ln: checked or reloaded DEST: $(calls)"
 
   # (9) Both Wiki pages document the TUI: state path, generator, and every token.
   for w in wiki/Herdr.md wiki/Herdr-zh-CN.md; do

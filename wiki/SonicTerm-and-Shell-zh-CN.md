@@ -112,6 +112,8 @@ copilot 以 allow-all / YOLO 权限启动 Copilot
 
 Proxy 地址是 `127.0.0.1:46971`。助手会修改 shell、Git 和 npm proxy 设置。
 
+`ls` 和 `ll` 是 shell 函数。输出到终端时，它们把每个名称打印成 OSC 8 链接（`eza --hyperlink=always`），SonicTerm 可以直接打开。这在 tmux 和 RMUX 的备用屏幕中同样有效；在那里 SonicTerm 不会把普通名称变成链接，因为屏幕无法说明某一行属于哪个窗格。herdr 0.9.5 在鼠标捕获开启时（默认开启）会丢弃 OSC 8 链接，所以在 herdr 中只有设置 `[ui] mouse_capture = false` 后链接才能到达 SonicTerm。输出到管道、文件或 `$(...)` 时，它们打印普通名称（`--hyperlink=never`），所以 `ls | grep` 仍然可用。你自己传入的 `--hyperlink=` 优先于这个选择。通过 SSH 时，`file://` 链接指向远程机器上的路径。
+
 `copilot` 和 `gg` 会自动添加 `--yolo`，允许工具、路径和 URL，不再请求批准。不需要手动附加默认 flags。`copilot` alias 保留参数转发和成功更新后的清理；权限默认值与现有 shell 的重新加载方法见 [Copilot CLI](Copilot-CLI-zh-CN.md)。
 
 ## Homebrew 更新

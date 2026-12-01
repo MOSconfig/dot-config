@@ -112,6 +112,8 @@ copilot launch Copilot with allow-all / YOLO permissions
 
 The proxy address is `127.0.0.1:46971`. The helpers update shell, Git, and npm proxy settings.
 
+`ls` and `ll` are shell functions. On a terminal they print each name as an OSC 8 link (`eza --hyperlink=always`), so SonicTerm can open it. That also works on the alternate screen inside tmux and RMUX, where SonicTerm does not turn plain names into links, because the screen does not show which pane a line belongs to. herdr 0.9.5 drops OSC 8 links while its mouse capture is on (the default), so inside herdr they reach SonicTerm only with `[ui] mouse_capture = false`. Into a pipe, a file or `$(...)` they print plain names (`--hyperlink=never`), so `ls | grep` still works. A `--hyperlink=` you pass yourself wins over this choice. Over SSH, a `file://` link names a path on the remote machine.
+
 `copilot` and `gg` add `--yolo` automatically, allowing tools, paths, and URLs without approval prompts. No default flags need to be appended. The `copilot` alias keeps argument forwarding and successful-update cleanup; see [Copilot CLI](Copilot-CLI.md) for permission defaults and reloading existing shells.
 
 ## Homebrew updates
