@@ -64,14 +64,16 @@ remove_repo_symlink	journaled	rm -f "$path"
 render_launchd_template	journaled	"$template" >"$dest"
 setup_logging	package	done | tee -a "$install_log") 2>&1
 herdr_tui_generate	temp-only	} >"$out" || return 1
-herdr_tui_install	temp-only	rm -f "$tmp"
-herdr_tui_install	temp-only	rm -f "$tmp"
-herdr_tui_install	journaled	elif mv -f "$tmp" "$file"; then
-herdr_tui_install	temp-only	rm -f "$tmp"; echo "Warning: Herdr TUI: could not update $file." >&2; return 0
-herdr_tui_install	temp-only	[ -e "$file" ] || rm -f "$snap"
-herdr_tui_install	temp-only	if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
-herdr_tui_install	temp-only	rm -f "$snap"
-herdr_tui_install	temp-only	rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
-herdr_tui_install	temp-only	rm -f "$tmp" "$snap"
-herdr_tui_install	temp-only	tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
-herdr_tui_install	journaled	if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
+apollo_tui_generate	temp-only	} >"$out" || return 1
+tui_install	temp-only	rm -f "$tmp"
+tui_install	temp-only	rm -f "$tmp"
+tui_install	journaled	elif mv -f "$tmp" "$file"; then
+tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: could not update $file." >&2; return 0
+tui_install	temp-only	rm -f "$tmp"; echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
+tui_install	temp-only	[ -e "$file" ] || rm -f "$snap"
+tui_install	temp-only	if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
+tui_install	temp-only	rm -f "$snap"
+tui_install	temp-only	rm -f "$snap"; echo "Warning: ${name}: could not read $file; kept it." >&2; return 0
+tui_install	temp-only	rm -f "$tmp" "$snap"
+tui_install	temp-only	tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: ${name}: could not write in $state." >&2; return 0; }
+tui_install	journaled	if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then

@@ -1373,12 +1373,12 @@ PY
     echo "workflows: $checkouts checkouts but $subs with submodules: true" >&2
     return 1
   }
-  for f in run_herdr_smoke run_herdr_copy_smoke run_herdr_install_smoke run_herdr_seed_smoke run_herdr_adopt_smoke run_herdr_copy_boundary_smoke run_herdr_link_fail_smoke run_herdr_app_smoke run_herdr_tui_smoke run_herdr_preflight_smoke; do
+  for f in run_herdr_smoke run_herdr_copy_smoke run_herdr_install_smoke run_herdr_seed_smoke run_herdr_adopt_smoke run_herdr_copy_boundary_smoke run_herdr_link_fail_smoke run_herdr_app_smoke run_herdr_tui_smoke run_apollo_tui_smoke run_herdr_preflight_smoke; do
     declare -f run_smoke | grep -qw "$f" || { echo "run_smoke does not call $f" >&2; return 1; }
   done
   declare -f run_shellcheck | grep -q "config/herdr" || { echo "run_shellcheck does not prune config/herdr" >&2; return 1; }
   # Every Herdr step in install.sh's main runs through herdr_step, so a failure only warns.
-  for f in herdr_install_prepare copy_manifest_files herdr_install_report apollo_dock_icon herdr_tui_install; do
+  for f in herdr_install_prepare copy_manifest_files herdr_install_report apollo_dock_icon herdr_tui_install apollo_tui_install; do
     grep -qx "herdr_step $f" install.sh || { echo "install.sh does not run $f through herdr_step" >&2; return 1; }
   done
   # Apollo.app replaced Herdr.app: install never installs Herdr again.
@@ -4457,6 +4457,127 @@ PYT
   echo "herdr tui: ok"
 )
 
+# Apollo TUI (~/.config/apollo/config.toml): the apollo herdr fork reads the herdr config as a base and
+# this overlay on top; install writes the overlay only when apollo is on PATH, through tui_install.
+run_apollo_tui_smoke() (
+  set -euo pipefail
+  local t out L D S F HD HF
+  t="$(mktemp -d)"
+  [ -n "$t" ] && [ -d "$t" ] || exit 1
+  trap 'rm -rf "$t"' EXIT
+  fail() { echo "apollo tui: $*" >&2; exit 1; }
+  DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
+  real_repo="$repo_root"
+  repo_root="$t/repo"; mkdir -p "$repo_root/config/herdr/themes"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$repo_root/config/herdr/themes/apollo.json"
+  theme="$repo_root/config/herdr/themes/apollo.json"
+  mkdir -p "$t/bin"
+  # One stub log for both apps: "app|config env|args".
+  stub() { local app="$1"; shift
+    printf '%s\n' '#!/usr/bin/env bash' "printf '%s|%s|%s\n' $app \"\${HERDR_CONFIG_PATH:-}\${APOLLO_CONFIG_PATH:-}\" \"\$*\" >>\"\$STUB_LOG\"" "$@" >"$t/bin/$app"
+    chmod +x "$t/bin/$app"; }
+  # Only the stubs decide which of herdr and apollo exist; python3 (tomllib) and jq stay the caller's.
+  ln -sf "$(command -v python3)" "$t/bin/python3"; ln -sf "$(command -v jq)" "$t/bin/jq"
+  export PATH="$t/bin:/usr/bin:/bin" STUB_LOG="$t/stub.log"
+  unset HERDR_CONFIG_PATH APOLLO_CONFIG_PATH
+  fresh() { rm -rf "$t/home"; mkdir -p "$t/home"; export HOME="$t/home"
+    L="$HOME/.config/apollo"; D="$L/config.toml"; S="$HOME/.local/state/dot-configs/apollo"; F="$S/config.toml"
+    HD="$HOME/.config/herdr/config.toml"; HF="$HOME/.local/state/dot-configs/herdr/config.toml"
+    rm -f "$t/bin/herdr" "$t/bin/apollo"; : >"$STUB_LOG"; }
+  calls() { cat "$STUB_LOG"; }
+
+  # (1) The generator: only the tab bar, host links, Settings and onboarding; colors from the app theme.
+  fresh; mkdir -p "$t/gen"
+  apollo_tui_generate "$theme" "$t/gen/apollo.toml" || fail "the generator failed on the app theme"
+  python3 -I - "$t/gen/apollo.toml" "$theme" <<'PYT'
+import json, sys, tomllib
+cfg = tomllib.load(open(sys.argv[1], "rb"))
+th = json.load(open(sys.argv[2])); c, a = th["colors"], th["ansi"]
+assert set(cfg) == {"onboarding", "ui"} and cfg["onboarding"] is False, cfg
+ui = cfg["ui"]
+assert ui["host_hyperlinks"] == "always", ui
+assert ui["tab_label"] == " {number}:{icon} {name}{zoom} " and ui["tab_zoom_text"] == " ZOOM", ui
+assert ui["tab_caps"] == ["", ""] and ui["tab_separator"] == " ", ui
+assert ui["tab_bar_new_tab_button"] is False, ui
+assert ui["tab_bar_left"] == [{"type": "session", "pad": 1, "fg": c["chrome"], "bg": c["accent"], "bold": True}], ui
+assert ui["tab_bar_right"] == [{"type": "prefix", "text": "PREFIX", "fg": c["muted"], "bg": c["chrome"]},
+                               {"type": "datetime", "format": "%H:%M", "pad": 1, "fg": c["muted"], "bg": c["chrome"]}], ui
+assert ui["tab_icons"] == {"claude": "", "copilot": "", "nvim": "", "vim": "", "default": ""}, ui
+st = ui["tab_style"]
+assert st["active"] == {"fg": c["chrome"], "bg": a[4], "bold": True}, st
+assert st["inactive"] == {"fg": c["dim"], "bg": c["chrome"]}, st
+assert st["activity"] == {"fg": c["blocked"], "bg": c["chrome"], "bold": True}, st
+assert st["bell"] == {"fg": c["chrome"], "bg": c["blocked"], "bold": True}, st
+assert set(ui) == {"host_hyperlinks", "tab_label", "tab_zoom_text", "tab_caps", "tab_separator",
+                   "tab_bar_new_tab_button", "tab_bar_left", "tab_bar_right", "tab_icons", "tab_style"}, set(ui)
+PYT
+  sed -n '/^apollo_tui_generate()/,/^}/p' install.sh | grep -Eiq '#[0-9a-f]{3,8}\b' && fail "the generator holds a color literal"
+  # Settings values in LIVE are kept; a bad one refuses and leaves OUT alone.
+  printf '%s\n' 'onboarding = false' '[ui]' 'status_indicators = "symbols"' '[theme]' 'name = "nord"' 'auto_switch = true' \
+    '[ui.toast]' 'delivery = "herdr"' >"$t/gen/live.toml"
+  apollo_tui_generate "$theme" "$t/gen/kept.toml" "$t/gen/live.toml" || fail "the generator refused valid Settings"
+  python3 -I -c '
+import sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+assert c["ui"]["status_indicators"] == "symbols" and c["theme"] == {"name": "nord", "auto_switch": True}, c
+assert c["ui"]["toast"] == {"delivery": "herdr"} and "sound" not in c["ui"], c' "$t/gen/kept.toml" || fail "Settings were not kept"
+  printf 'keep\n' >"$t/gen/out.toml"; printf '%s\n' '[theme]' 'name = "mine"' >"$t/gen/live.toml"
+  ! apollo_tui_generate "$theme" "$t/gen/out.toml" "$t/gen/live.toml" 2>/dev/null && [ "$(cat "$t/gen/out.toml")" = keep ] \
+    || fail "a bad Settings value was accepted"
+
+  # (2) No apollo on PATH: no output, no files, no folders, no calls.
+  fresh; stub herdr
+  out="$(apollo_tui_install 2>&1)"
+  [ -z "$out" ] && [ ! -e "$HOME/.config/apollo" ] && [ ! -e "$S" ] && [ ! -s "$STUB_LOG" ] \
+    || fail "no apollo: printed or created something: $out / $(calls)"
+
+  # (3) A fresh install with apollo: the overlay is checked before it lands, then linked and reloaded.
+  fresh; stub herdr; stub apollo
+  herdr_tui_install >/dev/null 2>&1; : >"$STUB_LOG"
+  out="$(apollo_tui_install 2>&1)" || fail "apollo install failed: $out"
+  [ "$(readlink "$D")" = "$F" ] && [ -f "$F" ] || fail "fresh install did not link $D to $F"
+  [ "$(calls | sed 's#^apollo|.*/\.config\.toml\.[^|]*|#apollo|TMP|#')" = "apollo|TMP|config check"$'\n'"apollo||server reload-config" ] \
+    || fail "fresh install calls: $(calls)"
+  # An unchanged rerun of both steps calls nothing; herdr's file is byte for byte the same.
+  cp "$HF" "$t/herdr.before"; : >"$STUB_LOG"; herdr_tui_install >/dev/null 2>&1; out="$(apollo_tui_install 2>&1)"
+  [ -z "$out" ] && [ ! -s "$STUB_LOG" ] && cmp -s "$HF" "$t/herdr.before" || fail "an unchanged rerun did something: $out / $(calls)"
+
+  # (4) Herdr's base changed in this run: apollo reloads once although its own file did not change.
+  jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+  : >"$STUB_LOG"; herdr_tui_install >/dev/null 2>&1; apollo_tui_install >/dev/null 2>&1
+  [ "$(grep -c '^apollo||server reload-config$' "$STUB_LOG")" = 1 ] || fail "a base change did not reload apollo once: $(calls)"
+  cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+
+  # (5) The overlay never replaces a file herdr reads, even through an alias.
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1
+  mkdir -p "$S"; ln "$HF" "$F"; cp "$HF" "$t/herdr.before"; : >"$STUB_LOG"
+  out="$(apollo_tui_install 2>&1)"
+  cmp -s "$HF" "$t/herdr.before" && [ ! -L "$D" ] && ! grep -q '^apollo' "$STUB_LOG" && grep -q 'Warning:' <<<"$out" \
+    || fail "apollo wrote a file herdr reads: $out / $(calls)"
+
+  # (6) Apollo without herdr: no base file, the overlay still installs once apollo accepts it.
+  fresh; stub apollo
+  out="$(apollo_tui_install 2>&1)" || fail "apollo without herdr failed: $out"
+  [ "$(readlink "$D")" = "$F" ] && [ ! -e "$HD" ] || fail "apollo without herdr was not installed: $out"
+
+  # (7) A rejected overlay is never installed; APOLLO_CONFIG_PATH elsewhere skips the reload.
+  fresh; stub apollo '[ "$1" = config ] && exit 1; exit 0'
+  out="$(apollo_tui_install 2>&1)"
+  [ ! -e "$F" ] && [ ! -L "$D" ] && grep -q 'Warning:' <<<"$out" || fail "a rejected overlay was installed: $out"
+  fresh; stub apollo; APOLLO_CONFIG_PATH="$t/other.toml" apollo_tui_install >/dev/null 2>&1
+  ! grep -q reload-config "$STUB_LOG" || fail "reloaded an apollo that uses another config: $(calls)"
+
+  # (8) Wiring: after herdr, through herdr_step; both wiki pages document it.
+  [ "$(grep -n -x -e 'herdr_step herdr_tui_install' -e 'herdr_step apollo_tui_install' "$real_repo/install.sh" | cut -d: -f2 | tr '\n' ' ')" \
+    = "herdr_step herdr_tui_install herdr_step apollo_tui_install " ] || fail "apollo_tui_install must run once, after herdr_tui_install"
+  for w in wiki/Herdr.md wiki/Herdr-zh-CN.md; do
+    for k in '## Apollo TUI' '~/.config/apollo/config.toml' apollo_tui_generate APOLLO_CONFIG_PATH host_hyperlinks; do
+      grep -Fq -- "$k" "$real_repo/$w" || fail "$w lacks $k"
+    done
+  done
+  echo "apollo tui: ok"
+)
+
 # Write-site guard and owner-home preflight. Every rm/rmdir/mv/cp/ln/install -m/redirect/tee -a in
 # install.sh must be classified in scripts/install-writes.tsv; scripts/herdr-preflight.sh must refuse
 # every unsafe home state and change nothing.
@@ -4543,7 +4664,8 @@ run_herdr_preflight_smoke() (
   # The Herdr TUI config: live folder, link, state folder and state file are journaled;
   # missing -> create; ours -> link:; a user file -> keep:; a folder -> refused.
   fresh; pre herdr-tui-none
-  for p in .config/herdr .config/herdr/config.toml .local/state/dot-configs/herdr .local/state/dot-configs/herdr/config.toml; do
+  for p in .config/herdr .config/herdr/config.toml .local/state/dot-configs/herdr .local/state/dot-configs/herdr/config.toml \
+      .config/apollo .config/apollo/config.toml .local/state/dot-configs/apollo .local/state/dot-configs/apollo/config.toml; do
     grep -qxF "$HOME/$p" "$t/journal" || fail "the journal lacks $p"
   done
   grep -qxF "create: $HOME/.config/herdr/config.toml" <<<"$out" || fail "a missing Herdr TUI config was not create: $out"
@@ -4671,6 +4793,7 @@ run_smoke() {
   run_herdr_link_fail_smoke
   run_herdr_app_smoke
   run_herdr_tui_smoke
+  run_apollo_tui_smoke
   run_herdr_preflight_smoke
   run_local_checks
 }
@@ -4689,7 +4812,7 @@ case "${1:-all}" in
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
   editors) run_editors_smoke; run_zed_defaults_smoke ;;
-  herdr) run_herdr_smoke; run_herdr_copy_smoke; run_herdr_install_smoke; run_herdr_seed_smoke; run_herdr_adopt_smoke; run_herdr_copy_boundary_smoke; run_herdr_link_fail_smoke; run_herdr_app_smoke; run_herdr_tui_smoke; run_herdr_preflight_smoke ;;
+  herdr) run_herdr_smoke; run_herdr_copy_smoke; run_herdr_install_smoke; run_herdr_seed_smoke; run_herdr_adopt_smoke; run_herdr_copy_boundary_smoke; run_herdr_link_fail_smoke; run_herdr_app_smoke; run_herdr_tui_smoke; run_apollo_tui_smoke; run_herdr_preflight_smoke ;;
   backups) run_install_backup_smoke ;;
   shellcheck) run_shellcheck ;;
   all) run_smoke; run_shellcheck ;;

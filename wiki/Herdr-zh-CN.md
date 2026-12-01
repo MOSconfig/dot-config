@@ -101,6 +101,29 @@ Herdr 的设置界面会通过链接写入这个文件。安装会保留它写�
 
 要修改外观，请编辑 herdr-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。要修改按键，请编辑 `herdr_tui_generate` 中的 `[keys]` 块。对生成文件的其他修改会在下次变化时丢失。
 
+## Apollo TUI
+
+`apollo` 是 [Apollo TUI](https://github.com/ForYouzi/apollo-tui)，一个 herdr 分支：标签栏和 Apollo tmux 一样，开启鼠标捕获时 OSC 8 链接也能到达 SonicTerm。请从它的 release 手动安装；`./install.sh` 从不安装它。apollo 的会话在 `~/.config/apollo/` 下，所以它从不停止或修改你的 herdr 会话。
+
+apollo 先读取 `~/.config/herdr/config.toml`（上面的按键、侧边栏、主题和布局），再在其上读取 `~/.config/apollo/config.toml`。表按键合并；数组整体替换。当 `apollo` 在 PATH 中时，`./install.sh` 用 `apollo_tui_generate` 把第二个文件生成到 `~/.local/state/dot-configs/apollo/config.toml`，并把 `~/.config/apollo/config.toml` 链接到它。没有 apollo 时，它什么也不做，也不输出任何内容。
+
+它只包含 apollo 增加的内容：
+
+- `host_hyperlinks = "always"`：来自 `ls` 和其他程序的链接能到达 SonicTerm。
+- 标签页显示为 `1:<图标> 名称`，带 Powerline 端帽，缩放时显示 ` ZOOM`，没有 `+` 按钮。图标跟随程序：Claude Code、Copilot CLI、Neovim，其他为终端。
+- 左侧是会话标签，右侧是 `PREFIX` 和时钟。
+
+| 部分 | 文字 | 背景 |
+|---|---|---|
+| 会话标签 | `colors.chrome` | `colors.accent` |
+| 当前标签页 | `colors.chrome` | `ansi[4]` |
+| 其他标签页 | `colors.dim` | `colors.chrome` |
+| 有活动 | `colors.blocked` | `colors.chrome` |
+| 响铃 | `colors.chrome` | `colors.blocked` |
+| `PREFIX` 和时钟 | `colors.muted` | `colors.chrome` |
+
+上面 Herdr TUI 的规则在这里同样适用：保留相同的设置值（apollo 把它们保存到这个文件），新内容在替换文件之前先经过 `APOLLO_CONFIG_PATH=<file> apollo config check`，`~/.config/apollo/config.toml` 已有的内容会保留并输出一条警告。这个文件绝不是 herdr 读取的文件：如果它和 herdr 的配置是同一个文件，安装不会修改它。当这个文件或 herdr 的配置变化时，安装运行 `apollo server reload-config`，除非 `APOLLO_CONFIG_PATH` 指向其他文件。
+
 ## Agent hook
 
 Claude Code 和 Copilot CLI 在会话开始时运行：

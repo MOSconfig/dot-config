@@ -1095,7 +1095,8 @@ herdr_install_prepare() {
 # Herdr TUI: the `herdr` terminal app reads only ~/.config/herdr/config.toml. Install generates it
 # from config/herdr/themes/apollo.json, the theme the Herdr app loads, into a state file and links
 # DEST to it. It never replaces or writes through anything it does not own; see wiki/Herdr.md.
-herdr_tui_state() { printf '%s\n' "${HOME}/.local/state/dot-configs/herdr"; }
+# tui_state APP: where install keeps APP's generated TUI config.
+tui_state() { printf '%s\n' "${HOME}/.local/state/dot-configs/$1"; }
 
 # herdr_tui_settings LIVE: print the values Herdr's Settings screen writes into config.toml (through the
 # link) as TOML values "name auto indicators sound toast", "-" for one LIVE lacks. A missing LIVE prints
@@ -1244,107 +1245,222 @@ EOF
   chmod 644 "$out"
 }
 
-herdr_tui_install() {
-  local live="${HOME}/.config/herdr" state dest file theme="${repo_root}/config/herdr/themes/apollo.json" tmp made=0 changed=0 same
-  state="$(herdr_tui_state)"; dest="${live}/config.toml"; file="${state}/config.toml"
+# tui_install APP [BASE_CHANGED]: generate APP's TUI config into a state file and link DEST to it (herdr:
+# ~/.config/herdr/config.toml; apollo: the overlay ~/.config/apollo/config.toml apollo reads over
+# herdr's). BASE_CHANGED=1 (apollo) reloads after herdr's file changed this run. It never replaces or
+# writes through anything it does not own; see wiki/Herdr.md. Sets tui_last_changed to 1 on a change.
+tui_install() {
+  local app="$1" base_changed="${2:-0}" name App conf var gen
+  case "$app" in
+    herdr) name="Herdr TUI"; App=Herdr; conf="the Apollo Herdr TUI config"; var=HERDR_CONFIG_PATH; gen=herdr_tui_generate ;;
+    apollo) name="Apollo TUI"; App=Apollo; conf="the Apollo TUI tab bar config"; var=APOLLO_CONFIG_PATH; gen=apollo_tui_generate ;;
+    *) echo "Warning: unknown TUI: $app" >&2; return 0 ;;
+  esac
+  tui_last_changed=0
+  local live="${HOME}/.config/${app}" state dest file theme="${repo_root}/config/herdr/themes/apollo.json" tmp made=0 changed=0 same
+  state="$(tui_state "$app")"; dest="${live}/config.toml"; file="${state}/config.toml"
   # Ownership first: only a missing DEST or our exact link (byte for byte) is ours.
   if [ -L "$dest" ]; then
     if [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-      echo "Warning: kept $dest; to use the Apollo Herdr TUI config, move it aside and rerun install.sh." >&2; return 0
+      echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2; return 0
     fi
   elif [ -e "$dest" ]; then
-    echo "Warning: kept $dest; to use the Apollo Herdr TUI config, move it aside and rerun install.sh." >&2; return 0
+    echo "Warning: kept $dest; to use ${conf}, move it aside and rerun install.sh." >&2; return 0
   fi
   # Both folders must be where they say (no link below $HOME), so neither can alias the other.
   # shortcut: a process that changes these folders or DEST while install runs (between a check and the
-  # mv, or between `herdr config check` and the reload) is not guarded; that needs exact-path syscalls.
+  # mv, or between `$app config check` and the reload) is not guarded; that needs exact-path syscalls.
   if ! home_path_physical "$live" || ! home_path_physical "$state"; then
-    echo "Warning: Herdr TUI: a linked folder is on the way to $dest or $state; left it alone." >&2; return 0
+    echo "Warning: ${name}: a linked folder is on the way to $dest or $state; left it alone." >&2; return 0
   fi
   if { [ -e "$file" ] || [ -L "$file" ]; } && { [ -L "$file" ] || [ ! -f "$file" ]; }; then
-    echo "Warning: Herdr TUI: $file is not a regular file; left it alone." >&2; return 0
+    echo "Warning: ${name}: $file is not a regular file; left it alone." >&2; return 0
+  fi
+  if [ "$app" = apollo ] && tui_reads_base "$file" "$dest"; then
+    echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
   fi
   if [ ! -f "$theme" ]; then
-    echo "Warning: Herdr TUI: $theme is missing; kept the current Herdr TUI config." >&2; return 0
+    echo "Warning: ${name}: $theme is missing; kept the current ${name} config." >&2; return 0
   fi
-  mkdir -p "$state" || { echo "Warning: Herdr TUI: could not create $state." >&2; return 0; }
-  # Herdr's Settings screen writes a few values into FILE through the link; they are carried over. One
+  mkdir -p "$state" || { echo "Warning: ${name}: could not create $state." >&2; return 0; }
+  # The Settings screen writes a few values into FILE through the link; they are carried over. One
   # snapshot of FILE is both read and compared, so a save while this runs is never mixed in or lost. A
   # FILE that cannot be read as TOML, or holds a value install does not know, is kept as it is.
   local snap before
-  snap="$(mktemp "${state}/.config.toml.snap.XXXXXX")" || { echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
+  snap="$(mktemp "${state}/.config.toml.snap.XXXXXX")" || { echo "Warning: ${name}: could not write in $state." >&2; return 0; }
   if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
-    rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
+    rm -f "$snap"; echo "Warning: ${name}: could not read $file; kept it." >&2; return 0
   fi
   [ -e "$file" ] || rm -f "$snap"
   if ! before="$(herdr_tui_sum "$snap")"; then
-    rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
+    rm -f "$snap"; echo "Warning: ${name}: could not read $file; kept it." >&2; return 0
   fi
   if ! herdr_tui_settings "$snap" >/dev/null; then
     rm -f "$snap"
-    echo "Warning: Herdr TUI: could not read the Settings values in $file (needs python3 3.11+); kept it." >&2; return 0
+    echo "Warning: ${name}: could not read the Settings values in $file (needs python3 3.11+); kept it." >&2; return 0
   fi
-  tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
-  if ! herdr_tui_generate "$theme" "$tmp" "$snap"; then
+  tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: ${name}: could not write in $state." >&2; return 0; }
+  if ! "$gen" "$theme" "$tmp" "$snap"; then
     rm -f "$tmp" "$snap"
-    echo "Warning: Herdr TUI: could not generate the config from $theme; kept the current Herdr TUI config." >&2; return 0
+    echo "Warning: ${name}: could not generate the config from $theme; kept the current ${name} config." >&2; return 0
   fi
   # Same bytes and mode: nothing to do. Otherwise replace the file (never chmod in place, which would
   # also change a hard link elsewhere); only new bytes count as a change that needs a reload. Compared
   # with the snapshot, which cannot change under us; the live FILE is checked against it below.
   same=0; [ -e "$snap" ] && cmp -s "$tmp" "$snap" && same=1
   rm -f "$snap"
-  # New bytes are installed only after herdr accepts them, so a fresh install without herdr links nothing.
+  # New bytes are installed only after APP accepts them, so a fresh install without APP links nothing.
   if [ "$same" = 0 ]; then
-    if ! have_cmd herdr; then
+    if ! have_cmd "$app"; then
       rm -f "$tmp"
-      echo "Warning: Herdr TUI: herdr is not installed, so the new config cannot be checked; kept the current one." >&2; return 0
+      echo "Warning: ${name}: ${app} is not installed, so the new config cannot be checked; kept the current one." >&2; return 0
     fi
-    if ! HERDR_CONFIG_PATH="$tmp" herdr config check >/dev/null 2>&1; then
+    if ! ( export "$var=$tmp"; "$app" config check ) >/dev/null 2>&1; then
       rm -f "$tmp"
-      echo "Warning: herdr config check rejected the new Herdr TUI config; kept the current one." >&2; return 0
+      echo "Warning: ${app} config check rejected the new ${name} config; kept the current one." >&2; return 0
     fi
   fi
   # A Settings save while this ran would be lost by the replace: keep it, and pick it up next run.
   # shortcut: a save that lands after this read opens FILE and before the mv is not caught; closing that
-  # window needs a lock Herdr's Settings writer does not take. Rerun install.sh after a Settings change.
+  # window needs a lock the Settings writer does not take. Rerun install.sh after a Settings change.
   local now
   if ! now="$(herdr_tui_sum "$file")" || [ "$now" != "$before" ]; then
     rm -f "$tmp"
-    echo "Warning: Herdr TUI: $file changed while install ran; kept it. Run install.sh again." >&2; return 0
+    echo "Warning: ${name}: $file changed while install ran; kept it. Run install.sh again." >&2; return 0
+  fi
+  if [ "$app" = apollo ] && tui_reads_base "$file" "$dest"; then
+    rm -f "$tmp"; echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
   fi
   if [ "$same" = 1 ] && [ "$(stat -f '%Lp' "$file" 2>/dev/null || stat -c '%a' "$file")" = 644 ]; then
     rm -f "$tmp"
   elif mv -f "$tmp" "$file"; then
     [ "$same" = 1 ] || changed=1
   else
-    rm -f "$tmp"; echo "Warning: Herdr TUI: could not update $file." >&2; return 0
+    rm -f "$tmp"; echo "Warning: ${name}: could not update $file." >&2; return 0
   fi
   if [ ! -L "$dest" ]; then
     mkdir -p "$live" 2>/dev/null
     # -n, no -f: never replaces anything. A failed or misplaced link is reported, never cleaned up.
     if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-      echo "Warning: Herdr TUI: could not link $dest to $file; check that folder." >&2; return 0
+      echo "Warning: ${name}: could not link $dest to $file; check that folder." >&2; return 0
     fi
     made=1
-    echo "Linked $dest to the Apollo Herdr TUI config."
+    echo "Linked $dest to ${conf}."
   fi
-  [ "$made" = 1 ] || [ "$changed" = 1 ] || return 0
+  if [ "$made" = 1 ] || [ "$changed" = 1 ]; then tui_last_changed=1; fi
+  [ "$made" = 1 ] || [ "$changed" = 1 ] || [ "$base_changed" = 1 ] || return 0
   # DEST may have changed while this ran; check and reload only our own link.
   if [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-    echo "Warning: $dest changed during install; the running Herdr was not reloaded." >&2; return 0
+    echo "Warning: $dest changed during install; the running ${App} was not reloaded." >&2; return 0
   fi
-  have_cmd herdr || return 0
+  have_cmd "$app" || return 0
   # New bytes were checked before they replaced the file; a link to an unchanged file is checked here.
-  if [ "$changed" = 0 ] && ! HERDR_CONFIG_PATH="$dest" herdr config check >/dev/null 2>&1; then
-    echo "Warning: herdr config check failed for $dest; the running Herdr was not reloaded." >&2; return 0
+  if [ "$changed" = 0 ] && ! ( export "$var=$dest"; "$app" config check ) >/dev/null 2>&1; then
+    echo "Warning: ${app} config check failed for $dest; the running ${App} was not reloaded." >&2; return 0
   fi
-  if [ -n "${HERDR_CONFIG_PATH:-}" ] && ! [ "$HERDR_CONFIG_PATH" -ef "$dest" ]; then
-    echo "Note: HERDR_CONFIG_PATH points elsewhere; the running Herdr was not reloaded."; return 0
+  if [ -n "${!var:-}" ] && ! [ "${!var}" -ef "$dest" ]; then
+    echo "Note: ${var} points elsewhere; the running ${App} was not reloaded."; return 0
   fi
-  herdr server reload-config >/dev/null 2>&1 \
-    || echo "Warning: herdr server reload-config failed; restart Herdr to load $dest." >&2
+  "$app" server reload-config >/dev/null 2>&1 \
+    || echo "Warning: ${app} server reload-config failed; restart ${App} to load $dest." >&2
   return 0
+}
+
+
+# apollo_tui_generate THEME OUT [LIVE]: write the apollo overlay (only what apollo adds over herdr's
+# config: the Apollo tmux tab bar, OSC 8 links to the host, and the Settings values apollo saves here);
+# 1 (OUT untouched) on a missing or bad color, or a bad Settings value in LIVE.
+apollo_tui_generate() {
+  local theme="$1" out="$2" live="${3:-}" colors settings
+  colors="$(jq -ers 'if length != 1 then error("one document") else .[0] end
+    | [.colors.accent, .colors.chrome, .colors.dim, .colors.muted, .colors.blocked, .ansi[4]]
+    | if all(type == "string" and test("\\A#[0-9a-fA-F]{6}\\z")) then join(" ") else error("bad color") end' \
+    "$theme" 2>/dev/null)" || return 1
+  local accent chrome dim muted blocked blue
+  read -r accent chrome dim muted blocked blue <<<"$colors"
+  settings="$(herdr_tui_settings "$live")" || return 1
+  local name auto indicators sound toast
+  read -r name auto indicators sound toast <<<"$settings"
+  {
+    # The tab bar follows config/tmux/tmux.conf with the Apollo tmux theme: tmux puts the bar color
+    # behind inactive and activity tabs, and caps every pill.
+    cat <<EOF &&
+# Generated by dot-configs install.sh from config/herdr/themes/apollo.json; do not edit.
+# apollo reads ~/.config/herdr/config.toml first, then this file. Settings changes here are kept.
+onboarding = false
+
+[ui]
+host_hyperlinks = "always"
+tab_label = " {number}:{icon} {name}{zoom} "
+tab_zoom_text = " ZOOM"
+tab_caps = ["\\ue0ba", "\\ue0bc"]
+tab_separator = " "
+tab_bar_new_tab_button = false
+tab_bar_left = [{ type = "session", pad = 1, fg = "${chrome}", bg = "${accent}", bold = true }]
+tab_bar_right = [{ type = "prefix", text = "PREFIX", fg = "${muted}", bg = "${chrome}" }, { type = "datetime", format = "%H:%M", pad = 1, fg = "${muted}", bg = "${chrome}" }]
+EOF
+    { [ "$indicators" = - ] || printf 'status_indicators = %s\n' "$indicators"; } &&
+    cat <<'EOF' &&
+
+[ui.tab_icons]
+claude = ""
+copilot = ""
+nvim = ""
+vim = ""
+default = ""
+EOF
+    cat <<EOF &&
+
+[ui.tab_style.active]
+fg = "${chrome}"
+bg = "${blue}"
+bold = true
+
+[ui.tab_style.inactive]
+fg = "${dim}"
+bg = "${chrome}"
+
+[ui.tab_style.activity]
+fg = "${blocked}"
+bg = "${chrome}"
+bold = true
+
+[ui.tab_style.bell]
+fg = "${chrome}"
+bg = "${blocked}"
+bold = true
+EOF
+    { [ "$sound" = - ] || printf '\n[ui.sound]\nenabled = %s\n' "$sound"; } &&
+    { [ "$toast" = - ] || printf '\n[ui.toast]\ndelivery = %s\n' "$toast"; } &&
+    { [ "$name" = - ] && [ "$auto" = - ] || printf '\n[theme]\n'; } &&
+    { [ "$name" = - ] || printf 'name = %s\n' "$name"; } &&
+    { [ "$auto" = - ] || printf 'auto_switch = %s\n' "$auto"; }
+  } >"$out" || return 1
+  chmod 644 "$out"
+}
+
+# tui_reads_base FILE...: true when a FILE is one herdr reads (its live config, its state file, or
+# $HERDR_CONFIG_PATH). apollo reads that file as its base, so the apollo overlay never replaces it.
+tui_reads_base() {
+  local f b
+  for f in "$@"; do
+    for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" "${HERDR_CONFIG_PATH:-}"; do
+      [ -n "$b" ] && [ "$f" -ef "$b" ] && return 0
+    done
+  done
+  return 1
+}
+
+# herdr_tui_changed: 1 when this run changed herdr's config, so apollo (which reads it) reloads too.
+herdr_tui_changed=0
+herdr_tui_install() { tui_install herdr; herdr_tui_changed="$tui_last_changed"; }
+
+# The apollo herdr fork (installed by hand, like herdr): no apollo on PATH means nothing to do or say.
+apollo_tui_install() {
+  local base="$herdr_tui_changed"
+  herdr_tui_changed=0
+  have_cmd apollo || return 0
+  tui_install apollo "$base"
 }
 
 # True for a config/herdr row whose source is not here; such rows are skipped.
@@ -2128,6 +2244,7 @@ herdr_step apollo_dock_icon
 set_zed_defaults
 link_local_overlay
 herdr_step herdr_tui_install
+herdr_step apollo_tui_install
 install_firefox_step
 # RMUX is Windows-only. Keep retention while an older macOS install remains.
 if is_macos && have_cmd python3 && have_cmd rmux; then

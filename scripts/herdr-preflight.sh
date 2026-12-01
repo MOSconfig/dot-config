@@ -88,6 +88,10 @@ done < <(targets)
 # folder and state file are journaled too, so a rollback can remove what install created.
 t="$HOME/.config/herdr/config.toml"
 printf '%s\n' "$HOME/.config/herdr" "$t" "$HOME/.local/state/dot-configs/herdr" "$HOME/.local/state/dot-configs/herdr/config.toml" >>"$journal"
+# The apollo overlay (~/.config/apollo/config.toml) is written the same way, only when apollo is on PATH;
+# its paths are journaled always, so a rollback covers an apollo installed between preflight and install.
+printf '%s\n' "$HOME/.config/apollo" "$HOME/.config/apollo/config.toml" "$HOME/.local/state/dot-configs/apollo" \
+  "$HOME/.local/state/dot-configs/apollo/config.toml" >>"$journal"
 if [ -L "$t" ]; then
   echo "link: $t -> $(readlink "$t")"
 elif [ -d "$t" ]; then

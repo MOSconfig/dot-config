@@ -101,6 +101,29 @@ When it makes the link or the generated file changes, install then runs `herdr s
 
 To change the look, edit `themes/apollo.json` in herdr-config, or the token map in `herdr_tui_generate`. To change a key, edit the `[keys]` block in `herdr_tui_generate`. Other edits to the generated file are lost on the next change.
 
+## Apollo TUI
+
+`apollo` is [Apollo TUI](https://github.com/ForYouzi/apollo-tui), a herdr fork with a tab bar like Apollo tmux and OSC 8 links that reach SonicTerm while mouse capture is on. Install it by hand from its releases; `./install.sh` never installs it. apollo has its own sessions under `~/.config/apollo/`, so it never stops or changes your herdr sessions.
+
+apollo reads `~/.config/herdr/config.toml` first (the keys, sidebar, theme and layout above), then `~/.config/apollo/config.toml` over it. Tables merge key by key; arrays replace. When `apollo` is on your PATH, `./install.sh` generates that second file with `apollo_tui_generate` into `~/.local/state/dot-configs/apollo/config.toml` and links `~/.config/apollo/config.toml` to it. Without apollo it does nothing and prints nothing.
+
+It holds only what apollo adds:
+
+- `host_hyperlinks = "always"`: links from `ls` and other programs reach SonicTerm.
+- Tabs `1:<icon> name` with Powerline caps, ` ZOOM` when zoomed, and no `+` button. The icon follows the program: Claude Code, Copilot CLI, Neovim, else a terminal.
+- A session pill on the left, and `PREFIX` and the clock on the right.
+
+| Part | Text | Background |
+|---|---|---|
+| Session pill | `colors.chrome` | `colors.accent` |
+| Active tab | `colors.chrome` | `ansi[4]` |
+| Inactive tab | `colors.dim` | `colors.chrome` |
+| Activity | `colors.blocked` | `colors.chrome` |
+| Bell | `colors.chrome` | `colors.blocked` |
+| `PREFIX` and clock | `colors.muted` | `colors.chrome` |
+
+The rules from the Herdr TUI above hold here too: the same Settings values are kept (apollo saves them into this file), new content runs through `APOLLO_CONFIG_PATH=<file> apollo config check` before it replaces the file, and anything already at `~/.config/apollo/config.toml` is kept with one warning. The file is never one herdr reads: if it is the same file as herdr's config, install leaves it alone. When this file or herdr's config changes, install runs `apollo server reload-config`, unless `APOLLO_CONFIG_PATH` points to another file.
+
 ## Agent hooks
 
 Claude Code and Copilot CLI run this at session start:
