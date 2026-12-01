@@ -1282,21 +1282,11 @@ tui_install() {
   if [ ! -f "$theme" ]; then
     echo "Warning: ${name}: $theme is missing; kept the current ${name} config." >&2; return 0
   fi
+  # apollo reads herdr's config as its base, so the overlay must never be a file herdr reads.
+  if [ "$app" = apollo ] && ! tui_base_ok "$file" "$dest"; then
+    echo "Warning: ${name}: herdr's config could be $dest or $file (a link, alias or HERDR_CONFIG_PATH); left both alone." >&2; return 0
+  fi
   mkdir -p "$state" || { echo "Warning: ${name}: could not create $state." >&2; return 0; }
-  # apollo reads herdr's config as its base, so the overlay must never be a file herdr reads. A missing
-  # FILE gets an empty placeholder first: then -ef compares real files, whatever the spelling (links,
-  # .., case, hard links). The placeholder is removed again on refusal and on every early return below.
-  local placed=0
-  if [ "$app" = apollo ] && [ ! -e "$file" ] && [ ! -L "$file" ]; then
-    ( set -C; : >"$file" ) 2>/dev/null || { echo "Warning: ${name}: could not write in $state." >&2; return 0; }
-    placed=1
-  fi
-  if [ "$app" = apollo ] && tui_reads_base "$file" "$dest"; then
-    [ "$placed" = 1 ] && rm -f "$file"
-    echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
-  fi
-  # From here a placeholder counts as no file yet: the snapshot below treats an empty placeholder as absent.
-  [ "$placed" = 1 ] && rm -f "$file"
   # The Settings screen writes a few values into FILE through the link; they are carried over. One
   # snapshot of FILE is both read and compared, so a save while this runs is never mixed in or lost. A
   # FILE that cannot be read as TOML, or holds a value install does not know, is kept as it is.
@@ -1342,8 +1332,8 @@ tui_install() {
     rm -f "$tmp"
     echo "Warning: ${name}: $file changed while install ran; kept it. Run install.sh again." >&2; return 0
   fi
-  if [ "$app" = apollo ] && tui_reads_base "$file" "$dest"; then
-    rm -f "$tmp"; echo "Warning: ${name}: $file is a file herdr reads; left it alone." >&2; return 0
+  if [ "$app" = apollo ] && ! tui_base_ok "$file" "$dest"; then
+    rm -f "$tmp"; echo "Warning: ${name}: herdr's config could be $dest or $file (a link, alias or HERDR_CONFIG_PATH); left both alone." >&2; return 0
   fi
   if [ "$same" = 1 ] && [ "$(stat -f '%Lp' "$file" 2>/dev/null || stat -c '%a' "$file")" = 644 ]; then
     rm -f "$tmp"
@@ -1359,12 +1349,6 @@ tui_install() {
       echo "Warning: ${name}: could not link $dest to $file; check that folder." >&2; return 0
     fi
     made=1
-    # Now that DEST exists, a herdr path that named DEST (not FILE) can be compared too: if herdr would
-    # read the overlay through it, undo our own link and file before anything reads them.
-    if [ "$app" = apollo ] && tui_reads_base "$file" "$dest"; then
-      rm -f "$dest" "$file"
-      echo "Warning: ${name}: herdr reads $dest; removed the new link and left herdr's config alone." >&2; return 0
-    fi
     echo "Linked $dest to ${conf}."
   fi
   if [ "$made" = 1 ] || [ "$changed" = 1 ]; then tui_last_changed=1; fi
@@ -1468,17 +1452,24 @@ EOF
   chmod 644 "$out"
 }
 
-# tui_reads_base FILE...: true when a FILE is one herdr reads (its live config, its state file, or
-# $HERDR_CONFIG_PATH). apollo reads that file as its base, so the apollo overlay never replaces it.
-# The caller makes FILE exist first (tui_install places an empty file), so -ef compares real files.
-tui_reads_base() {
-  local f b
-  for f in "$@"; do
-    for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" "${HERDR_CONFIG_PATH:-}"; do
-      [ -n "$b" ] && [ "$f" -ef "$b" ] && return 0
+# tui_base_ok FILE...: true when no path herdr reads is, or could become, one of FILE: herdr's
+# folders hold no link (as herdr's own install requires), no herdr path is a dangling link,
+# HERDR_CONFIG_PATH (when set) names a file that exists, and no existing herdr file is the same file
+# (-ef: links, hard links, case) as an existing FILE. Nothing is made or deleted to test this.
+tui_base_ok() {
+  local b f
+  home_path_physical "${HOME}/.config/herdr" && home_path_physical "$(tui_state herdr)" || return 1
+  for b in "${HOME}/.config/herdr/config.toml" "$(tui_state herdr)/config.toml" ${HERDR_CONFIG_PATH:+"$HERDR_CONFIG_PATH"}; do
+    if [ -L "$b" ] && [ ! -e "$b" ]; then return 1; fi
+    if [ ! -e "$b" ]; then
+      [ "$b" = "${HERDR_CONFIG_PATH:-}" ] && return 1
+      continue
+    fi
+    for f in "$@"; do
+      { [ -e "$f" ] && [ "$b" -ef "$f" ]; } && return 1
     done
   done
-  return 1
+  return 0
 }
 
 # herdr_tui_changed: 1 when this run changed herdr's config, so apollo (which reads it) reloads too.

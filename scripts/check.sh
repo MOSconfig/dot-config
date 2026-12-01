@@ -4562,8 +4562,9 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
   # (5b) Also when the shared file does not exist yet: HERDR_CONFIG_PATH names apollo's overlay, or herdr's
   # config is a dangling link to it.
   fresh; stub herdr; stub apollo
-  HERDR_CONFIG_PATH="$D" apollo_tui_install >/dev/null 2>&1
-  [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file HERDR_CONFIG_PATH names"
+  out="$(HERDR_CONFIG_PATH="$D" apollo_tui_install 2>&1)"
+  [ ! -e "$F" ] && [ ! -L "$D" ] && [ ! -e "$S" ] && [ "$(grep -c '^Warning:' <<<"$out")" = 1 ] \
+    || fail "apollo wrote the file HERDR_CONFIG_PATH names: $out"
   fresh; stub apollo; mkdir -p "$HOME/.config/herdr"; ln -s "$F" "$HD"
   apollo_tui_install >/dev/null 2>&1
   [ ! -e "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file herdr's config links to"
@@ -4575,6 +4576,21 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
     HERDR_CONFIG_PATH="$(dirname "$S")/APOLLO/config.toml" apollo_tui_install >/dev/null 2>&1
     [ ! -s "$F" ] && [ ! -L "$D" ] || fail "apollo wrote the file a case variant names"
   fi
+  # (5e) Round 3: an existing overlay is never deleted; a dangling link from herdr, made while install
+  # runs, is refused before the replace; a Settings save made during the run is never thrown away.
+  fresh; stub herdr; stub apollo; herdr_tui_install >/dev/null 2>&1; apollo_tui_install >/dev/null 2>&1
+  sed -i.tmp 's/^onboarding = false$/onboarding = true/' "$F"; rm -f "$F.tmp"; rm -f "$D"
+  HERDR_CONFIG_PATH="$D" apollo_tui_install >/dev/null 2>&1
+  grep -qx 'onboarding = true' "$F" || fail "a refused run deleted the saved apollo overlay"
+  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; rm -f "$HD"; mkdir -p "$L"; ln -s "$F" "$D"
+  stub apollo '[ "$1" = config ] && ln -s "'"$F"'" "'"$HD"'"; exit 0'
+  apollo_tui_install >/dev/null 2>&1
+  [ ! -e "$F" ] || fail "herdr's config was linked to the overlay during install, and the overlay was written"
+  fresh; stub herdr; herdr_tui_install >/dev/null 2>&1; mkdir -p "$L" "$S"; ln -s "$F" "$D"
+  stub apollo '[ "$1" = config ] && [ ! -e "'"$F"'" ] && printf "%s\n" "onboarding = true" >"'"$F"'"; exit 0'
+  out="$(apollo_tui_install 2>&1)"
+  grep -qx 'onboarding = true' "$F" || fail "a Settings save during install was lost: $out"
+
   # (5c) A user's own apollo file is kept, and still reloads apollo when herdr's base changed.
   fresh; stub herdr; stub apollo; mkdir -p "$L"; printf 'onboarding = false\n' >"$D"
   herdr_tui_install >/dev/null 2>&1; : >"$STUB_LOG"; out="$(apollo_tui_install 2>&1)"
@@ -4588,7 +4604,9 @@ assert c["onboarding"] is False, c' "$t/gen/kept.toml" || fail "Settings were no
     || fail "a kept FIFO blocked install"
   [ -p "$D" ] && [ ! -s "$STUB_LOG" ] || fail "a kept FIFO was checked or reloaded: $(calls)"
   # (5d) HERDR_CONFIG_PATH is herdr's: apollo still checks and reloads its own default session.
-  fresh; stub herdr; stub apollo; HERDR_CONFIG_PATH="$t/herdr-other.toml" apollo_tui_install >/dev/null 2>&1
+  # A HERDR_CONFIG_PATH that names a missing file could become apollo's, so it must name one that exists.
+  fresh; stub herdr; stub apollo; printf 'onboarding = false\n' >"$t/herdr-other.toml"
+  HERDR_CONFIG_PATH="$t/herdr-other.toml" apollo_tui_install >/dev/null 2>&1
   [ "$(calls | sed 's#|[^|]*/\.config\.toml\.[^|]*|#|TMP|#')" = "apollo|$t/herdr-other.toml|TMP|config check"$'\n'"apollo|$t/herdr-other.toml||server reload-config" ] \
     || fail "HERDR_CONFIG_PATH changed apollo's check or reload: $(calls)"
 
