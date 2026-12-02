@@ -1248,7 +1248,7 @@ EOF
 [apollo.ui]
 host_hyperlinks = "always"
 link_detect = "urls_and_paths"
-tab_label = " {number}:{icon} {name}{zoom} "
+tab_label = " {icon} {name}{zoom} "
 tab_zoom_text = " ZOOM"
 tab_caps = ["\\ue0ba", "\\ue0bc"]
 tab_separator = " "

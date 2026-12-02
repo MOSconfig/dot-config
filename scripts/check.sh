@@ -4154,7 +4154,7 @@ ap = cfg["apollo"]
 assert set(ap) == {"ui"}, ap
 u = ap["ui"]
 assert u["host_hyperlinks"] == "always" and u["link_detect"] == "urls_and_paths", u
-assert u["tab_label"] == " {number}:{icon} {name}{zoom} " and u["tab_zoom_text"] == " ZOOM", u
+assert u["tab_label"] == " {icon} {name}{zoom} " and u["tab_zoom_text"] == " ZOOM", u
 assert u["tab_caps"] == ["", ""] and u["tab_separator"] == " " and u["tab_bar_new_tab_button"] is False, u
 assert u["tab_bar_left"] == [{"type": "session", "pad": 1, "fg": c["chrome"], "bg": c["accent"], "bold": True}], u
 assert u["tab_bar_right"] == [{"type": "prefix", "text": "PREFIX", "fg": c["muted"], "bg": c["chrome"]},
