@@ -4438,6 +4438,33 @@ PYT
     esac
     cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
   done
+  # (5e) The same report with any exit code but 1 is a real failure, at both checks.
+  for code in 2 137; do
+    fresh; herdr_tui_install >/dev/null 2>&1; cp "$F" "$t/state.before"
+    jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+    stub "if [ \"\$1\" = config ]; then printf '%s\\n' 'config: issues found' 'unknown config section [apollo]; ignoring section'; exit $code; fi; exit 0"
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    cmp -s "$F" "$t/state.before" && ! grep -q 'server reload-config' "$HERDR_STUB_LOG" \
+      || fail "the [apollo] report with exit $code replaced the config: $out"
+    cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  done
+  # (5f) A recreated link to an unchanged state file goes through the reload check: the [apollo]
+  # report alone reloads, and another issue next to it does not.
+  for case in apollo-only other-too; do
+    stub; fresh; herdr_tui_install >/dev/null 2>&1; rm "$HOME/.config/herdr/config.toml"
+    if [ "$case" = apollo-only ]; then
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section"; exit 1; fi; exit 0'
+    else
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section" "unknown config key ui.x; ignoring key"; exit 1; fi; exit 0'
+    fi
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    grep -q '|config check' "$HERDR_STUB_LOG" || fail "a recreated link skipped the reload check: $(calls)"
+    case "$case" in
+      apollo-only) grep -q 'server reload-config' "$HERDR_STUB_LOG" || fail "the [apollo] report alone blocked the reload: $out" ;;
+      other-too) ! grep -q 'server reload-config' "$HERDR_STUB_LOG" && [ "$(warnings "$out")" = 1 ] \
+        || fail "another issue next to [apollo] still reloaded: $out" ;;
+    esac
+  done
   stub
 
   # (6) Reload rules: a config herdr rejects is never installed (checked before it replaces the old one);
@@ -4486,7 +4513,7 @@ PYT
   for w in wiki/Herdr.md wiki/Herdr-zh-CN.md; do
     for k in '## Herdr TUI' '~/.local/state/dot-configs/herdr/config.toml' herdr_tui_generate HERDR_CONFIG_PATH \
         accent peach panel_bg sidebar_bg active_row_bg surface_dim selection_bg surface0 surface1 overlay0 overlay1 \
-        subtext0 '`text`' green yellow red blue mauve teal '[apollo.ui]' host_hyperlinks link_detect host_cwd 'unknown config section [apollo]'; do
+        subtext0 '`text`' green yellow red blue mauve teal '[apollo.ui]' host_hyperlinks link_detect host_cwd tab_label tab_caps tab_separator tab_bar_left tab_bar_right '[apollo.ui.tab_icons]' '[apollo.ui.tab_style.*]' 'unknown config section [apollo]'; do
       grep -Fq -- "$k" "$real_repo/$w" || fail "$w lacks $k"
     done
   done

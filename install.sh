@@ -1292,9 +1292,11 @@ EOF
 # herdr_tui_check FILE: `herdr config check` on FILE accepts it. Stock herdr reports the [apollo] table
 # (apollo's UX keys) as its one known issue and keeps every other setting, so that report alone passes.
 herdr_tui_check() {
-  local out
-  out="$(HERDR_CONFIG_PATH="$1" herdr config check 2>&1)" && return 0
-  [ "$out" = "config: issues found"$'\n'"unknown config section [apollo]; ignoring section" ]
+  local out status=0
+  out="$(HERDR_CONFIG_PATH="$1" herdr config check 2>&1)" || status=$?
+  [ "$status" = 0 ] && return 0
+  # Only the exit code stock herdr uses for issues, with exactly that one report; any other code is a failure.
+  [ "$status" = 1 ] && [ "$out" = "config: issues found"$'\n'"unknown config section [apollo]; ignoring section" ]
 }
 
 herdr_tui_install() {
