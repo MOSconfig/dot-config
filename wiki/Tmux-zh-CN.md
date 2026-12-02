@@ -17,7 +17,7 @@ th            # 助手帮助和恢复限制
 ts            # 确认、保存、重启并恢复当前服务器的工作区
 ```
 
-在 macOS 和 Linux 上，每个 `rX` 助手都运行对应的 `tX`：`rr` 就是 `tt`，`rl` 就是 `tl`，`rd` 就是 `td`，`rh` 就是 `th`，`rs` 就是 `ts`。这些系统上没有 `rmux` shell 函数。新的 SonicTerm 标签页仍打开普通 shell，不会自动连接。只有在 tmux 外显式运行 `cc` 或 `gg` 时才会打开会话，见下文。
+在 macOS 和 Linux 上，每个 `rX` 助手都运行对应的 `tX`：`rr` 就是 `tt`，`rl` 就是 `tl`，`rd` 就是 `td`，`rh` 就是 `th`，`rs` 就是 `ts`。这些系统上没有 `rmux` shell 函数。新的 SonicTerm 标签页仍打开普通 shell，不会自动连接。`cc` 和 `gg` 也不会打开会话。
 
 `tr NAME` 是交互式快捷命令。普通双参数或带选项的调用仍使用系统文本工具。可用 `command tr` 或 `/usr/bin/tr` 明确选择系统工具。
 
@@ -45,7 +45,7 @@ ts            # 确认、保存、重启并恢复当前服务器的工作区
 
 见 [tmux 按键表](Tmux-Keymap-zh-CN.md)。`cc` 和 `gg` 通过原生助手重命名当前 tmux 窗口；它们的 RMUX 行为和启动默认值保持独立。
 
-在 macOS 上，在 tmux 和 RMUX 外启动的 `cc` 和 `gg` 会调用 `tmux-store open DIR NAME SESSION PROGRAM ARG...`。SESSION 是启动器的词语以一个空格连接（`cc mux` 得到 `mux`），为空时用文件夹名；两者遵循相同的命名规则。它先检查终端、文件夹、会话名和程序，再获取锁。该会话已在运行时，直接连接到它，保持原样：不新增窗口，也不运行程序。否则创建该会话，其中一个窗口在该文件夹中运行程序，并连接到这个窗口。新服务器仍会等待 PPID 1。命令参数按原样传递，只转义末尾的 `;`。名称、标题和文件夹中的 `#[` 也会保留：紧挨 `[` 的一串 `#` 按原样传递，状态栏会转义会话名中的 `#`。原生 tmux 或其助手不可用时，同样的启动会改用 RMUX，见 [RMUX](RMUX-zh-CN.md)。`CC_GG_INLINE=1` 保留以前的直接运行方式。详见 [SonicTerm 与 Shell](SonicTerm-and-Shell-zh-CN.md)。
+`cc` 和 `gg` 总是在当前终端中运行代理，从不调用 `tmux-store` 打开会话；在 tmux 外如需会话，请先运行 `tt NAME`。
 
 安装器把验证后的主题链接到 `~/.config/tmux-apollo-theme/apollo.tmux`。不会安装 TPM、执行旧插件初始化，也不会加载归档的 tmux 配置。已有插件和 resurrect 目录保留不动。
 
