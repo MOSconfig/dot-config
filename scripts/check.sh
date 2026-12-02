@@ -4153,7 +4153,7 @@ assert cfg["keys"] == keys, cfg["keys"]
 ap = cfg["apollo"]
 assert set(ap) == {"ui"}, ap
 u = ap["ui"]
-assert u["host_hyperlinks"] == "always" and u["link_detect"] == "urls_and_paths", u
+assert u["host_hyperlinks"] == "always" and u["link_detect"] == "urls_and_paths" and u["host_cwd"] == "osc7", u
 assert u["tab_label"] == " {icon} {name}{zoom} " and u["tab_zoom_text"] == " ZOOM", u
 assert u["tab_caps"] == ["", ""] and u["tab_separator"] == " " and u["tab_bar_new_tab_button"] is False, u
 assert u["tab_bar_left"] == [{"type": "session", "pad": 1, "fg": c["chrome"], "bg": c["accent"], "bold": True}], u
@@ -4164,7 +4164,7 @@ st = u["tab_style"]
 assert st == {"active": {"fg": c["chrome"], "bg": a[4], "bold": True}, "inactive": {"fg": c["dim"], "bg": c["chrome"]},
               "activity": {"fg": c["blocked"], "bg": c["chrome"], "bold": True},
               "bell": {"fg": c["chrome"], "bg": c["blocked"], "bold": True}}, st
-assert set(u) == {"host_hyperlinks", "link_detect", "tab_label", "tab_zoom_text", "tab_caps", "tab_separator",
+assert set(u) == {"host_hyperlinks", "link_detect", "host_cwd", "tab_label", "tab_zoom_text", "tab_caps", "tab_separator",
                   "tab_bar_new_tab_button", "tab_bar_left", "tab_bar_right", "tab_icons", "tab_style"}, set(u)
 # Nothing apollo adds lives inside herdr's own tables, where stock herdr would reject it.
 assert not any(k.startswith("apollo") or k.startswith("tab_style") or k == "host_hyperlinks" for k in cfg["ui"]), cfg["ui"]
@@ -4486,7 +4486,7 @@ PYT
   for w in wiki/Herdr.md wiki/Herdr-zh-CN.md; do
     for k in '## Herdr TUI' '~/.local/state/dot-configs/herdr/config.toml' herdr_tui_generate HERDR_CONFIG_PATH \
         accent peach panel_bg sidebar_bg active_row_bg surface_dim selection_bg surface0 surface1 overlay0 overlay1 \
-        subtext0 '`text`' green yellow red blue mauve teal '[apollo.ui]' host_hyperlinks link_detect 'unknown config section [apollo]'; do
+        subtext0 '`text`' green yellow red blue mauve teal '[apollo.ui]' host_hyperlinks link_detect host_cwd 'unknown config section [apollo]'; do
       grep -Fq -- "$k" "$real_repo/$w" || fail "$w lacks $k"
     done
   done

@@ -91,6 +91,7 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 [apollo](https://github.com/ForYouzi/apollo-tui) 是只改了 UX 的 herdr：服务器、会话、套接字和 `--remote` 都相同，所以它能在本地和通过 SSH 连接到你的 herdr 服务器。请从它的 release 手动安装。它读取同一个 `config.toml`，`herdr_tui_generate` 把它的新键放在一个 `[apollo.ui]` 表中：
 
 - `host_hyperlinks = "always"`：程序输出的链接即使在开启鼠标捕获时也能到达 SonicTerm。
+- `host_cwd = "osc7"`：SonicTerm 会知道当前窗格的文件夹，新的 SonicTerm 标签页从那里开始。窗格中运行 `ssh`、`mosh` 或 `et` 时，或使用 `--remote` 时，apollo 不发送。
 - `link_detect = "urls_and_paths"`：普通 URL 和文件路径会变成链接。每个相对路径都按它所在窗格的文件夹解析，而 SonicTerm 在复用器中做不到这一点。
 - 和 Apollo tmux 一样的标签栏：标签页显示为 `<图标> 名称 #1`（标签页自己的名称，否则为工作区名称或文件夹，再加上位置，与 Apollo 应用相同），带 Powerline 端帽（`tab_label`、`tab_caps`、`tab_separator`），缩放时显示 ` ZOOM`，没有 `+` 按钮，左侧是会话标签（`tab_bar_left`），右侧是 `PREFIX` 和时钟（`tab_bar_right`）。
 - `[apollo.ui.tab_icons]`（Claude Code、Copilot CLI，其他为终端；按 agent 名称匹配）和 `[apollo.ui.tab_style.*]`。

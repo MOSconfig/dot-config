@@ -91,6 +91,7 @@ Herdr 0.9.5 cannot match two tmux keys:
 [apollo](https://github.com/ForYouzi/apollo-tui) is herdr with UX changes only: the same server, sessions, sockets and `--remote`, so it attaches to your herdr server locally and over SSH. Install it by hand from its releases. It reads this same `config.toml`, and `herdr_tui_generate` adds its new keys under one `[apollo.ui]` table:
 
 - `host_hyperlinks = "always"`: links that programs print reach SonicTerm even with mouse capture on.
+- `host_cwd = "osc7"`: SonicTerm learns the focused pane's folder, so a new SonicTerm tab starts there. apollo sends nothing while `ssh`, `mosh` or `et` runs in the pane, or for `--remote`.
 - `link_detect = "urls_and_paths"`: plain URLs and file paths become links. Each relative path is resolved against its own pane's folder, which SonicTerm cannot do inside a multiplexer.
 - A tab bar like Apollo tmux: tabs `<icon> name #1` (the tab's own name, else its workspace's name or folder, then its position, as in the Apollo app) with Powerline caps (`tab_label`, `tab_caps`, `tab_separator`), ` ZOOM` when zoomed, no `+` button, a session pill on the left (`tab_bar_left`), and `PREFIX` and the clock on the right (`tab_bar_right`).
 - `[apollo.ui.tab_icons]` (Claude Code, Copilot CLI, else a terminal; keyed by agent name) and `[apollo.ui.tab_style.*]`.

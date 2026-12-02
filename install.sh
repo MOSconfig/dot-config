@@ -1247,6 +1247,7 @@ EOF
 
 [apollo.ui]
 host_hyperlinks = "always"
+host_cwd = "osc7"
 link_detect = "urls_and_paths"
 tab_label = " {icon} {name}{zoom} "
 tab_zoom_text = " ZOOM"
