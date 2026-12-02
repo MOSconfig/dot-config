@@ -104,7 +104,7 @@ Herdr 0.9.5 cannot match two tmux keys:
 | Bell | `colors.chrome` | `colors.blocked` |
 | `PREFIX` and clock | `colors.muted` | `colors.chrome` |
 
-Stock herdr ignores the `[apollo]` table and keeps every other setting: `herdr config check` reports only `unknown config section [apollo]; ignoring section`. Install treats that one report as a pass, and anything else as a rejection. Nothing apollo adds goes inside herdr's own tables, where stock herdr would drop the whole file.
+Stock herdr ignores the `[apollo]` table and keeps every other setting: `herdr config check` reports only `unknown config section [apollo]; ignoring section`. Install treats that one report as a pass, and anything else as a rejection. The stock server also sends the warning to every client, so the stock herdr TUI keeps a `config.toml; herdr config check` banner. apollo keeps it too, with a note that `[apollo]` is its section: the banner reads the same for `[apollo]` alone and for `[apollo]` plus a real warning, so hiding it could hide that warning. Nothing apollo adds goes inside herdr's own tables, where stock herdr would drop the whole file.
 
 ### Settings changes are kept
 

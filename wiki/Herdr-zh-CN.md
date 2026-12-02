@@ -104,7 +104,7 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 | 响铃 | `colors.chrome` | `colors.blocked` |
 | `PREFIX` 和时钟 | `colors.muted` | `colors.chrome` |
 
-原版 herdr 会忽略 `[apollo]` 表并保留其他所有设置：`herdr config check` 只报告 `unknown config section [apollo]; ignoring section`。安装把这一条报告视为通过，其他任何问题都视为拒绝。apollo 增加的内容都不放进 herdr 自己的表中，因为那样原版 herdr 会丢弃整个文件。
+原版 herdr 会忽略 `[apollo]` 表并保留其他所有设置：`herdr config check` 只报告 `unknown config section [apollo]; ignoring section`。安装把这一条报告视为通过，其他任何问题都视为拒绝。原版服务器也会把这条警告发给每个客户端，所以原版 herdr TUI 会一直显示 `config.toml; herdr config check` 横幅。apollo 也保留它，并注明 `[apollo]` 是它自己的部分：只有 `[apollo]` 和 `[apollo]` 加上一条真实警告时，横幅内容完全相同，隐藏它可能会藏起那条警告。apollo 增加的内容都不放进 herdr 自己的表中，因为那样原版 herdr 会丢弃整个文件。
 
 ### 保留设置中的修改
 
