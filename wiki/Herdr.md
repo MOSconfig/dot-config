@@ -86,6 +86,26 @@ Herdr 0.9.5 cannot match two tmux keys:
 - No repeat like `bind -r`. Each resize or tab move needs the prefix again. For many steps, use resize mode: `ctrl+q R`, then hold `h/j/k/l`, then `Esc`.
 - No last window. `Tab` and `;` go to the last focused pane, which can be in another tab.
 
+### Apollo UX keys
+
+[apollo](https://github.com/ForYouzi/apollo-tui) is herdr with UX changes only: the same server, sessions, sockets and `--remote`, so it attaches to your herdr server locally and over SSH. Install it by hand from its releases. It reads this same `config.toml`, and `herdr_tui_generate` adds its new keys under one `[apollo.ui]` table:
+
+- `host_hyperlinks = "always"`: links that programs print reach SonicTerm even with mouse capture on.
+- `link_detect = "urls_and_paths"`: plain URLs and file paths become links. Each relative path is resolved against its own pane's folder, which SonicTerm cannot do inside a multiplexer.
+- A tab bar like Apollo tmux: tabs `1:<icon> name` with Powerline caps (`tab_label`, `tab_caps`, `tab_separator`), ` ZOOM` when zoomed, no `+` button, a session pill on the left (`tab_bar_left`), and `PREFIX` and the clock on the right (`tab_bar_right`).
+- `[apollo.ui.tab_icons]` (Claude Code, Copilot CLI, Neovim, else a terminal) and `[apollo.ui.tab_style.*]`.
+
+| Part | Text | Background |
+|---|---|---|
+| Session pill | `colors.chrome` | `colors.accent` |
+| Active tab | `colors.chrome` | `ansi[4]` |
+| Inactive tab | `colors.dim` | `colors.chrome` |
+| Activity | `colors.blocked` | `colors.chrome` |
+| Bell | `colors.chrome` | `colors.blocked` |
+| `PREFIX` and clock | `colors.muted` | `colors.chrome` |
+
+Stock herdr ignores the `[apollo]` table and keeps every other setting: `herdr config check` reports only `unknown config section [apollo]; ignoring section`. Install treats that one report as a pass, and anything else as a rejection. Nothing apollo adds goes inside herdr's own tables, where stock herdr would drop the whole file.
+
 ### Settings changes are kept
 
 Herdr's Settings screen writes into this file through the link. Install keeps what it writes there: `theme.name`, `theme.auto_switch`, `ui.status_indicators`, `ui.sound.enabled` and `ui.toast.delivery`. Everything else comes from `herdr_tui_generate`. Install reads them as TOML with `python3` 3.11 or newer (`tomllib`). A file it cannot read, or a value outside the set Settings writes, keeps the current file with one warning and calls `herdr` zero times. If Settings saves while install runs, install keeps that save, warns, and picks it up on the next run. A save in the last moment before the replace is not caught, because Herdr's Settings screen takes no lock; after changing Settings, run `uu` again if install was running.

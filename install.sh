@@ -1213,7 +1213,7 @@ rename_workspace = ["prefix+$", "prefix+shift+w"]
 workspace_picker = ["prefix+w", "prefix+s"]
 settings = "prefix+shift+s"
 EOF
-    cat <<EOF
+    cat <<EOF &&
 
 [theme]
 name = ${name}
@@ -1240,8 +1240,62 @@ red = "${blocked}"
 blue = "${blue}"
 teal = "${teal}"
 EOF
+    # apollo (ForYouzi/apollo-tui) is herdr with UX changes only; it reads these new keys from this same
+    # file. Stock herdr ignores the [apollo] table and keeps every setting above. The tab bar follows
+    # config/tmux/tmux.conf with the Apollo tmux theme: the bar color behind inactive and activity tabs.
+    cat <<EOF &&
+
+[apollo.ui]
+host_hyperlinks = "always"
+link_detect = "urls_and_paths"
+tab_label = " {number}:{icon} {name}{zoom} "
+tab_zoom_text = " ZOOM"
+tab_caps = ["\\ue0ba", "\\ue0bc"]
+tab_separator = " "
+tab_bar_new_tab_button = false
+tab_bar_left = [{ type = "session", pad = 1, fg = "${chrome}", bg = "${accent}", bold = true }]
+tab_bar_right = [{ type = "prefix", text = "PREFIX", fg = "${muted}", bg = "${chrome}" }, { type = "datetime", format = "%H:%M", pad = 1, fg = "${muted}", bg = "${chrome}" }]
+EOF
+    cat <<'EOF' &&
+
+[apollo.ui.tab_icons]
+claude = ""
+copilot = ""
+nvim = ""
+vim = ""
+default = ""
+EOF
+    cat <<EOF
+
+[apollo.ui.tab_style.active]
+fg = "${chrome}"
+bg = "${blue}"
+bold = true
+
+[apollo.ui.tab_style.inactive]
+fg = "${dim}"
+bg = "${chrome}"
+
+[apollo.ui.tab_style.activity]
+fg = "${blocked}"
+bg = "${chrome}"
+bold = true
+
+[apollo.ui.tab_style.bell]
+fg = "${chrome}"
+bg = "${blocked}"
+bold = true
+EOF
   } >"$out" || return 1
   chmod 644 "$out"
+}
+
+# herdr_tui_check FILE: `herdr config check` on FILE accepts it. Stock herdr reports the [apollo] table
+# (apollo's UX keys) as its one known issue and keeps every other setting, so that report alone passes.
+herdr_tui_check() {
+  local out
+  out="$(HERDR_CONFIG_PATH="$1" herdr config check 2>&1)" && return 0
+  [ "$out" = "config: issues found"$'\n'"unknown config section [apollo]; ignoring section" ]
 }
 
 herdr_tui_install() {
@@ -1300,7 +1354,7 @@ herdr_tui_install() {
       rm -f "$tmp"
       echo "Warning: Herdr TUI: herdr is not installed, so the new config cannot be checked; kept the current one." >&2; return 0
     fi
-    if ! HERDR_CONFIG_PATH="$tmp" herdr config check >/dev/null 2>&1; then
+    if ! herdr_tui_check "$tmp"; then
       rm -f "$tmp"
       echo "Warning: herdr config check rejected the new Herdr TUI config; kept the current one." >&2; return 0
     fi
@@ -1336,7 +1390,7 @@ herdr_tui_install() {
   fi
   have_cmd herdr || return 0
   # New bytes were checked before they replaced the file; a link to an unchanged file is checked here.
-  if [ "$changed" = 0 ] && ! HERDR_CONFIG_PATH="$dest" herdr config check >/dev/null 2>&1; then
+  if [ "$changed" = 0 ] && ! herdr_tui_check "$dest"; then
     echo "Warning: herdr config check failed for $dest; the running Herdr was not reloaded." >&2; return 0
   fi
   if [ -n "${HERDR_CONFIG_PATH:-}" ] && ! [ "$HERDR_CONFIG_PATH" -ef "$dest" ]; then
