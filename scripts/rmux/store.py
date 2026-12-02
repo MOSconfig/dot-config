@@ -19,30 +19,13 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'mux'))
 from workspace import (PrivateState, StoreError, digest, flag, identifier, integer,
                        make_snapshot, parse_layout, require, structural, text,
-                       validate_open, validate_snapshot)
+                       validate_snapshot)
 
 
 def rmux_arg(value):
     # RMUX 0.10 keeps -n and argv literal ('#' included); only a trailing ';' splits commands.
     text(value)
     return value[:-1] + '\\;' if value.endswith(';') else value
-
-
-def validate_rmux_open(args):
-    # Only the session name decides whether it can be found, so only its rules come before the lookup.
-    request = validate_open(args)
-    # RMUX 0.10 (probed): -s doubles '\', so such a session could never be found again; '#' stays literal.
-    require('\\' not in request[1], 'RMUX session name cannot contain \\')
-    # RMUX reports non-printable name characters (e.g. U+200D) octal-escaped, so reuse would miss.
-    require(request[1].isprintable(), 'RMUX open session name must be printable')
-    return request
-
-
-def require_rmux_create(directory, name):
-    # Creating a window also sends DIR and NAME; attaching to a running session sends neither.
-    # RMUX 0.10 (probed): -c expands '##'/'#{' but breaks if '#[' is doubled; rename doubles '\'.
-    require('#' not in directory and '\\' not in directory, 'RMUX open DIR cannot contain # or \\')
-    require('\\' not in name, 'RMUX open NAME cannot contain \\')
 
 
 class Store(PrivateState):
@@ -253,39 +236,13 @@ class Store(PrivateState):
             else:
                 sid = self.session_id(runtime, name)
                 if sid is None:
-                    self.command(runtime, ['new-session', '-d', '-s', name])
+                    self.command(runtime, ['new-session', '-d', '-s', rmux_arg(name)])
                     sid = self.session_id(runtime, name)
             require(sid is not None, 'created session was not found')
         command = 'switch-client' if os.environ.get('RMUX') and not self.foreign([]) else 'attach-session'
         argv = self.argv(runtime, [command, '-t', sid])
         env = dict(os.environ) if command == 'switch-client' else self.environment()
         os.execve(argv[0], argv, env)
-
-    def open(self, directory, session, name, argv):
-        command = [rmux_arg(item) for item in argv]
-        with self.lock():
-            active = self.ensure_active()
-            runtime = active['runtime']
-            sid = self.session_id(runtime, session) if active['server'] else None
-            if sid is not None:
-                # A session of that name already runs: attach to it as it is, with no new agent window.
-                target = identifier(sid, '$')
-            else:
-                require_rmux_create(directory, name)
-                place = ['-c', rmux_arg(directory), '-n', rmux_arg(name)]
-                args = ['new-session', '-d', '-P', '-F', '#{session_id}|#{window_id}|#{pane_id}',
-                        '-s', rmux_arg(session), '-x', '80', '-y', '24'] + place + command
-                if active['server'] is None:
-                    output = self.command(runtime, args, no_start=False)
-                    self.wait_ppid1(runtime)
-                    self.record_active(runtime)
-                else:
-                    output = self.command(runtime, args)
-                parts = output.split('|')
-                require(len(parts) == 3, 'created window was not reported')
-                target = identifier(parts[0], '$') + ':' + identifier(parts[1], '@')
-        argv = self.argv(runtime, ['attach-session', '-t', target])
-        os.execve(argv[0], argv, self.environment())
 
     def rl(self):
         with self.lock():
@@ -535,9 +492,6 @@ HELP = '''RMUX helpers
   rd NAME       Permanently stop the exact named session and its programs.
   rs            Save and restart ALL sessions using the installed runtime.
   rh            Show helper usage, parent PID, and upgrade steps.
-  cc / gg       macOS fallback when native tmux is unavailable: open in the session the
-  [words]       words name (else the folder), attaching as is when it already runs
-                (rmux-store open DIR NAME SESSION PROGRAM ARG...). CC_GG_INLINE=1 opts out.
 
 Upgrade: brew upgrade rmux
 When ready to stop running programs: rs
@@ -564,23 +518,11 @@ def main(args=None):
     args = sys.argv[1:] if args is None else args
     command = args[0] if args else 'help'
     arity = {'rr': 2, 'rl': 1, 'rd': 2, 'prepare': 1, 'restart': 1, 'help': 1}
-    if command == 'open':
-        hint = 'Set CC_GG_INLINE=1 to run cc/gg without a multiplexer.'
-        if len(args) < 6:
-            print('Usage: rmux-store open DIR NAME SESSION PROGRAM ARG...\n' + hint, file=sys.stderr)
-            return 2
-        try:
-            request = validate_rmux_open(args[1:])
-            Store().open(*request)
-            return 0
-        except (StoreError, OSError, subprocess.SubprocessError, UnicodeError, EOFError, KeyboardInterrupt) as exc:
-            print(f'rmux-store: {exc}\n{hint}', file=sys.stderr)
-            return 1
     if command == 'help' and len(args) <= 1:
         print(HELP)
         return 0
     if command not in arity and command not in ('client', '_worker') or command in arity and len(args) != arity[command]:
-        print('Usage: rmux-store {rr NAME|rl|rd NAME|open DIR NAME SESSION PROGRAM ARG...|client ARGS...|prepare|restart|help}', file=sys.stderr)
+        print('Usage: rmux-store {rr NAME|rl|rd NAME|client ARGS...|prepare|restart|help}', file=sys.stderr)
         return 2
     try:
         if command == '_worker':
