@@ -93,7 +93,7 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 - `host_hyperlinks = "always"`：程序输出的链接即使在开启鼠标捕获时也能到达 SonicTerm。
 - `link_detect = "urls_and_paths"`：普通 URL 和文件路径会变成链接。每个相对路径都按它所在窗格的文件夹解析，而 SonicTerm 在复用器中做不到这一点。
 - 和 Apollo tmux 一样的标签栏：标签页显示为 `1:<图标> 名称`，带 Powerline 端帽（`tab_label`、`tab_caps`、`tab_separator`），缩放时显示 ` ZOOM`，没有 `+` 按钮，左侧是会话标签（`tab_bar_left`），右侧是 `PREFIX` 和时钟（`tab_bar_right`）。
-- `[apollo.ui.tab_icons]`（Claude Code、Copilot CLI、Neovim，其他为终端）和 `[apollo.ui.tab_style.*]`。
+- `[apollo.ui.tab_icons]`（Claude Code、Copilot CLI，其他为终端；按 agent 名称匹配）和 `[apollo.ui.tab_style.*]`。
 
 | 部分 | 文字 | 背景 |
 |---|---|---|

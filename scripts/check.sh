@@ -4159,7 +4159,7 @@ assert u["tab_caps"] == ["", ""] and u["tab_separator"] == " " and u["tab_
 assert u["tab_bar_left"] == [{"type": "session", "pad": 1, "fg": c["chrome"], "bg": c["accent"], "bold": True}], u
 assert u["tab_bar_right"] == [{"type": "prefix", "text": "PREFIX", "fg": c["muted"], "bg": c["chrome"]},
                               {"type": "datetime", "format": "%H:%M", "pad": 1, "fg": c["muted"], "bg": c["chrome"]}], u
-assert u["tab_icons"] == {"claude": "", "copilot": "", "nvim": "", "vim": "", "default": ""}, u
+assert u["tab_icons"] == {"claude": "", "copilot": "", "default": ""}, u
 st = u["tab_style"]
 assert st == {"active": {"fg": c["chrome"], "bg": a[4], "bold": True}, "inactive": {"fg": c["dim"], "bg": c["chrome"]},
               "activity": {"fg": c["blocked"], "bg": c["chrome"], "bold": True},

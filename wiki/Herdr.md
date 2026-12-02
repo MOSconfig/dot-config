@@ -93,7 +93,7 @@ Herdr 0.9.5 cannot match two tmux keys:
 - `host_hyperlinks = "always"`: links that programs print reach SonicTerm even with mouse capture on.
 - `link_detect = "urls_and_paths"`: plain URLs and file paths become links. Each relative path is resolved against its own pane's folder, which SonicTerm cannot do inside a multiplexer.
 - A tab bar like Apollo tmux: tabs `1:<icon> name` with Powerline caps (`tab_label`, `tab_caps`, `tab_separator`), ` ZOOM` when zoomed, no `+` button, a session pill on the left (`tab_bar_left`), and `PREFIX` and the clock on the right (`tab_bar_right`).
-- `[apollo.ui.tab_icons]` (Claude Code, Copilot CLI, Neovim, else a terminal) and `[apollo.ui.tab_style.*]`.
+- `[apollo.ui.tab_icons]` (Claude Code, Copilot CLI, else a terminal; keyed by agent name) and `[apollo.ui.tab_style.*]`.
 
 | Part | Text | Background |
 |---|---|---|

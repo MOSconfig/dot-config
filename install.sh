@@ -1261,8 +1261,6 @@ EOF
 [apollo.ui.tab_icons]
 claude = ""
 copilot = ""
-nvim = ""
-vim = ""
 default = ""
 EOF
     cat <<EOF
