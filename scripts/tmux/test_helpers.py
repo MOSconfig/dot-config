@@ -155,39 +155,14 @@ LAUNCHERS = 'source config/zsh/cc.zsh; source config/zsh/gg.zsh; '
 
 
 class LaunchTests(Harness, unittest.TestCase):
-    """cc/gg outside a multiplexer, driven through a real pseudo-terminal."""
+    """cc/gg run the agent in the current terminal, driven through a real pseudo-terminal."""
 
-    def setUp(self):
-        super().setUp()
-        self.runtime = self.bin / 'fake-tmux-runtime'
-        self.runtime.write_text('#!/bin/sh\n')
-        self.runtime.chmod(0o755)
-        store = self.bin / 'tmux-store'
-        store.write_text(f'''#!{sys.executable}
-import json, os, sys
-with open(os.environ['MUX_CAPTURE'], 'a') as stream:
-    stream.write(json.dumps([os.path.basename(sys.argv[0]), sys.argv[1:], os.isatty(0), os.isatty(1)]) + '\\n')
-sys.exit(int(os.environ.get('STUB_STATUS', '0')))
-''')
-        self.zsh = self.bin / 'zsh'
-        self.zsh.symlink_to('/bin/zsh')
-        self.status = self.home / 'status'
-        (self.bin / 'rmux-store').write_text(store.read_text())
-        (self.bin / 'rmux-store').chmod(0o755)
-        (self.bin / 'rmux-daemon').write_text('#!/bin/sh\n')
-        (self.bin / 'rmux-daemon').chmod(0o755)
-        self.rmux = self.bin / 'rmux'
-        self.prelude = (f'OSTYPE=darwin25.0; _mux_tmux_runtimes=({shlex.quote(str(self.runtime))}); '
-                        '_mux_rmux_runtimes=(/nonexistent/rmux); ')
-        self.no_tmux_rmux = (f'_mux_tmux_runtimes=(/nonexistent/tmux); '
-                             f'_mux_rmux_runtimes=({shlex.quote(str(self.rmux))}); ')
-
-    def pty(self, code, send=(), timeout=10, **env):
+    def pty(self, code, timeout=10, **env):
         master, slave = os.openpty()
         process = subprocess.Popen(['/bin/zsh', '-f', '-c', code], cwd=ROOT, env=dict(self.env, **env),
                                    stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         os.close(slave)
-        output, pending = b'', list(send)
+        output = b''
         deadline = time.monotonic() + timeout
         try:
             while time.monotonic() < deadline:
@@ -200,8 +175,6 @@ sys.exit(int(os.environ.get('STUB_STATUS', '0')))
                     if not chunk:
                         break
                     output += chunk
-                if pending and pending[0][0].encode() in output:
-                    os.write(master, pending.pop(0)[1].encode())
                 if process.poll() is not None and not ready:
                     break
         finally:
@@ -209,200 +182,119 @@ sys.exit(int(os.environ.get('STUB_STATUS', '0')))
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=5)
-        return output.decode(errors='replace')
+        return output
 
-    def wrapped(self, launcher, status=0, extra=''):
-        code = (SOURCE + LAUNCHERS + self.prelude + extra +
-                f'{launcher} "two words" "#{{x}} end;"; print -r -- "$? ${{DISABLE_AUTO_TITLE-unset}}" > '
+    def setUp(self):
+        super().setUp()
+        self.status = self.home / 'status'
+        for program in ('claude', 'copilot'):
+            stub = self.bin / program
+            stub.write_text(f'''#!{sys.executable}
+import json, os, sys
+with open(os.environ['MUX_CAPTURE'], 'a') as stream:
+    stream.write(json.dumps([os.path.basename(sys.argv[0]), sys.argv[1:]]) + '\\n')
+sys.exit(int(os.environ.get('STUB_STATUS', '0')))
+''')
+            stub.chmod(0o755)
+
+    def run_launcher(self, launcher, words='"two" "words"', prelude='', cwd=None, **env):
+        code = (prelude + SOURCE + LAUNCHERS + (f'cd {shlex.quote(str(cwd))}; ' if cwd else '') +
+                f'{launcher} {words}; print -r -- "$? ${{DISABLE_AUTO_TITLE-unset}}" > '
                 f'{shlex.quote(str(self.status))}')
-        self.pty(code, STUB_STATUS=str(status))
-        return self.status.read_text().split()
+        output = self.pty(code, **env)
+        titles = [part.split(b'\a', 1)[0] for part in output.split(b'\x1b]2;')[1:]]
+        return self.status.read_text().split(), titles
 
-    def test_outside_mux_opens_one_tmux_window_and_returns_its_status(self):
-        for launcher, program in (('cc', 'claude'), ('gg', 'copilot')):
-            for status in (0, 1, 3, 125, 127):
-                with self.subTest(launcher=launcher, status=status):
+    def test_outside_a_multiplexer_runs_the_agent_inline_on_every_os(self):
+        for ostype in ('darwin25.0', 'linux-gnu'):
+            for launcher, program in (('cc', 'claude'), ('gg', 'copilot')):
+                with self.subTest(ostype=ostype, launcher=launcher):
                     self.capture.unlink(missing_ok=True)
-                    self.assertEqual(self.wrapped(launcher, status), [str(status), 'unset'])
-                    calls = self.calls()
-                    self.assertEqual([call[0] for call in calls], ['tmux-store'], calls)
-                    name, args, stdin_tty, stdout_tty = calls[0]
-                    self.assertTrue(stdin_tty and stdout_tty)
-                    self.assertEqual(args[:2], ['open', str(ROOT)])
-                    self.assertTrue(args[2].endswith(' two words #{x} end;'))
-                    self.assertEqual(args[3], 'two words #{x} end;')
-                    self.assertEqual(args[4:6], [str(self.zsh), '-lic'])
-                    self.assertEqual(args[7:], [str(self.zsh), launcher, 'two words', '#{x} end;'])
+                    status, titles = self.run_launcher(launcher, prelude=f'OSTYPE={ostype}; IFS=:; ')
+                    self.assertEqual(status, ['0', 'unset'])
+                    self.assertEqual([call[0] for call in self.calls()], [program], self.calls())
+                    self.assertEqual(len(titles), 1)
+                    self.assertTrue(titles[0].endswith(b' two words'), titles)
 
-    def test_session_words_join_with_one_space_whatever_ifs_is(self):
+    def test_bare_launcher_titles_the_current_folder(self):
         for launcher in ('cc', 'gg'):
-            for extra, words, session, title in (
-                    ('', 'mux', 'mux', ' mux'),
-                    ('IFS=:; ', 'fix login', 'fix login', ' fix login'),
-                    ('', '', '', ' ' + str(ROOT))):
-                with self.subTest(launcher=launcher, extra=extra, words=words):
-                    self.capture.unlink(missing_ok=True)
-                    code = (SOURCE + LAUNCHERS + self.prelude + extra +
-                            f'{launcher} {words}; print -r -- $? > {shlex.quote(str(self.status))}')
-                    self.pty(code)
-                    args = self.calls()[0][1]
-                    self.assertEqual(args[3], session)
-                    self.assertTrue(args[2].endswith(title), args[2])
-                    self.assertEqual(args[7:], [str(self.zsh), launcher] + words.split())
+            with self.subTest(launcher):
+                _, titles = self.run_launcher(launcher, words='', cwd=self.home)
+                self.assertTrue(titles[0].endswith(b' ' + bytes(self.home)), titles)
 
-    def test_guards_keep_the_inline_launch(self):
-        cases = {
-            'opt-out': ('', dict(CC_GG_INLINE='1')),
-            'inside tmux': ('', dict(TMUX='/tmp/native,1,0')),
-            'inside rmux': ('', dict(RMUX='/tmp/rmux,1,0')),
-            'linux': ('OSTYPE=linux-gnu; ', {}),
-            'empty tmux marker': ('', dict(TMUX='')),
-            'empty rmux marker': ('', dict(RMUX='')),
-            'no tmux runtime': ('_mux_tmux_runtimes=(/nonexistent/tmux); ', {}),
-            'directory tmux runtime': (f'_mux_tmux_runtimes=({shlex.quote(str(self.home))}); ', {}),
-            'no store function': ('unfunction _tmux_store; ', {}),
-            'no tmux path resolver': ('unfunction _tmux_store_path; '
-                                      'command_not_found_handler() { return 0; }; ', {}),
-            'stale helper hash': (f'rm {shlex.quote(str(self.bin / "tmux-store"))}; '
-                                  f'hash tmux-store={shlex.quote(str(self.home))}; ', {}),
-            'first runtime not executable': (
-                f'_mux_tmux_runtimes=({shlex.quote(str(self.home / "plain"))} '
-                f'{shlex.quote(str(self.runtime))}); ', {}),
-            'relative zsh': ('hash zsh=zsh; ', {}),
-            'stdin redirected': ('exec </dev/null; ', {}),
-            'stdout redirected': (f'exec >{shlex.quote(str(self.home / "out"))}; ', {}),
-        }
-        stub = (self.bin / 'tmux-store').read_text()
-        (self.home / 'plain').write_text('not executable\n')
-        for label, (extra, env) in cases.items():
-            with self.subTest(label):
-                self.capture.unlink(missing_ok=True)
-                (self.bin / 'tmux-store').write_text(stub)
-                (self.bin / 'tmux-store').chmod(0o755)
-                code = (SOURCE + LAUNCHERS + self.prelude + extra +
-                        f'cc t; print -r -- $? > {shlex.quote(str(self.status))}')
-                self.pty(code, **env)
-                self.assertEqual(self.status.read_text().split(), ['0'])
-                self.assertIn('claude', [call[0] for call in self.calls()])
-                self.assertNotIn(['open'], [call[1][:1] for call in self.calls() if call[0] == 'tmux-store'])
-
-    def test_rmux_is_the_fallback_when_native_tmux_is_missing(self):
+    def test_agent_status_and_a_preset_auto_title_setting_survive(self):
         for launcher in ('cc', 'gg'):
-            for status in (0, 1):
-                with self.subTest(launcher=launcher, status=status):
-                    self.capture.unlink(missing_ok=True)
-                    self.assertEqual(self.wrapped(launcher, status, extra=self.no_tmux_rmux), [str(status), 'unset'])
-                    calls = self.calls()
-                    self.assertEqual([call[0] for call in calls], ['rmux-store'], calls)
-                    args = calls[0][1]
-                    self.assertTrue(calls[0][2] and calls[0][3])
-                    self.assertEqual(args[:2], ['open', str(ROOT)])
-                    self.assertEqual(args[3], 'two words #{x} end;')
-                    self.assertEqual(args[4:6], [str(self.zsh), '-lic'])
-                    self.assertEqual(args[7:], [str(self.zsh), launcher, 'two words', '#{x} end;'])
+            for code in (0, 1, 3):
+                with self.subTest(launcher=launcher, status=code):
+                    status, _ = self.run_launcher(launcher, prelude='DISABLE_AUTO_TITLE=keep; ',
+                                                  STUB_STATUS=str(code))
+                    self.assertEqual(status, [str(code), 'keep'])
 
-    def test_open_never_falls_back_to_a_backend_the_guard_did_not_pick(self):
-        code = (SOURCE + LAUNCHERS + self.prelude + '_mux_backend() { return 1; }; '
-                f'_mux_open cc t; print -r -- $? > {shlex.quote(str(self.status))}')
-        output = self.pty(code)
-        self.assertEqual(self.status.read_text().split(), ['1'])
-        self.assertIn('CC_GG_INLINE=1', output)
-        self.assertEqual(self.calls(), [])
+    def test_titles_keep_only_printable_text_whatever_the_locale(self):
+        # C0, DEL, C1 as UTF-8 (C2 9C), a raw C1 byte (9C) and a stray continuation byte (A0) go;
+        # ASCII punctuation and real UTF-8 (é, 日) stay, in the C locale and in UTF-8 alike.
+        words = ("fix-login $'caf\\xc3\\xa9' $'\\xe6\\x97\\xa5' $'a\\x07b\\x1b[31m\\x7f' "
+                 "$'c\\xc2\\x9cd\\x9ce\\xa0f'")
+        expected = ' fix-login café 日 ab[31m cdef'.encode()
+        for locale in ('C', 'en_US.UTF-8'):
+            for launcher in ('cc', 'gg'):
+                with self.subTest(locale=locale, launcher=launcher):
+                    _, titles = self.run_launcher(launcher, words=words, LC_ALL=locale)
+                    self.assertEqual(len(titles), 1, titles)
+                    self.assertTrue(titles[0].endswith(expected), titles)
 
-    def test_native_tmux_wins_when_both_are_available(self):
-        both = f'_mux_rmux_runtimes=({shlex.quote(str(self.rmux))}); '
-        self.wrapped('cc', 0, extra=both)
-        self.assertEqual([call[0] for call in self.calls()], ['tmux-store'])
+    def test_titles_follow_the_well_formed_utf8_table(self):
+        # Unicode Table 3-7 boundaries: each valid sequence stays as is; each malformed one goes whole.
+        valid = (b'\xc2\xa0', b'\xdf\xbf', b'\xe0\xa0\x80', b'\xed\x9f\xbf', b'\xee\x80\x80',
+                 b'\xf0\x90\x80\x80', b'\xf4\x8f\xbf\xbf')
+        malformed = (b'\xc2\x80', b'\xc2\x9f', b'\xc0\x9b', b'\xc1\xbf', b'\xe0\x80\x9b', b'\xe0\x9f\xbf',
+                     b'\xed\xa0\x80', b'\xed\xbf\xbf', b'\xf0\x80\x80\x9b', b'\xf0\x8f\xbf\xbf',
+                     b'\xf4\x90\x80\x80', b'\xf5\x80\x80\x80', b'\xff', b'\xe6\x97', b'\x80')
+        quote = lambda raw: "$'" + ''.join(f'\\x{byte:02x}' for byte in raw) + "'"
+        words = ' '.join(quote(b'v' + raw + b'v') for raw in valid + malformed)
+        expected = b' ' + b' '.join(b'v' + raw + b'v' for raw in valid) + b' ' + b' '.join(b'vv' for _ in malformed)
+        for locale in ('C', 'en_US.UTF-8'):
+            for launcher in ('cc', 'gg'):
+                with self.subTest(locale=locale, launcher=launcher):
+                    _, titles = self.run_launcher(launcher, words=words, LC_ALL=locale)
+                    self.assertEqual(len(titles), 1, titles)
+                    self.assertTrue(titles[0].endswith(expected), (titles[0], expected))
 
-    def test_rmux_fallback_guards_keep_the_inline_launch(self):
-        stub = (self.bin / 'rmux-store').read_text()
-        cases = {
-            'no rmux daemon': f'rm {shlex.quote(str(self.bin / "rmux-daemon"))}; ',
-            'no rmux-store helper': f'rm {shlex.quote(str(self.bin / "rmux-store"))}; hash -r; ',
-            'first rmux not executable': (f'_mux_rmux_runtimes=({shlex.quote(str(self.home / "plain"))} '
-                                          f'{shlex.quote(str(self.rmux))}); '),
-            'no rmux store function': 'unfunction _rmux_store; ',
-            'no rmux path resolver': ('unfunction _rmux_store_path; '
-                                      'command_not_found_handler() { return 0; }; '),
-        }
-        (self.home / 'plain').write_text('not executable\n')
-        for label, extra in cases.items():
-            with self.subTest(label):
-                self.capture.unlink(missing_ok=True)
-                for name, text in (('rmux-store', stub), ('rmux-daemon', '#!/bin/sh\n')):
-                    (self.bin / name).write_text(text)
-                    (self.bin / name).chmod(0o755)
-                code = (SOURCE + LAUNCHERS + self.prelude + self.no_tmux_rmux + extra +
-                        f'cc t; print -r -- $? > {shlex.quote(str(self.status))}')
-                self.pty(code)
-                self.assertEqual(self.status.read_text().split(), ['0'])
-                self.assertEqual([call[0] for call in self.calls()], ['claude'])
+    def test_cc_and_gg_share_one_title_filter(self):
+        def helper(name):
+            text = (ROOT / 'config/zsh' / name).read_text()
+            start = text.index('# _agent_title_text TEXT:')
+            return text[start:text.index('\n}\n', start)]
+        self.assertEqual(helper('cc.zsh'), helper('gg.zsh'))
 
-    def test_rmux_window_runs_the_launcher_once_in_pane_then_keeps_a_shell(self):
-        self.wrapped('cc', extra=self.no_tmux_rmux)
-        args = self.calls()[0][1]
-        self.capture.unlink()
-        zdot = self.home / 'zdot'
-        zdot.mkdir(exist_ok=True)
-        rc = ''.join(f'source {ROOT}/config/zsh/{name}\n' for name in ('cc.zsh', 'gg.zsh', 'zz-rmux.zsh', 'zz-tmux.zsh'))
-        (zdot / '.zshrc').write_text(f'PROMPT="READY> "; export PATH={shlex.quote(str(self.bin))}:$PATH\n' + rc)
-        inner = ' '.join(shlex.quote(arg) for arg in args[4:])
-        output = self.pty(f'cd {shlex.quote(str(ROOT))} && exec {inner}',
-                          send=[('READY> ', 'print -r -- $((17*19))\n'), ('323', 'builtin exit\n')],
-                          ZDOTDIR=str(zdot), RMUX='/tmp/rmux,1,0', RMUX_PANE='%1', TMUX='/tmp/rmux,1,0')
-        calls = self.calls()
-        self.assertEqual([call[0] for call in calls if call[0] in ('claude', 'copilot')], ['claude'], calls)
-        renames = [call[1] for call in calls if call[0] == 'rmux']
-        self.assertEqual(len(renames), 1, calls)
-        self.assertEqual(renames[0][:2], ['rename-window', '--'])
-        self.assertTrue(renames[0][2].endswith(' two words #{x} end\;'), renames)
-        self.assertNotIn('open', [c[1][0] for c in calls if c[0] in ('tmux-store', 'rmux-store')])
-        self.assertRegex(output, r'(?m)^323\r?$')
+    def test_a_folder_name_cannot_end_or_inject_the_title(self):
+        folder = self.home / 'evil\x1b]0;pwned\x07dir'
+        folder.mkdir()
+        for launcher in ('cc', 'gg'):
+            with self.subTest(launcher):
+                _, titles = self.run_launcher(launcher, words='', cwd=folder)
+                self.assertEqual(len(titles), 1, titles)
+                self.assertTrue(titles[0].endswith(b']0;pwneddir'), titles)
 
-    def test_directory_helper_is_skipped_by_guard_and_dispatch_alike(self):
-        (self.home / '.local' / 'bin' / 'tmux-store').mkdir(parents=True)
-        self.assertEqual(self.wrapped('cc', 0), ['0', 'unset'])
-        self.assertEqual([call[1][0] for call in self.calls()], ['open'])
-
-    def test_wrap_keeps_a_preset_auto_title_setting(self):
-        self.assertEqual(self.wrapped('gg', 0, extra='DISABLE_AUTO_TITLE=keep; '), ['0', 'keep'])
-
-    def test_no_terminal_keeps_the_inline_launch(self):
-        self.shell(self.prelude + LAUNCHERS + 'cc t; gg t')
-        self.assertEqual([call[0] for call in self.calls()], ['claude', 'copilot'])
-
-    def window(self, launcher, zshrc):
-        self.wrapped(launcher)
-        args = self.calls()[0][1]
-        self.capture.unlink()
-        zdot = self.home / 'zdot'
-        zdot.mkdir(exist_ok=True)
-        (zdot / '.zshrc').write_text(f'PROMPT="READY> "; export PATH={shlex.quote(str(self.bin))}:$PATH\n' + zshrc)
-        inner = ' '.join(shlex.quote(arg) for arg in args[4:])
-        return self.pty(f'cd {shlex.quote(str(ROOT))} && exec {inner}',
-                        send=[('READY> ', 'print -r -- $((17*19))\n'), ('323', 'builtin exit\n')],
-                        ZDOTDIR=str(zdot), TMUX='/tmp/native,1,0', TMUX_PANE='%1')
-
-    def test_window_runs_the_launcher_once_in_pane_then_keeps_a_shell(self):
+    def test_inside_rmux_both_launchers_rename_the_window_literally(self):
         for launcher, program in (('cc', 'claude'), ('gg', 'copilot')):
             with self.subTest(launcher):
                 self.capture.unlink(missing_ok=True)
-                rc = ''.join(f'source {ROOT}/config/zsh/{name}\n' for name in
-                             ('cc.zsh', 'gg.zsh', 'zz-rmux.zsh', 'zz-tmux.zsh'))
-                output = self.window(launcher, rc)
+                self.run_launcher(launcher, words='"end;"', RMUX='/tmp/rmux,1,0', TMUX='/tmp/rmux,1,0')
                 calls = self.calls()
-                self.assertEqual([call[0] for call in calls if call[0] in ('claude', 'copilot')], [program], calls)
-                self.assertIn(['tmux-store', ['rename', next(c[1][1] for c in calls if c[0] == 'tmux-store')]],
-                              [c[:2] for c in calls])
-                self.assertNotIn('open', [c[1][0] for c in calls if c[0] == 'tmux-store'])
-                self.assertRegex(output, r'(?m)^323\r?$')
+                renames = [call[1] for call in calls if call[0] == 'rmux']
+                self.assertEqual(len(renames), 1, calls)
+                self.assertEqual(renames[0][:2], ['rename-window', '--'])
+                self.assertTrue(renames[0][2].endswith(' end\\;'), renames)
+                self.assertEqual([call[0] for call in calls if call[0] in ('claude', 'copilot')], [program])
+                self.assertNotIn('tmux-store', [call[0] for call in calls])
 
-    def test_window_without_launcher_function_reports_and_keeps_a_shell(self):
-        output = self.window('cc', '')
-        self.assertIn('cc: launcher function not loaded', output)
-        self.assertNotIn('claude', [call[0] for call in self.calls()])
-        self.assertRegex(output, r'(?m)^323\r?$')
-
+    def test_no_wrap_helpers_or_opt_out_remain(self):
+        self.shell(LAUNCHERS + 'for f in _mux_backend _mux_should_wrap _mux_open _mux_runtime_ok; do '
+                   '(( $+functions[$f] )) && { print -r -- "$f"; exit 1; }; done; '
+                   '(( ${+_mux_tmux_runtimes} || ${+_mux_rmux_runtimes} )) && exit 1; exit 0')
+        for name in ('cc.zsh', 'gg.zsh', 'zz-tmux.zsh'):
+            self.assertNotIn('CC_GG_INLINE', (ROOT / 'config/zsh' / name).read_text(), name)
 
 if __name__ == '__main__':
     unittest.main()
