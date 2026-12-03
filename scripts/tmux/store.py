@@ -104,11 +104,22 @@ def decode_rows(output, schema):
     return rows
 
 
-def literal(value):
+def escape(value):
     # tmux halves a '#' run but copies one that ends at '[' verbatim (format.c, format_expand1).
-    text(value)
     value = re.sub(r'#+', lambda m: m.group(0) if value[m.end():m.end() + 1] == '[' else m.group(0) * 2, value)
     return value[:-1] + '\\;' if value.endswith(';') else value
+
+
+def literal(value):
+    return escape(text(value))
+
+
+def folder_literal(value):
+    # A folder name may hold a tab, which tmux takes as is in -c (measured on 3.8). Other controls,
+    # such as a newline or NUL, are still refused: tmux and the snapshot store cannot carry them.
+    require(isinstance(value, str) and value and len(value) <= 16384 and
+            not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value), 'invalid folder')
+    return escape(value)
 
 
 def saved_name(value):
@@ -443,7 +454,7 @@ class Store(PrivateState):
         args = ['new-session', '-d', '-P', '-F', '#{session_id}|#{window_id}|#{pane_id}',
                 '-s', literal(name), '-x', str(integer(width, 1, 10000)), '-y', str(integer(height, 1, 10000))]
         if cwd:
-            args += ['-c', literal(cwd)]
+            args += ['-c', folder_literal(cwd)]
         if window_name:
             args += ['-n', literal(window_name)]
         return args + self.fresh_shell()

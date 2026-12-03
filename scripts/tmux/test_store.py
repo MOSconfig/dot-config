@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -479,6 +480,23 @@ class StoreTests(unittest.TestCase):
                 self.assertFalse(command.call_args.kwargs.get('no_start', True))
             os.chdir(here)
 
+    def test_a_caller_folder_with_a_tab_still_starts_there(self):
+        # A folder name may hold a tab; tmux takes it as is, so only '#' and a trailing ';' are escaped.
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        folder = self.home / 'a\tb #x;'
+        folder.mkdir()
+        os.chdir(folder)
+        with patch.object(self.manager, 'ensure_active', return_value=self.active), \
+             patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
+             patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
+            self.manager.attach('work')
+        args = command.call_args.args[1]
+        self.assertEqual(args[args.index('-c') + 1], str(folder).replace('#', '##')[:-1] + '\\;')
+        for bad in ('a\nb', 'a\x00b', ''):
+            with self.subTest(bad=bad), self.assertRaises(store.StoreError):
+                store.folder_literal(bad)
+
     def test_outer_attach_is_not_switch(self):
         with patch.object(self.manager, 'ensure_active', return_value=self.active), \
              patch.object(self.manager, 'session_id', return_value='$1'), patch.object(store.os, 'execve') as execute:
@@ -635,8 +653,8 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', created])
 
     def pane_pwd(self, target):
-        marker = self.home / f'pwd-{target}'
-        self.manager.command(self.runtime, ['send-keys', '-t', target, f'pwd -P > {marker}', 'Enter'])
+        marker = Path(tempfile.mkdtemp(prefix='pwd-', dir=self.home)) / 'out'
+        self.manager.command(self.runtime, ['send-keys', '-t', target, f'pwd -P > {shlex.quote(str(marker))}', 'Enter'])
         for _ in range(100):
             if marker.exists() and marker.read_text(): break
             store.time.sleep(.05)
@@ -669,14 +687,14 @@ class RuntimeTests(unittest.TestCase):
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         for running in (False, True):
-            for alive in (True, False):
-                with self.subTest(running=running, alive=alive):
+            for alive, prefix in ((True, 'caller-'), (False, 'caller-'), (True, 'tab\t#x y-')):
+                with self.subTest(running=running, alive=alive, prefix=prefix):
                     self.manager.run(self.runtime, ['kill-server'])
                     self.manager.wait_absent(self.runtime)
                     if running:
                         os.chdir(self.home)
                         self.manager.bootstrap(self.runtime, 'base')
-                    caller = Path(tempfile.mkdtemp(prefix='caller-', dir=self.home))
+                    caller = Path(tempfile.mkdtemp(prefix=prefix, dir=self.home))
                     os.chdir(caller)
                     if not alive:
                         caller.rmdir()
