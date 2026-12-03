@@ -452,6 +452,33 @@ class StoreTests(unittest.TestCase):
             self.assertNotIn('TMUX', env)
             self.assertNotIn('TMUX_PANE', env)
 
+    def test_new_sessions_start_in_the_callers_folder_else_home(self):
+        # One rule for every session tt makes: the caller's folder when it exists, else HOME.
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        for alive in (True, False):
+            folder = Path(tempfile.mkdtemp(prefix='tt-caller-', dir=self.home))
+            os.chdir(folder)
+            if not alive:
+                folder.rmdir()
+            want = str(folder) if alive else str(self.home)
+            with self.subTest(alive=alive, server='running'), \
+                 patch.object(self.manager, 'ensure_active', return_value=self.active), \
+                 patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
+                 patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
+                self.manager.attach('work')
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], want)
+            with self.subTest(alive=alive, server='new'), \
+                 patch.object(self.manager, 'validate_runtime'), patch.object(self.manager, 'probe', side_effect=[None, self.server]), \
+                 patch.object(self.manager, 'verify_process'), patch.object(self.manager, 'process_info', return_value={'ppid': 1}), \
+                 patch.object(store, 'canonical_socket'), patch.object(self.manager, 'command') as command:
+                self.manager.bootstrap(self.runtime, 'work')
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], want)
+                self.assertFalse(command.call_args.kwargs.get('no_start', True))
+            os.chdir(here)
+
     def test_outer_attach_is_not_switch(self):
         with patch.object(self.manager, 'ensure_active', return_value=self.active), \
              patch.object(self.manager, 'session_id', return_value='$1'), patch.object(store.os, 'execve') as execute:
@@ -607,6 +634,19 @@ class RuntimeTests(unittest.TestCase):
                 self.manager.attach(name)
                 self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', created])
 
+    def pane_pwd(self, target):
+        marker = self.home / f'pwd-{target}'
+        self.manager.command(self.runtime, ['send-keys', '-t', target, f'pwd -P > {marker}', 'Enter'])
+        for _ in range(100):
+            if marker.exists() and marker.read_text(): break
+            store.time.sleep(.05)
+        return marker.read_text().strip() if marker.exists() else ''
+
+    def server_cwd(self):
+        pid = self.manager.probe(self.runtime)['pid']
+        out = subprocess.run(['lsof', '-a', '-p', str(pid), '-d', 'cwd', '-Fn'], capture_output=True, text=True).stdout
+        return next((line[1:] for line in out.splitlines() if line.startswith('n')), '')
+
     def test_private_server_started_from_a_deleted_folder_still_opens_panes_where_asked(self):
         # tmux 3.8 starts every new pane in the server's own folder when that folder is gone, even with -c.
         caller = self.home / 'gone'
@@ -618,29 +658,35 @@ class RuntimeTests(unittest.TestCase):
         os.chdir(caller)
         self.manager.bootstrap(self.runtime, 'first')
         os.chdir(here)
-        # With no folder given, the first session still opens where the caller ran tt.
-        self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'first', '#{session_path}']),
-                         str(caller))
+        self.assertEqual(self.server_cwd(), str(self.home))
         caller.rmdir()
-        marker = self.home / 'marker'
-        self.manager.command(self.runtime, self.manager.new_session(
-            'second', cwd=str(project), argv=['/bin/sh', '-c', 'pwd -P > "$1"; sleep 30', 'sh', str(marker)]))
-        for _ in range(100):
-            if marker.exists() and marker.read_text(): break
-            store.time.sleep(.05)
-        self.assertEqual(marker.read_text().strip(), str(project))
+        self.manager.command(self.runtime, self.manager.new_session('second', cwd=str(project)))
+        self.assertEqual(self.pane_pwd('second'), str(project))
 
-    def test_private_tt_from_a_deleted_folder_opens_its_first_session_in_home(self):
-        gone = self.home / 'gone'
-        gone.mkdir()
+    def test_private_tt_starts_where_it_runs_else_home(self):
+        # The rule for every session tt makes, on a new server and on a running one: the caller's
+        # folder when it exists, else HOME. The server itself always runs in HOME.
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
-        os.chdir(gone)
-        gone.rmdir()
-        self.manager.bootstrap(self.runtime, 'first')
-        os.chdir(here)
-        self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'first', '#{session_path}']),
-                         str(self.home))
+        for running in (False, True):
+            for alive in (True, False):
+                with self.subTest(running=running, alive=alive):
+                    self.manager.run(self.runtime, ['kill-server'])
+                    self.manager.wait_absent(self.runtime)
+                    if running:
+                        os.chdir(self.home)
+                        self.manager.bootstrap(self.runtime, 'base')
+                    caller = Path(tempfile.mkdtemp(prefix='caller-', dir=self.home))
+                    os.chdir(caller)
+                    if not alive:
+                        caller.rmdir()
+                    with patch.object(store.os, 'execve'):
+                        self.manager.attach('work')
+                    os.chdir(here)
+                    want = str(caller) if alive else str(self.home)
+                    self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'work', '#{session_path}']), want)
+                    self.assertEqual(self.pane_pwd('work'), want)
+                    self.assertEqual(self.server_cwd(), str(self.home))
 
     def test_private_first_launch_creates_owned_socket_directory(self):
         socket = self.home / 'new' / 'sock'

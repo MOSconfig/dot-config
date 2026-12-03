@@ -409,14 +409,7 @@ class Store(PrivateState):
         if not socket_parent.exists():
             socket_parent.mkdir(mode=0o700, exist_ok=True)
         canonical_socket(self.socket)
-        # The server starts in HOME, so a first session given no folder is named the caller's, or HOME
-        # when that one is already gone.
-        if not cwd:
-            try:
-                cwd = os.getcwd()
-            except FileNotFoundError:
-                cwd = str(self.home)
-        args = self.new_session(name, width, height, cwd, window_name)
+        args = self.new_session(name, width, height, cwd or self.start_folder(), window_name)
         output = self.command(runtime, args, no_start=False)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -427,6 +420,16 @@ class Store(PrivateState):
                     return output
             time.sleep(.05)
         raise StoreError('new tmux server did not become PPID 1; refusing attach')
+
+    def start_folder(self):
+        # Where a new session starts: the caller's folder when it exists, else HOME. The server itself
+        # always runs in HOME (see run), because tmux keeps the folder it starts in, and once that folder
+        # is deleted every new pane opens there, even one given -c.
+        try:
+            folder = os.getcwd()
+        except OSError:
+            return str(self.home)
+        return folder if os.path.isdir(folder) else str(self.home)
 
     def fresh_shell(self):
         shell = pwd.getpwuid(os.getuid()).pw_shell or '/bin/sh'
@@ -473,7 +476,7 @@ class Store(PrivateState):
                     self.bootstrap(runtime, name)
                     self.record_active(runtime)
                 else:
-                    self.command(runtime, self.new_session(name))
+                    self.command(runtime, self.new_session(name, cwd=self.start_folder()))
                 sid = self.session_id(runtime, name)
             require(sid is not None, 'created exact session was not found')
         args = ['switch-client', '-c', client, '-t', sid] if client else ['attach-session', '-t', sid]
