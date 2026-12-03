@@ -480,22 +480,24 @@ class StoreTests(unittest.TestCase):
                 self.assertFalse(command.call_args.kwargs.get('no_start', True))
             os.chdir(here)
 
-    def test_a_caller_folder_with_a_tab_still_starts_there(self):
-        # A folder name may hold a tab; tmux takes it as is, so only '#' and a trailing ';' are escaped.
+    def test_a_caller_folder_with_control_characters_still_starts_there(self):
+        # Any existing folder is a valid -c: tmux takes control characters as is, so only '#' and a
+        # trailing ';' are escaped. Snapshot text keeps its own, stricter rules.
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
-        folder = self.home / 'a\tb #x;'
-        folder.mkdir()
-        os.chdir(folder)
-        with patch.object(self.manager, 'ensure_active', return_value=self.active), \
-             patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
-             patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
-            self.manager.attach('work')
-        args = command.call_args.args[1]
-        self.assertEqual(args[args.index('-c') + 1], str(folder).replace('#', '##')[:-1] + '\\;')
-        for bad in ('a\nb', 'a\x00b', ''):
-            with self.subTest(bad=bad), self.assertRaises(store.StoreError):
-                store.folder_literal(bad)
+        for name in ('a\tb #x;', 'a\nb', 'a\x7fb', 'a\x1b[31mb', 'a\rb'):
+            with self.subTest(name=repr(name)):
+                folder = Path(tempfile.mkdtemp(dir=self.home)) / name
+                folder.mkdir()
+                os.chdir(folder)
+                with patch.object(self.manager, 'ensure_active', return_value=self.active), \
+                     patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
+                     patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
+                    self.manager.attach('work')
+                os.chdir(here)
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], store.escape(str(folder)))
+        self.assertEqual(store.escape('a #x [#[b];'), 'a ##x [#[b]\\;')
 
     def test_outer_attach_is_not_switch(self):
         with patch.object(self.manager, 'ensure_active', return_value=self.active), \
@@ -687,7 +689,7 @@ class RuntimeTests(unittest.TestCase):
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         for running in (False, True):
-            for alive, prefix in ((True, 'caller-'), (False, 'caller-'), (True, 'tab\t#x y-')):
+            for alive, prefix in ((True, 'caller-'), (False, 'caller-'), (True, 'tab\t#x y-'), (True, 'nl\nesc\x1b del\x7f-')):
                 with self.subTest(running=running, alive=alive, prefix=prefix):
                     self.manager.run(self.runtime, ['kill-server'])
                     self.manager.wait_absent(self.runtime)

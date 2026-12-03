@@ -115,10 +115,9 @@ def literal(value):
 
 
 def folder_literal(value):
-    # A folder name may hold a tab, which tmux takes as is in -c (measured on 3.8). Other controls,
-    # such as a newline or NUL, are still refused: tmux and the snapshot store cannot carry them.
-    require(isinstance(value, str) and value and len(value) <= 16384 and
-            not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value), 'invalid folder')
+    # Any existing folder is a valid -c: tmux 3.8 takes every control character in it as is (measured).
+    # Snapshot text keeps its own rules (text); a folder here comes from the caller or a checked snapshot.
+    require(isinstance(value, str) and value, 'invalid folder')
     return escape(value)
 
 
