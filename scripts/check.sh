@@ -4148,7 +4148,27 @@ keys = {"prefix": "ctrl+q", "reload_config": "prefix+r", "resize_mode": "prefix+
         "close_tab": ["prefix+&", "prefix+shift+x"], "rename_workspace": ["prefix+$", "prefix+shift+w"],
         "workspace_picker": ["prefix+w", "prefix+s"], "settings": "prefix+shift+s"}
 assert cfg["keys"] == keys, cfg["keys"]
-assert set(cfg) == {"onboarding", "ui", "keys", "theme"} and set(cfg["theme"]) == {"name", "auto_switch", "custom"}
+# apollo (the herdr fork that changes only the UX) reads its new keys from [apollo.ui] in this same
+# file; stock herdr ignores the whole [apollo] table and keeps every other setting.
+ap = cfg["apollo"]
+assert set(ap) == {"ui"}, ap
+u = ap["ui"]
+assert u["host_hyperlinks"] == "always" and u["link_detect"] == "urls_and_paths" and u["host_cwd"] == "osc7", u
+assert u["tab_label"] == " {icon} {name}{zoom} " and u["tab_zoom_text"] == " ZOOM", u
+assert u["tab_caps"] == ["", ""] and u["tab_separator"] == " " and u["tab_bar_new_tab_button"] is False, u
+assert u["tab_bar_left"] == [{"type": "session", "pad": 1, "fg": c["chrome"], "bg": c["accent"], "bold": True}], u
+assert u["tab_bar_right"] == [{"type": "prefix", "text": "PREFIX", "fg": c["muted"], "bg": c["chrome"]},
+                              {"type": "datetime", "format": "%H:%M", "pad": 1, "fg": c["muted"], "bg": c["chrome"]}], u
+assert u["tab_icons"] == {"claude": "", "copilot": "", "default": ""}, u
+st = u["tab_style"]
+assert st == {"active": {"fg": c["chrome"], "bg": a[4], "bold": True}, "inactive": {"fg": c["dim"], "bg": c["chrome"]},
+              "activity": {"fg": c["blocked"], "bg": c["chrome"], "bold": True},
+              "bell": {"fg": c["chrome"], "bg": c["blocked"], "bold": True}}, st
+assert set(u) == {"host_hyperlinks", "link_detect", "host_cwd", "tab_label", "tab_zoom_text", "tab_caps", "tab_separator",
+                  "tab_bar_new_tab_button", "tab_bar_left", "tab_bar_right", "tab_icons", "tab_style"}, set(u)
+# Nothing apollo adds lives inside herdr's own tables, where stock herdr would reject it.
+assert not any(k.startswith("apollo") or k.startswith("tab_style") or k == "host_hyperlinks" for k in cfg["ui"]), cfg["ui"]
+assert set(cfg) == {"onboarding", "ui", "keys", "theme", "apollo"} and set(cfg["theme"]) == {"name", "auto_switch", "custom"}
 PYT
   # The herdr prefix is the tmux and RMUX prefix.
   for f in config/tmux/tmux.conf config/rmux/rmux.conf; do
@@ -4400,6 +4420,53 @@ PYT
   [ "$(cat "$HOME/.local/state/herdr/client-shell/local-0.json")" = '{"sidebar_collapsed":false}' ] \
     && [ "$(find "$HOME/.local/state/herdr" | wc -l | tr -d ' ')" = 3 ] || fail "install touched Herdr's own state"
 
+  # (5d) The check accepts exactly stock herdr's one [apollo] report: anything else blocks the new bytes.
+  for case in apollo-only other-too; do
+    fresh; herdr_tui_install >/dev/null 2>&1; cp "$F" "$t/state.before"
+    jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+    if [ "$case" = apollo-only ]; then
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section"; exit 1; fi; exit 0'
+    else
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section" "unknown config key ui.x; ignoring key"; exit 1; fi; exit 0'
+    fi
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    case "$case" in
+      apollo-only) grep -q '"#010203"' "$F" && grep -q 'server reload-config' "$HERDR_STUB_LOG" \
+        || fail "the [apollo] report alone blocked the config: $out" ;;
+      other-too) cmp -s "$F" "$t/state.before" && [ "$(warnings "$out")" = 1 ] \
+        || fail "another issue next to [apollo] was accepted: $out" ;;
+    esac
+    cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  done
+  # (5e) The same report with any exit code but 1 is a real failure, at both checks.
+  for code in 2 137; do
+    fresh; herdr_tui_install >/dev/null 2>&1; cp "$F" "$t/state.before"
+    jq '.colors.hover = "#010203"' "$theme" >"$t/th" && mv "$t/th" "$theme"
+    stub "if [ \"\$1\" = config ]; then printf '%s\\n' 'config: issues found' 'unknown config section [apollo]; ignoring section'; exit $code; fi; exit 0"
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    cmp -s "$F" "$t/state.before" && ! grep -q 'server reload-config' "$HERDR_STUB_LOG" \
+      || fail "the [apollo] report with exit $code replaced the config: $out"
+    cp "$real_repo/config/herdr/themes/apollo.json" "$theme"
+  done
+  # (5f) A recreated link to an unchanged state file goes through the reload check: the [apollo]
+  # report alone reloads, and another issue next to it does not.
+  for case in apollo-only other-too; do
+    stub; fresh; herdr_tui_install >/dev/null 2>&1; rm "$HOME/.config/herdr/config.toml"
+    if [ "$case" = apollo-only ]; then
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section"; exit 1; fi; exit 0'
+    else
+      stub 'if [ "$1" = config ]; then printf "%s\n" "config: issues found" "unknown config section [apollo]; ignoring section" "unknown config key ui.x; ignoring key"; exit 1; fi; exit 0'
+    fi
+    : >"$HERDR_STUB_LOG"; out="$(herdr_tui_install 2>&1)"
+    grep -q '|config check' "$HERDR_STUB_LOG" || fail "a recreated link skipped the reload check: $(calls)"
+    case "$case" in
+      apollo-only) grep -q 'server reload-config' "$HERDR_STUB_LOG" || fail "the [apollo] report alone blocked the reload: $out" ;;
+      other-too) ! grep -q 'server reload-config' "$HERDR_STUB_LOG" && [ "$(warnings "$out")" = 1 ] \
+        || fail "another issue next to [apollo] still reloaded: $out" ;;
+    esac
+  done
+  stub
+
   # (6) Reload rules: a config herdr rejects is never installed (checked before it replaces the old one);
   # failed reload warns; another HERDR_CONFIG_PATH is not reloaded; the same file under another spelling
   # is; no herdr on PATH still links.
@@ -4446,7 +4513,7 @@ PYT
   for w in wiki/Herdr.md wiki/Herdr-zh-CN.md; do
     for k in '## Herdr TUI' '~/.local/state/dot-configs/herdr/config.toml' herdr_tui_generate HERDR_CONFIG_PATH \
         accent peach panel_bg sidebar_bg active_row_bg surface_dim selection_bg surface0 surface1 overlay0 overlay1 \
-        subtext0 '`text`' green yellow red blue mauve teal; do
+        subtext0 '`text`' green yellow red blue mauve teal '[apollo.ui]' host_hyperlinks link_detect host_cwd tab_label tab_caps tab_separator tab_bar_left tab_bar_right '[apollo.ui.tab_icons]' '[apollo.ui.tab_style.*]' 'unknown config section [apollo]'; do
       grep -Fq -- "$k" "$real_repo/$w" || fail "$w lacks $k"
     done
   done

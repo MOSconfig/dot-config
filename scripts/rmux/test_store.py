@@ -217,11 +217,11 @@ class StoreTests(unittest.TestCase):
             factory.assert_not_called()
 
 
-class OpenTests(unittest.TestCase):
-    """rmux-store open: the RMUX fallback for cc/gg outside a multiplexer."""
+class BootstrapTests(unittest.TestCase):
+    """Names and arguments rr, bootstrap and restore send to RMUX."""
 
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix='rmux-store-open-')
+        self.temp = tempfile.TemporaryDirectory(prefix='rmux-store-bootstrap-')
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name).resolve()
         self.bin = self.home / 'bin'
@@ -229,88 +229,8 @@ class OpenTests(unittest.TestCase):
         for name in ['rmux', 'rmux-daemon']:
             (self.bin / name).write_bytes((name + '-test').encode())
             (self.bin / name).chmod(0o755)
-        self.project = self.home / 'my.app'
-        self.project.mkdir()
-        self.shell = self.home / 'zsh'
-        self.shell.write_text('#!/bin/sh\n')
-        self.shell.chmod(0o700)
-        self.argv = [str(self.shell), '-lic', 'cc "$@"', str(self.shell), 'cc', 'x #{y};']
-        self.environment = patch.dict(os.environ, {}, clear=True)
-        self.environment.start()
-        self.addCleanup(self.environment.stop)
-        for target, value in ((store.os, ('isatty', True)), (store.sys, ('platform', 'darwin'))):
-            if value[0] == 'isatty':
-                stub = patch.object(target, 'isatty', return_value=True)
-            else:
-                stub = patch.object(target, 'platform', 'darwin')
-            stub.start()
-            self.addCleanup(stub.stop)
         self.store = store.Store(home=self.home, installed=self.bin / 'rmux', socket=self.home / 'sock')
         self.runtime = {'hash': 'h', 'path': str(self.bin), 'files': {}}
-        self.active = {'version': 1, 'runtime': self.runtime, 'server': {'pid': 42, 'start': 's', 'socket': '/x'}}
-
-    def request(self, directory=None, name='✨ title', argv=None, session=''):
-        return store.validate_rmux_open([str(directory or self.project), name, session] +
-                                        (self.argv if argv is None else argv))
-
-    def test_validate_shares_the_native_rules_but_allows_style_markers(self):
-        self.assertEqual(self.request(name='fix #[bold] #{x}')[2], 'fix #[bold] #{x}')
-        hashed, slashed, joined = self.home / 'p#[bold]', self.home / 'a\\b', self.home / 'team-‍tools'
-        for path in (hashed, slashed, joined): path.mkdir()
-        for path, slug in ((self.home / '日本', '日本'), (self.home / 'café', 'café')):
-            path.mkdir()
-            self.assertEqual(self.request(path)[1], slug)
-        for label, kwargs in {'escaped session name': dict(directory=joined),
-                              'backslash session from dir': dict(directory=slashed),
-                              'backslash session': dict(session='a\\b'),
-                              'invisible session': dict(session='team-\u200dtools'),
-                              'c1 session': dict(session='x\x9by'),
-                              'relative dir': dict(directory='relative'),
-                              'file program': dict(argv=[str(self.project / 'nope'), '-c']),
-                              'single operand': dict(argv=[str(self.shell)]),
-                              'control name': dict(name='a\nb')}.items():
-            with self.subTest(label), patch.object(store, 'Store') as factory:
-                with self.assertRaises(store.StoreError): self.request(**kwargs)
-                factory.assert_not_called()
-        for label, change in [('stdout', lambda: patch.object(store.os, 'isatty', side_effect=lambda fd: fd != 1)),
-                              ('linux', lambda: patch.object(store.sys, 'platform', 'linux')),
-                              ('empty rmux', lambda: patch.dict(os.environ, {'RMUX': ''}))]:
-            with self.subTest(label), change():
-                with self.assertRaises(store.StoreError): self.request()
-
-    def test_validate_names_the_session_from_session_words_and_keeps_hashes(self):
-        self.assertEqual(self.request(session='mux')[1], 'mux')
-        self.assertEqual(self.request(session='a.b:c')[1], 'a_b_c')
-        self.assertEqual(self.request(session='fix #{pid} #[bold]')[1], 'fix #{pid} #[bold]')
-        self.assertEqual(self.request(session='job;')[1], 'job;')
-        self.assertEqual(self.request(session='')[1], 'my_app')
-
-    def test_creation_only_rules_wait_for_a_missing_session(self):
-        hashed, slashed = self.home / 'work#1', self.home / 'w\\x'
-        for path in (hashed, slashed): path.mkdir()
-        # The lookup needs only the session name, so these pass validation.
-        for kwargs in (dict(directory=hashed, session='mux'), dict(directory=slashed, session='mux'),
-                       dict(name='a\\b', session='mux')):
-            with self.subTest(kwargs=kwargs):
-                request = self.request(**kwargs)
-                with patch.object(self.store, 'ensure_active', return_value=self.active), \
-                     patch.object(self.store, 'session_id', return_value='$2'), \
-                     patch.object(self.store, 'command') as command, patch.object(store.os, 'execve') as execute:
-                    self.store.open(*request)
-                    command.assert_not_called()
-                    self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', '$2'])
-                with patch.object(self.store, 'ensure_active', return_value=self.active), \
-                     patch.object(self.store, 'session_id', return_value=None), \
-                     patch.object(self.store, 'command') as command, patch.object(store.os, 'execve') as execute:
-                    with self.assertRaises(store.StoreError): self.store.open(*request)
-                    command.assert_not_called()
-                    execute.assert_not_called()
-        # With no server, nothing exists to attach to, so the same rules refuse before the daemon starts.
-        with patch.object(self.store, 'ensure_active', return_value=dict(self.active, server=None)), \
-             patch.object(self.store, 'command') as command, patch.object(store.os, 'execve') as execute:
-            with self.assertRaises(store.StoreError): self.store.open(*self.request(hashed, session='mux'))
-            command.assert_not_called()
-            execute.assert_not_called()
 
     def test_restore_and_bootstrap_escape_a_trailing_semicolon(self):
         with patch.object(self.store, 'command', return_value='$1|@1|%1') as command, \
@@ -320,6 +240,16 @@ class OpenTests(unittest.TestCase):
             self.assertEqual(args[args.index('-s') + 1], 'job\\;')
             self.assertEqual(args[args.index('-c') + 1], '/w/p\\;')
             self.assertEqual(args[args.index('-n') + 1], 'w\\;')
+
+    def test_rr_on_a_running_server_escapes_a_trailing_semicolon(self):
+        active = {'version': 1, 'runtime': self.runtime, 'server': {'pid': 42, 'start': 's', 'socket': '/x'}}
+        with patch.object(self.store, 'ensure_active', return_value=active), \
+             patch.object(self.store, 'session_id', side_effect=[None, '$7']), \
+             patch.object(self.store, 'command') as command, \
+             patch.object(store.os, 'execve') as execute:
+            self.store.rr('job;')
+        self.assertEqual(command.call_args.args[1], ['new-session', '-d', '-s', 'job\\;'])
+        self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', '$7'])
 
     def test_session_lookup_matches_reported_unicode_names(self):
         runtime = {'hash': 'h', 'path': str(self.bin), 'files': {}}
@@ -332,86 +262,43 @@ class OpenTests(unittest.TestCase):
         self.assertEqual(store.rmux_arg('n #{x} #[y];'), 'n #{x} #[y]\;')
         with self.assertRaises(store.StoreError): store.rmux_arg('bad\nline')
 
-    def test_cold_open_bootstraps_records_and_attaches_exact_window(self):
-        project = self.home / 'p x;'
-        project.mkdir()
-        with patch.object(self.store, 'ensure_active', return_value=dict(self.active, server=None)), \
-             patch.object(self.store, 'command', return_value='$3|@7|%9') as command, \
-             patch.object(self.store, 'probe', return_value={'pid': 9}), \
-             patch.object(self.store, 'verify_process'), patch.object(self.store, 'process_info', return_value={'ppid': 1}), \
-             patch.object(self.store, 'record_active') as record, patch.object(store.os, 'execve') as execute:
-            self.store.open(*self.request(project, 'w;'))
-            args = command.call_args.args[1]
-            self.assertEqual(args[:1], ['new-session'])
-            self.assertEqual(args[args.index('-s') + 1], 'p x\;')
-            self.assertEqual(args[args.index('-c') + 1], str(self.home / 'p x\;'))
-            self.assertEqual(args[args.index('-n') + 1], 'w\;')
-            self.assertEqual(args[-len(self.argv):], self.argv[:-1] + ['x #{y}\;'])
-            self.assertFalse(command.call_args.kwargs.get('no_start', True))
-            record.assert_called_once_with(self.runtime)
-            argv, env = execute.call_args.args[1:]
-            self.assertEqual(argv[-3:], ['attach-session', '-t', '$3:@7'])
-            self.assertNotIn('RMUX', env)
-            self.assertEqual(env['RMUX_DISABLE_TMUX_FALLBACK'], '1')
-
-    def test_open_without_session_creates_it(self):
-        with patch.object(self.store, 'ensure_active', return_value=self.active), \
-             patch.object(self.store, 'session_id', return_value=None), \
-             patch.object(self.store, 'command', return_value='$4|@8|%1') as command, \
-             patch.object(store.os, 'execve') as execute:
-            self.store.open(*self.request())
-            args = command.call_args.args[1]
-            self.assertEqual(args[args.index('-s') + 1], 'my_app')
-            self.assertEqual(args[-len(self.argv):], self.argv[:-1] + ['x #{y}\;'])
-            self.assertEqual(execute.call_args.args[1][-1], '$4:@8')
-
-    def test_open_with_session_attaches_it_as_is(self):
-        with patch.object(self.store, 'ensure_active', return_value=self.active), \
-             patch.object(self.store, 'session_id', return_value='$2') as lookup, \
-             patch.object(self.store, 'command') as command, \
-             patch.object(store.os, 'execve') as execute:
-            self.store.open(*self.request(name='w #{x}', session='mux'))
-            lookup.assert_called_once_with(self.runtime, 'mux')
-            command.assert_not_called()
-            argv, env = execute.call_args.args[1:]
-            self.assertEqual(argv[-3:], ['attach-session', '-t', '$2'])
-            self.assertNotIn('RMUX', env)
-
-    def test_open_refuses_malformed_target_and_protocol_errors(self):
-        with patch.object(self.store, 'ensure_active', return_value=self.active), \
-             patch.object(self.store, 'session_id', return_value=None), \
-             patch.object(self.store, 'command', return_value='$2|@x|%1'), patch.object(store.os, 'execve') as execute:
-            with self.assertRaises(store.StoreError): self.store.open(*self.request())
-            execute.assert_not_called()
-        with patch.object(self.store, 'ensure_active', return_value=self.active), \
-             patch.object(self.store, 'session_id', return_value='2'), \
-             patch.object(self.store, 'command') as command, patch.object(store.os, 'execve') as execute:
-            with self.assertRaises(store.StoreError): self.store.open(*self.request())
-            command.assert_not_called()
-            execute.assert_not_called()
-        with patch.object(self.store, 'ensure_active', side_effect=store.StoreError('protocol mismatch')), \
-             patch.object(self.store, 'command') as command:
-            with self.assertRaises(store.StoreError): self.store.open(*self.request())
-            command.assert_not_called()
-
-    def test_cli_open_validates_before_store_and_names_the_opt_out(self):
-        with patch('store.Store') as factory, patch('sys.stderr', new_callable=io.StringIO) as err:
-            self.assertEqual(store.main(['open', 'relative', 'n', '', str(self.shell), '-c']), 1)
-            self.assertEqual(store.main(['open', str(self.project)]), 2)
-            self.assertEqual(store.main(['open', str(self.project), 'n', '', str(self.shell)]), 2)
+    def test_open_is_gone_from_the_cli_and_help(self):
+        with patch.object(store, 'Store') as factory, patch('sys.stderr', new_callable=io.StringIO) as err:
+            self.assertEqual(store.main(['open', '/tmp', 'n', '', '/bin/zsh', '-c']), 2)
             factory.assert_not_called()
-            self.assertEqual(err.getvalue().count('CC_GG_INLINE=1'), 3)
-            self.assertIn('open DIR NAME SESSION PROGRAM ARG...', err.getvalue())
-        with patch('store.Store') as factory:
-            self.assertEqual(store.main(['open', str(self.project), 'n', ''] + self.argv), 0)
-            factory.return_value.open.assert_called_once_with(str(self.project), 'my_app', 'n', self.argv)
-        with patch('store.Store') as factory:
-            self.assertEqual(store.main(['open', str(self.project), 'n', 'mux'] + self.argv), 0)
-            factory.return_value.open.assert_called_once_with(str(self.project), 'mux', 'n', self.argv)
+        self.assertIn('Usage: rmux-store', err.getvalue())
+        self.assertNotIn('open', err.getvalue())
+        self.assertNotIn('open', store.HELP)
+        self.assertNotIn('CC_GG_INLINE', store.HELP)
+        self.assertNotIn('cc / gg', store.HELP)
 
 
 @unittest.skipUnless(os.environ.get('RMUX_STORE_INTEGRATION') == '1' and Path('/opt/homebrew/bin/rmux').exists(), 'opt-in disposable runtime test')
 class RuntimeTests(unittest.TestCase):
+    def test_rr_creates_and_reattaches_special_names_on_a_running_server(self):
+        with tempfile.TemporaryDirectory(prefix='rmux-store-rr-') as root:
+            home = Path(root).resolve()
+            manager = store.Store(home=home, installed=Path('/opt/homebrew/bin/rmux'), socket=home / 'socket', config=Path('/dev/null'))
+            try:
+                runtime = manager.prepare()['runtime']
+                with patch.object(store.os, 'execve'):
+                    manager.rr('plain')
+                for name in ('job;', 'fix #{pid}', 'hash#tag', '日本'):
+                    with self.subTest(name=name), patch.object(store.os, 'execve') as execute:
+                        manager.rr(name)
+                        sid = execute.call_args.args[1][-1]
+                        self.assertEqual(manager.session_id(runtime, name), sid)
+                        manager.rr(name)
+                        self.assertEqual(execute.call_args.args[1][-1], sid)
+                snapshot = manager.capture(runtime)
+                self.assertIn('job;', [s['name'] for s in snapshot['sessions']])
+                manager.command(runtime, ['kill-server'])
+                manager.wait_absent(runtime)
+                manager.restore(runtime, snapshot)
+                self.assertEqual(store.structural(manager.capture(runtime)), store.structural(snapshot))
+            finally:
+                if 'runtime' in locals(): manager.run(runtime, ['kill-server'], no_start=True)
+
     def test_restart_from_inside_pane_and_cancellation(self):
         import shlex
         import time
@@ -461,37 +348,6 @@ class RuntimeTests(unittest.TestCase):
                     self.assertEqual(store.structural(manager.capture(runtime)), store.structural(snapshot))
                 finally:
                     manager.run(runtime, ['kill-server'], no_start=True)
-
-    def test_open_attaches_an_existing_session_as_is_and_restores_semicolon_names(self):
-        with tempfile.TemporaryDirectory(prefix='rmux-store-open-') as root:
-            home = Path(root).resolve()
-            manager = store.Store(home=home, installed=Path('/opt/homebrew/bin/rmux'), socket=home / 'socket', config=Path('/dev/null'))
-            argv = ['/bin/sh', '-c', 'sleep 60']
-            try:
-                runtime = manager.prepare()['runtime']
-                with patch.object(store.os, 'execve') as execute:
-                    manager.open(str(home), 'job;', 'w;', argv)
-                created = execute.call_args.args[1][-1]
-                sid = created.split(':')[0]
-                self.assertEqual(manager.session_id(runtime, 'job;'), sid)
-                manager.command(runtime, ['new-window', '-t', sid + ':', '-n', 'mine', '-c', str(home)])
-                before = manager.json_command(runtime, ['list-windows', '-t', sid])
-                with patch.object(store.os, 'execve') as execute:
-                    manager.open(str(home), 'job;', 'second', argv)
-                self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', sid])
-                self.assertEqual(manager.json_command(runtime, ['list-windows', '-t', sid]), before)
-                for name in ('fix #{pid}', 'hash#tag'):
-                    with patch.object(store.os, 'execve') as execute:
-                        manager.open(str(home), name, 't', argv)
-                    self.assertEqual(manager.session_id(runtime, name), execute.call_args.args[1][-1].split(':')[0])
-                snapshot = manager.capture(runtime)
-                self.assertIn('job;', [s['name'] for s in snapshot['sessions']])
-                manager.command(runtime, ['kill-server'])
-                manager.wait_absent(runtime)
-                manager.restore(runtime, snapshot)
-                self.assertEqual(store.structural(manager.capture(runtime)), store.structural(snapshot))
-            finally:
-                if 'runtime' in locals(): manager.run(runtime, ['kill-server'], no_start=True)
 
     def test_roundtrip_disposable_socket(self):
         with tempfile.TemporaryDirectory(prefix='rmux-store-runtime-') as root:

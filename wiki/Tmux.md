@@ -17,7 +17,7 @@ th            # helper help and recovery limits
 ts            # confirm, save, restart, and restore this server's workspace
 ```
 
-On macOS and Linux, each `rX` helper runs its `tX` twin: `rr` is `tt`, `rl` is `tl`, `rd` is `td`, `rh` is `th`, and `rs` is `ts`. There is no `rmux` shell function there. New SonicTerm tabs still open a normal shell; nothing auto-attaches. Only an explicit `cc` or `gg` outside tmux opens a session, as described below.
+On macOS and Linux, each `rX` helper runs its `tX` twin: `rr` is `tt`, `rl` is `tl`, `rd` is `td`, `rh` is `th`, and `rs` is `ts`. There is no `rmux` shell function there. New SonicTerm tabs still open a normal shell; nothing auto-attaches. `cc` and `gg` do not open one either.
 
 `tr NAME` is an interactive shortcut. Normal two-operand or option forms still use the system text utility. Use `command tr` or `/usr/bin/tr` to select that utility explicitly.
 
@@ -45,7 +45,7 @@ The profile keeps RMUX's user-visible design:
 
 See the [tmux keymap](Tmux-Keymap.md). `cc` and `gg` rename the current native tmux window through the native helper. Their RMUX behavior and launcher defaults remain separate.
 
-On macOS, `cc` and `gg` started outside tmux and RMUX call `tmux-store open DIR NAME SESSION PROGRAM ARG...`. SESSION is the launcher's words joined by one space (`cc mux` gives `mux`), or empty for the folder's name; both follow the same name rules. It checks the terminal, folder, session name, and program before taking the lock. If that session already runs, it attaches to it as it is: no new window, and the program does not run. Otherwise it creates the session with one window running the program in that folder and attaches to that window. New servers still wait for PPID 1. Command arguments pass through literally; only a trailing `;` is escaped. Names, titles, and folders keep `#[` too: a `#` run right before `[` is passed as is, and the status bar escapes `#` in the session name. When native tmux or its helper is unavailable, the same launch falls back to RMUX; see [RMUX](RMUX.md). `CC_GG_INLINE=1` keeps the old inline launch. Details are in [SonicTerm and Shell](SonicTerm-and-Shell.md).
+`cc` and `gg` always run the agent in the current terminal. They never call `tmux-store` to open a session; outside tmux, use `tt NAME` first if you want one.
 
 The installer links the verified theme to `~/.config/tmux-apollo-theme/apollo.tmux`. It does not install TPM, run old plugin bootstraps, or load archived tmux configuration. Existing plugin and resurrect directories are left alone.
 

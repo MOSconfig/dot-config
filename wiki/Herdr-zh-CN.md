@@ -86,6 +86,27 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 - 没有类似 `bind -r` 的重复。每次调整大小或切换标签页都要再按一次前缀。需要多步时，用调整大小模式：`ctrl+q R`，然后按住 `h/j/k/l`，最后按 `Esc`。
 - 没有“上一个窗口”。`Tab` 和 `;` 跳到上一个获得焦点的窗格，它可能在另一个标签页中。
 
+### Apollo UX 键
+
+[apollo](https://github.com/ForYouzi/apollo-tui) 是只改了 UX 的 herdr：服务器、会话、套接字和 `--remote` 都相同，所以它能在本地和通过 SSH 连接到你的 herdr 服务器。请从它的 release 手动安装。它读取同一个 `config.toml`，`herdr_tui_generate` 把它的新键放在一个 `[apollo.ui]` 表中：
+
+- `host_hyperlinks = "always"`：程序输出的链接即使在开启鼠标捕获时也能到达 SonicTerm。
+- `host_cwd = "osc7"`：SonicTerm 会知道当前窗格的文件夹，新的 SonicTerm 标签页从那里开始。窗格中运行 `ssh`、`mosh` 或 `et` 时，或使用 `--remote` 时，apollo 不发送。
+- `link_detect = "urls_and_paths"`：普通 URL 和文件路径会变成链接。每个相对路径都按它所在窗格的文件夹解析，而 SonicTerm 在复用器中做不到这一点。
+- 和 Apollo tmux 一样的标签栏：标签页显示为 `<图标> 名称 #1`（标签页自己的名称，否则为工作区名称或文件夹，再加上位置，与 Apollo 应用相同），带 Powerline 端帽（`tab_label`、`tab_caps`、`tab_separator`），缩放时显示 ` ZOOM`，没有 `+` 按钮，左侧是会话标签（`tab_bar_left`），右侧是 `PREFIX` 和时钟（`tab_bar_right`）。
+- `[apollo.ui.tab_icons]`（Claude Code、Copilot CLI，其他为终端；按 agent 名称匹配）和 `[apollo.ui.tab_style.*]`。
+
+| 部分 | 文字 | 背景 |
+|---|---|---|
+| 会话标签 | `colors.chrome` | `colors.accent` |
+| 当前标签页 | `colors.chrome` | `ansi[4]` |
+| 其他标签页 | `colors.dim` | `colors.chrome` |
+| 有活动 | `colors.blocked` | `colors.chrome` |
+| 响铃 | `colors.chrome` | `colors.blocked` |
+| `PREFIX` 和时钟 | `colors.muted` | `colors.chrome` |
+
+原版 herdr 会忽略 `[apollo]` 表并保留其他所有设置：`herdr config check` 只报告 `unknown config section [apollo]; ignoring section`。安装把这一条报告视为通过，其他任何问题都视为拒绝。原版服务器也会把这条警告发给每个客户端，所以原版 herdr TUI 会一直显示 `config.toml; herdr config check` 横幅。apollo 也保留它，并注明 `[apollo]` 是它自己的部分：只有 `[apollo]` 和 `[apollo]` 加上一条真实警告时，横幅内容完全相同，隐藏它可能会藏起那条警告。apollo 增加的内容都不放进 herdr 自己的表中，因为那样原版 herdr 会丢弃整个文件。
+
 ### 保留设置中的修改
 
 Herdr 的设置界面会通过链接写入这个文件。安装会保留它写入的这些值：`theme.name`、`theme.auto_switch`、`ui.status_indicators`、`ui.sound.enabled` 和 `ui.toast.delivery`。其他内容都来自 `herdr_tui_generate`。安装用 `python3` 3.11 或更新版本（`tomllib`）按 TOML 读取它们。如果文件无法读取，或某个值不在设置界面会写入的范围内，安装会保留当前文件，输出一条警告，并且不调用 `herdr`。如果安装运行期间设置界面保存了修改，安装会保留这次保存，输出警告，并在下次运行时采用它。替换前最后一瞬间的保存不会被发现，因为 Herdr 的设置界面不加锁；如果修改设置时安装正在运行，请再运行一次 `uu`。
