@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,9 @@ class StoreTests(unittest.TestCase):
                 self.manager.run(self.runtime, ['list-sessions'])
                 self.assertEqual(run.call_args.args[0][1], '-u')
                 self.assertEqual(run.call_args.args[0][2:], argv[1:])
+                # A call that may start a server runs in HOME: tmux keeps the folder it starts in, which may be deleted.
+                self.manager.run(self.runtime, ['new-session'], no_start=False)
+                self.assertEqual(run.call_args.kwargs['cwd'], str(self.home))
             default = store.Store(home=self.home, socket=self.home / 'second')
             self.assertIn(str(default.installed), ('/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'))
 
@@ -449,6 +453,52 @@ class StoreTests(unittest.TestCase):
             self.assertNotIn('TMUX', env)
             self.assertNotIn('TMUX_PANE', env)
 
+    def test_new_sessions_start_in_the_callers_folder_else_home(self):
+        # One rule for every session tt makes: the caller's folder when it exists, else HOME.
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        for alive in (True, False):
+            folder = Path(tempfile.mkdtemp(prefix='tt-caller-', dir=self.home))
+            os.chdir(folder)
+            if not alive:
+                folder.rmdir()
+            want = str(folder) if alive else str(self.home)
+            with self.subTest(alive=alive, server='running'), \
+                 patch.object(self.manager, 'ensure_active', return_value=self.active), \
+                 patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
+                 patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
+                self.manager.attach('work')
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], want)
+            with self.subTest(alive=alive, server='new'), \
+                 patch.object(self.manager, 'validate_runtime'), patch.object(self.manager, 'probe', side_effect=[None, self.server]), \
+                 patch.object(self.manager, 'verify_process'), patch.object(self.manager, 'process_info', return_value={'ppid': 1}), \
+                 patch.object(store, 'canonical_socket'), patch.object(self.manager, 'command') as command:
+                self.manager.bootstrap(self.runtime, 'work')
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], want)
+                self.assertFalse(command.call_args.kwargs.get('no_start', True))
+            os.chdir(here)
+
+    def test_a_caller_folder_with_control_characters_still_starts_there(self):
+        # Any existing folder is a valid -c: tmux takes control characters as is, so only '#' and a
+        # trailing ';' are escaped. Snapshot text keeps its own, stricter rules.
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        for name in ('a\tb #x;', 'a\nb', 'a\x7fb', 'a\x1b[31mb', 'a\rb'):
+            with self.subTest(name=repr(name)):
+                folder = Path(tempfile.mkdtemp(dir=self.home)) / name
+                folder.mkdir()
+                os.chdir(folder)
+                with patch.object(self.manager, 'ensure_active', return_value=self.active), \
+                     patch.object(self.manager, 'session_id', side_effect=[None, '$4']), \
+                     patch.object(self.manager, 'command') as command, patch.object(store.os, 'execve'):
+                    self.manager.attach('work')
+                os.chdir(here)
+                args = command.call_args.args[1]
+                self.assertEqual(args[args.index('-c') + 1], store.escape(str(folder)))
+        self.assertEqual(store.escape('a #x [#[b];'), 'a ##x [#[b]\\;')
+
     def test_outer_attach_is_not_switch(self):
         with patch.object(self.manager, 'ensure_active', return_value=self.active), \
              patch.object(self.manager, 'session_id', return_value='$1'), patch.object(store.os, 'execve') as execute:
@@ -603,6 +653,60 @@ class RuntimeTests(unittest.TestCase):
                 created = execute.call_args.args[1][-1]
                 self.manager.attach(name)
                 self.assertEqual(execute.call_args.args[1][-3:], ['attach-session', '-t', created])
+
+    def pane_pwd(self, target):
+        marker = Path(tempfile.mkdtemp(prefix='pwd-', dir=self.home)) / 'out'
+        self.manager.command(self.runtime, ['send-keys', '-t', target, f'pwd -P > {shlex.quote(str(marker))}', 'Enter'])
+        for _ in range(100):
+            if marker.exists() and marker.read_text(): break
+            store.time.sleep(.05)
+        return marker.read_text().strip() if marker.exists() else ''
+
+    def server_cwd(self):
+        pid = self.manager.probe(self.runtime)['pid']
+        out = subprocess.run(['lsof', '-a', '-p', str(pid), '-d', 'cwd', '-Fn'], capture_output=True, text=True).stdout
+        return next((line[1:] for line in out.splitlines() if line.startswith('n')), '')
+
+    def test_private_server_started_from_a_deleted_folder_still_opens_panes_where_asked(self):
+        # tmux 3.8 starts every new pane in the server's own folder when that folder is gone, even with -c.
+        caller = self.home / 'gone'
+        project = self.home / 'proj'
+        caller.mkdir()
+        project.mkdir()
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(caller)
+        self.manager.bootstrap(self.runtime, 'first')
+        os.chdir(here)
+        self.assertEqual(self.server_cwd(), str(self.home))
+        caller.rmdir()
+        self.manager.command(self.runtime, self.manager.new_session('second', cwd=str(project)))
+        self.assertEqual(self.pane_pwd('second'), str(project))
+
+    def test_private_tt_starts_where_it_runs_else_home(self):
+        # The rule for every session tt makes, on a new server and on a running one: the caller's
+        # folder when it exists, else HOME. The server itself always runs in HOME.
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        for running in (False, True):
+            for alive, prefix in ((True, 'caller-'), (False, 'caller-'), (True, 'tab\t#x y-'), (True, 'nl\nesc\x1b del\x7f-')):
+                with self.subTest(running=running, alive=alive, prefix=prefix):
+                    self.manager.run(self.runtime, ['kill-server'])
+                    self.manager.wait_absent(self.runtime)
+                    if running:
+                        os.chdir(self.home)
+                        self.manager.bootstrap(self.runtime, 'base')
+                    caller = Path(tempfile.mkdtemp(prefix=prefix, dir=self.home))
+                    os.chdir(caller)
+                    if not alive:
+                        caller.rmdir()
+                    with patch.object(store.os, 'execve'):
+                        self.manager.attach('work')
+                    os.chdir(here)
+                    want = str(caller) if alive else str(self.home)
+                    self.assertEqual(self.manager.command(self.runtime, ['display-message', '-p', '-t', 'work', '#{session_path}']), want)
+                    self.assertEqual(self.pane_pwd('work'), want)
+                    self.assertEqual(self.server_cwd(), str(self.home))
 
     def test_private_first_launch_creates_owned_socket_directory(self):
         socket = self.home / 'new' / 'sock'

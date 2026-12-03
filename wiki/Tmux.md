@@ -25,7 +25,7 @@ The helpers call the real Homebrew tmux binary, not a `tmux` shim from `PATH`. O
 
 ## Server lifetime
 
-For a new server, `tt` and `tr` create the session detached and verify that the server's **parent PID is 1 before attaching**. SonicTerm owns the attached client, not the server. Existing servers are reused without restart or forced reparenting.
+For a new server, `tt` and `tr` create the session detached and verify that the server's **parent PID is 1 before attaching**. SonicTerm owns the attached client, not the server. Existing servers are reused without restart or forced reparenting. Each new session `tt` makes starts in the folder you ran it from, or in HOME when that folder no longer exists. This is the same on a new server and on a running one. The server process itself always runs in HOME: tmux keeps the folder it starts in, and once that folder is deleted every new pane opens there, even one given `-c`. A server started before this change keeps its old folder until `ts` or a reboot.
 
 Inside native tmux, `exit`, `logout`, empty-prompt Ctrl+D, and `prefix + d` detach. Ctrl+D with text in the shell edit buffer keeps its normal behavior. Closing the SonicTerm tab or quitting SonicTerm disconnects the client while the server and pane programs remain running. Reconnect with `tt NAME`; do not run `ts` just to quit the terminal.
 
