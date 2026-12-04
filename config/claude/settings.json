@@ -25,15 +25,20 @@
   "modelPicker": {
     "options": [
       {
-        "model": "opus[1m]",
-        "label": "Opus 5.5 (1M context)",
-        "description": "Most capable for ambitious work"
+        "model": "gpt-6.2-astra[1m]",
+        "label": "GPT-6.2 Astra"
       },
       {
-        "model": "gpt-6.2-astra[1m]",
-        "label": "GPT-6.2 Astra (1M context)",
-        "description": "GPT-6.2 Astra through copilot-relay",
-        "behavesAs": "claude-sonnet-5"
+        "model": "claude-opus-5.5[1m]",
+        "label": "Claude Opus 5.5"
+      },
+      {
+        "model": "gemini-4-neon[1m]",
+        "label": "Gemini 4 Neon"
+      },
+      {
+        "model": "grok-4.7",
+        "label": "Grok 4.7"
       }
     ],
     "replaceBuiltInOptions": true
