@@ -20,6 +20,10 @@ Do not use ASCII-art flowcharts in Markdown. Use a fenced Mermaid diagram.
 - Keep tracked files, user files, shared caches, and anything whose owner is unclear. Never run broad cleanup commands; ask when unsure.
 - Report what was removed and anything kept, with the reason.
 
+## Link every PR to an issue
+
+Every pull request you open or update must link a relevant, verified issue in the PR body (for example, `Refs #123`, or a full issue URL across repositories). Follow repository rules on closing keywords. If no suitable issue exists, resolve that first; do not open an unlinked PR.
+
 ## After a PR merges
 
 - Treat post-merge local cleanup as part of finishing the task, not an optional follow-up.

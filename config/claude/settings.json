@@ -21,7 +21,7 @@
     "allow": [],
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "model": "gpt-6.2-astra[1m]",
   "modelPicker": {
     "options": [
       {
@@ -102,7 +102,10 @@
       "effortLevel": "high"
     },
     "claude-opus-5-5": {
-      "effortLevel": "xhigh"
+      "effortLevel": "high"
+    },
+    "gpt-6.2-astra": {
+      "effortLevel": "high"
     }
   },
   "autoCompactWindow": 770000,
