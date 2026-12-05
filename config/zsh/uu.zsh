@@ -45,7 +45,7 @@ function _dot_configs_uu_plain {
   emulate -L zsh
   setopt extended_glob
   local esc=$'\e'
-  REPLY="${1//$esc\[[0-9;]#m/}"
+  REPLY="${1//$esc\[[0-9;:]#m/}"
 }
 
 # Check that a checkout can fast-forward safely; print why not.
@@ -83,7 +83,11 @@ function _dot_configs_uu_pull {
     print -r -- "    already at ${D}$after${R}"
   else
     print -r -- "    updated ${D}$before..$after${R}"
-    command git -C "$repo" --no-pager log --format="      ${D}%h${R} ${I}%s${R}" "$before..$after"
+    local hash subject
+    command git -C "$repo" --no-pager log --format='%h%x09%s' "$before..$after" | while IFS=$'\t' read -r hash subject; do
+      [[ -z "$R" ]] && { _dot_configs_uu_plain "$subject"; subject="$REPLY"; }
+      print -r -- "      ${D}$hash${R} ${I}$subject${R}"
+    done
   fi
 }
 
@@ -119,7 +123,7 @@ unfunction uu 2>/dev/null
 function uu {
   emulate -L zsh
   local repo="${DOT_CONFIGS_DIR:-$_DOT_CONFIGS_UU_ROOT}"
-  local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0
+  local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0 logfile=0
   local -a tail_lines
   _dot_configs_uu_style
 
@@ -159,13 +163,17 @@ function uu {
     print -u2 -r -- "${B}${RED}✘ uu: install.sh failed${R} ${D}(exit $rc)${R}"
     # Only this run's lines; an argument error before logging was shown already.
     (( logged && ${#tail_lines} )) && print -u2 -rl -- "${tail_lines[@]}"
-    print -u2 -r -- "    ${D}full log: $log${R}"
+    (( logfile )) && print -u2 -r -- "    ${D}full log: $log${R}"
     return 1
   fi
   local note=""
   (( warnings )) && note=" ${YELLOW}${warnings} warning$( (( warnings > 1 )) && print s)${R}"
   print -r -- "${B}${GREEN}✔ uu: done${R}${note}  ${I}open a new tab to load shell changes${R}"
-  print -r -- "    ${D}log $log${R}"
+  if (( logfile )); then
+    print -r -- "    ${D}log $log${R}"
+  elif (( logged )); then
+    print -r -- "    ${D}${I}no install log was written${R}"
+  fi
 }
 
 # Read install.sh output: show lines from before logging starts, plugin results,
@@ -181,7 +189,8 @@ function _dot_configs_uu_render {
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
     if (( ! logged )); then
       case "$text" in
-        "Install log: "*|"Warning: cannot write install log"*) logged=1; continue ;;
+        "Install log: "*) logged=1 logfile=1; continue ;;
+        "Warning: cannot write install log"*) logged=1; continue ;;
       esac
       print -r -- "$text"
       continue
@@ -195,13 +204,16 @@ function _dot_configs_uu_render {
         print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
       "Warning: "*)
         notes+=("${text#Warning: }") ;;
-      "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*)
+      "Herdr config: "*)
+        notes+=("$text") ;;
+      "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*|"Plugin ok: "*)
         kind="${text#Plugin }"; kind="${kind%%:*}"
         rest="${text#*: }"
         cli="${rest##* \(}"; cli="${cli%\)}"
         words=(${=rest% \(*})
         id="${words[1]}"
-        if [[ "$kind" == updated ]]; then old="${words[2]}" ver="${words[4]}"; else old="" ver="${words[2]}"; fi
+        old="" ver="${words[2]:-}"
+        [[ "$kind" == updated ]] && old="${words[2]}" ver="${words[4]}"
         # One row per plugin result; CLIs share a row only when the result matches.
         n=0
         for (( i = 1; i <= ${#ids}; i++ )); do
@@ -219,20 +231,22 @@ function _dot_configs_uu_render {
     if [[ "${kinds[i]}" == current ]]; then (( current++ )); continue; fi
     id="${ids[i]%%@*}"
     (( ${#id} > wname )) && wname=${#id}
-    ver="${vers[i]}"; [[ -n "${olds[i]}" ]] && ver="${olds[i]} → ${vers[i]}"
-    (( ${#ver} > wver )) && wver=${#ver}
+    n=${#vers[i]}; [[ -n "${olds[i]}" ]] && n=$(( ${#olds[i]} + 3 + ${#vers[i]} ))
+    (( n > wver )) && wver=$n
   done
   if (( ${#ids} )); then
     print -r -- "${B}${BLUE}==>${R} ${B}Plugins${R}"
-    for kind in updated installed; do
+    for kind in updated installed ok; do
       for (( i = 1; i <= ${#ids}; i++ )); do
         [[ "${kinds[i]}" == "$kind" ]] || continue
         id="${ids[i]%%@*}"
         printf -v pad '%*s' $(( wname - ${#id} )) ''
         if [[ "$kind" == updated ]]; then
-          ver="${olds[i]} → ${vers[i]}"
-          printf -v rest '%*s' $(( wver - ${#ver} )) ''
+          printf -v rest '%*s' $(( wver - ${#olds[i]} - 3 - ${#vers[i]} )) ''
           print -r -- "    ${B}${GREEN}updated${R}  ${B}${id}${R}${pad}  ${D}${olds[i]}${R} → ${B}${GREEN}${vers[i]}${R}${rest}  ${I}${clis[i]}${R}"
+        elif [[ "$kind" == ok ]]; then
+          printf -v rest '%*s' "$wver" ''
+          print -r -- "    ${B}${GREEN}ok${R}       ${B}${id}${R}${pad}  ${rest}  ${I}${clis[i]}${R}"
         else
           printf -v rest '%*s' $(( wver - ${#vers[i]} )) ''
           print -r -- "    ${B}${GREEN}new${R}      ${B}${id}${R}${pad}  ${GREEN}${vers[i]}${R}${rest}  ${I}${clis[i]}${R}"

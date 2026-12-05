@@ -625,34 +625,51 @@ plugin_cmd() {
 }
 
 # Print "cli<TAB>id<TAB>version" for each user plugin; built-in plugins ship with
-# the CLI and are never installed or updated here.
+# the CLI and are never installed or updated here. A failed list prints
+# "cli<TAB>!" so report_plugins makes no version claim for that CLI.
 plugin_versions() {
-  local cli="$1"
+  local cli="$1" json
   have_cmd "$cli" && have_cmd jq || return 0
+  if ! json="$("$cli" plugin list --json 2>/dev/null)"; then
+    printf '%s\t!\n' "$cli"
+    return 0
+  fi
   case "$cli" in
     claude)
-      claude plugin list --json 2>/dev/null | jq -r '.[]
+      printf '%s\n' "$json" | jq -r '.[]
         | select(.scope == "user" and (.id | endswith("@builtin") | not) and .version != null)
-        | "claude\t\(.id)\t\(.version)"' 2>/dev/null || true ;;
+        | "claude\t\(.id)\t\(.version)"' 2>/dev/null || printf 'claude\t!\n' ;;
     copilot)
-      copilot plugin list --json 2>/dev/null | jq -r '.[]
+      printf '%s\n' "$json" | jq -r '.[]
         | select(.source == "installed" and .version != null)
-        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(.version)"' 2>/dev/null || true ;;
+        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(.version)"' 2>/dev/null \
+        || printf 'copilot\t!\n' ;;
   esac
 }
 
 # One "Plugin updated|installed|current: id version (cli)" line for each plugin
-# command that succeeded, from the versions listed before and after.
+# command that succeeded, from the versions listed before and after. When either
+# list failed for that CLI, print "Plugin ok: id (cli)" with no version claim.
 report_plugins() {
   local before="$1" after="$2" seen="" cli id old new
   while IFS=$'\t' read -r cli id; do
     [ -n "$id" ] || continue
     case "$seen" in *"|$cli $id|"*) continue ;; esac
     seen="$seen|$cli $id|"
-    old="$(printf '%s\n' "$before" | awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i { print $3; exit }')"
-    new="$(printf '%s\n' "$after" | awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i { print $3; exit }')"
-    [ -n "$new" ] || continue
-    if [ -z "$old" ]; then
+    case "$before" in *"$cli"$'\t!'*) echo "Plugin ok: $id ($cli)"; continue ;; esac
+    case "$after" in *"$cli"$'\t!'*) echo "Plugin ok: $id ($cli)"; continue ;; esac
+    # Read all of the input: an early awk exit would SIGPIPE printf under pipefail.
+    old="$(awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i && v == "" { v = $3 } END { print v }' <<EOF
+$before
+EOF
+)"
+    new="$(awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i && v == "" { v = $3 } END { print v }' <<EOF
+$after
+EOF
+)"
+    if [ -z "$new" ]; then
+      echo "Plugin ok: $id ($cli)"
+    elif [ -z "$old" ]; then
       echo "Plugin installed: $id $new ($cli)"
     elif [ "$old" != "$new" ]; then
       echo "Plugin updated: $id $old -> $new ($cli)"
