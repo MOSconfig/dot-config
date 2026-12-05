@@ -630,21 +630,24 @@ plugin_cmd() {
 plugin_versions() {
   local cli="$1" json
   have_cmd "$cli" && have_cmd jq || return 0
-  if ! json="$("$cli" plugin list --json 2>/dev/null)"; then
+  # A failed command or an answer that is not a JSON list is a failed list; an
+  # empty list is "no plugins". A plugin without a version is listed as "?" so
+  # it never looks newly installed.
+  if ! json="$("$cli" plugin list --json 2>/dev/null)" \
+      || ! printf '%s\n' "$json" | jq -e 'type == "array"' >/dev/null 2>&1; then
     printf '%s\t!\n' "$cli"
     return 0
   fi
   case "$cli" in
-    # An empty or non-list answer is a failed list, not "no plugins". A plugin
-    # without a version is listed as "?" so it never looks newly installed.
     claude)
-      printf '%s\n' "$json" | jq -er 'if type == "array" then .[] else error end
+      printf '%s\n' "$json" | jq -r '.[]
         | select(.scope == "user" and (.id | endswith("@builtin") | not))
-        | "claude\t\(.id)\t\(.version // "?")"' 2>/dev/null || printf 'claude\t!\n' ;;
+        | "claude\t\(.id)\t\(if ((.version // "") | tostring) == "" then "?" else (.version | tostring) end)"' 2>/dev/null \
+        || printf 'claude\t!\n' ;;
     copilot)
-      printf '%s\n' "$json" | jq -er 'if type == "array" then .[] else error end
+      printf '%s\n' "$json" | jq -r '.[]
         | select(.source == "installed")
-        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(.version // "?")"' 2>/dev/null \
+        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(if ((.version // "") | tostring) == "" then "?" else (.version | tostring) end)"' 2>/dev/null \
         || printf 'copilot\t!\n' ;;
   esac
 }

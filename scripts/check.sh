@@ -3147,6 +3147,14 @@ Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
       [ "$(report_plugins "$(printf 'claude\t!')" "$(printf 'claude\tp@m\t1.0')")" = "Plugin ok: p@m (claude)" ]
       [ "$(report_plugins "$(printf 'claude\tp@m\t1.0')" "$(printf 'claude\t!')")" = "Plugin ok: p@m (claude)" ]
       [ "$(report_plugins "$(printf 'claude\tp@m\t?')" "$(printf 'claude\tp@m\t2')")" = "Plugin ok: p@m (claude)" ]
+      # An empty list (or only built-ins) is "no plugins": a first install says installed.
+      before="$(CHECK_PLUGINS='[]' plugin_versions claude)"
+      [ -z "$before" ]
+      [ -z "$(CHECK_PLUGINS='[{"id":"x@builtin","version":"1","scope":"user"}]' plugin_versions claude)" ]
+      [ -z "$(CHECK_PLUGINS='[{"name":"cu","version":"1","source":"builtin","marketplace":""}]' plugin_versions copilot)" ]
+      [ "$(report_plugins "$before" "$(printf 'claude\tp@m\t2')")" = "Plugin installed: p@m 2 (claude)" ]
+      # An empty version string is "?" too.
+      [ "$(CHECK_PLUGINS='[{"id":"e@m","version":"","scope":"user"}]' plugin_versions claude)" = "$(printf 'claude\te@m\t?')" ]
     )
   )
 }
