@@ -28,30 +28,33 @@ The tracked default is:
 
 ```text
 Claude-facing name: claude-opus-5-5[1m]
-Picker alias:       opus[1m]
-Saved Opus effort:  xhigh
+Saved picker model: gpt-6.2-astra[1m]
+Saved Opus effort:  high
 Launcher effort:    xhigh
-Relay route:        opusModel
+Relay match:        Claude family opus
 Upstream model:     claude-opus-5.5
 ```
 
-Claude Code keeps its native Opus 5.5 identity. The name contains `opus`, so copilot-relay sends it to `opusModel`. The client spelling uses hyphens; the Copilot upstream ID uses a dot. Do not interchange them.
+`ANTHROPIC_MODEL` beats the saved `model` setting at startup, so a plain `claude` start, `claude`, and `cc` all open native Opus 5.5. The saved `gpt-6.2-astra[1m]` is the last `/model` pick and applies after you choose it again. The client spelling uses hyphens; the Copilot upstream ID uses a dot. Do not interchange them.
 
-Other routes:
+copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
-| Claude-facing name | Relay lane | Upstream |
-|---|---|---|
-| `gpt-6.2-astra[1m]` (Sonnet, Haiku, small-fast, GPT picker row) | `gptModel` | `gpt-6.2-astra` |
+| Order | Upstream | Picker row | Claude-facing name |
+|---|---|---|---|
+| 1 (default) | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`; also Sonnet, Haiku, small-fast |
+| 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]` |
+| 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7` |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` |
 
-Opus keeps its native Anthropic id. Every other slot calls `gpt-6.2-astra[1m]` directly, so the client name already matches the upstream model and nothing needs remapping. The `/model` picker shows readable labels. The relay still sends any non-Opus name to `gptModel`.
+The relay matches the exact id first (ignoring `[1m]` and case), then a Claude family name such as `opus`. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
-The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical `claude-opus-5.5` upstream without that suffix. Haiku and small-fast use `gpt-6.2-astra[1m]` too. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved Opus preference, launchers, and status-line effort fallback use `xhigh`; the saved Sonnet preference uses `high`. The relay's fallback in `config/copilot-relay/config.yaml` is `xhigh`.
+The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high`; the launchers and status-line effort fallback use `xhigh`. The relay's fallback in `config/copilot-relay/config.yaml` is `xhigh`.
 
-The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`xhigh`) is the separate fallback for requests without effort. The separate `gptModel` stays `gpt-6.2-astra`, and the blank `webSearchBackend` still uses Astra.
+The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`xhigh`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
-Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
+Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-Changing only `opusModel` does not select Opus at startup. `ANTHROPIC_MODEL`, the saved `opus[1m]` choice, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers now agree on native Opus 5.5. Sonnet, Haiku, and small-fast call GPT-6.2 Astra directly; never point Opus at GPT. Relay route and effort changes hot-reload without a restart.
+`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers agree on native Opus 5.5. Sonnet, Haiku, and small-fast call GPT-6.2 Astra directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
 
 [Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
 
@@ -68,11 +71,13 @@ Changing only `opusModel` does not select Opus at startup. `ANTHROPIC_MODEL`, th
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `gpt-6.2-astra[1m]` |
-| `model` | `opus[1m]`; the picker's native alias |
-| `modelPicker` | only `Opus 5.5 (1M context)` and `GPT-6.2 Astra (1M context)`; replaces the built-in list |
-| `modelSettings.claude-opus-5-5.effortLevel` | `xhigh`; Opus 5.5's saved effort preference |
+| `model` | `gpt-6.2-astra[1m]`; the last `/model` pick. `ANTHROPIC_MODEL` wins at startup |
+| `modelPicker` | four relay rows; replaces the built-in list |
+| `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
+| `modelSettings.gpt-6.2-astra.effortLevel` | `high`; GPT-6.2 Astra's saved effort preference |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`; Sonnet 5's saved effort preference |
 | `MODEL_REASONING_EFFORT` | `xhigh`; status-line fallback aligned with the launchers' `--effort xhigh` |
+| `COPILOT_RELAY_MANAGED_DESCRIPTIONS` | sha256 stamps copilot-relay setup uses to know which picker descriptions it wrote; keep them |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `16` |
 | `statusLine.refreshInterval` | `2`; seconds, so mermaid-tty's `/btw` item shows while the answer runs. The script takes about 30 ms |
 | `theme` | `custom:apollo`; generated theme assets stay local |
@@ -89,24 +94,22 @@ Changing only `opusModel` does not select Opus at startup. `ANTHROPIC_MODEL`, th
 | `MERMAID_TTY_BTW_STATUS` | `"file"`; mermaid-tty marks a `/btw` it is answering for the status line's btw item, not with its own row |
 | `CLAUDE_CODE_AUTO_MODE_SERVER` | `"0"`; auto mode uses classifier requests from Claude Code itself instead of server-side review. Permission checks stay on |
 
-`refreshInterval` belongs inside `statusLine`. The saved Opus preference uses `xhigh`; the saved Sonnet preference uses `high`. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort xhigh`; an explicit effort on the `claude` command overrides it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
+`refreshInterval` belongs inside `statusLine`. The saved Opus, Sonnet, and GPT-6.2 Astra preferences use `high`. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort xhigh`; an explicit effort on the `claude` command overrides it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
 
 ### Model picker
 
-`/model` offers two final choices:
+`/model` offers four relay rows, written by `copilot-relay setup`:
 
 | Row | Model | Description |
 |---|---|---|
-| Opus 5.5 (1M context) | `opus[1m]` | Most capable for ambitious work |
-| GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]` | GPT-6.2 Astra through copilot-relay |
+| GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
+| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
+| Grok 4.7 (500K context) | `grok-4.7` | Via Copilot Relay · $2 input / $6 output per 1M tokens |
+| Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code always adds a **Default** row; it resolves to Opus 5.5 and cannot be hidden. The GPT row sets `behavesAs: claude-sonnet-5`, so Claude Code treats it like Sonnet 5 for effort and 1M context.
+`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code always adds a **Default** row; it follows `ANTHROPIC_MODEL`, so it resolves to Opus 5.5 and cannot be hidden. No row sets `behavesAs`.
 
-This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later; `behavesAs` needs 2.1.257 or later.
-
-A sandboxed Claude Code 2.1.286 check showed exactly three rows. Against a local mock, the default sent `claude-opus-5-5`. `--model sonnet`, `--model haiku`, and the GPT row each sent `gpt-6-astra` with `high` effort, adaptive thinking, and the 1M context beta. Small real requests through the relay returned `ok` on each path.
-
-An isolated Claude Code 2.1.281 check, run when the default was `xhigh`, verified settings-only, picker-alias, and wrapper launches send `model: claude-opus-5-5` with the configured `output_config.effort` and the 1M context beta. The default was later `high` and is `xhigh` again. An explicit Sonnet/`low` override still wins. The check used a loopback mock, a temporary home, and a macOS sandbox blocking external networking and real-home/keychain access; it was not a paid model call or an upstream capacity test.
+The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. A later `setup` refreshes stamped rows and keeps a description you edited. This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later.
 
 ### Automatic compaction
 
@@ -227,11 +230,11 @@ The first prompt was answered no. In local `~/.claude.json`, move `dummy` from `
 
 ### Small jobs get `model_not_supported`
 
-Keep the Haiku and small-fast aliases set to `gpt-6.2-astra[1m]`, the same model as the GPT picker row. Check that `gptModel` is still `gpt-6.2-astra` and that the relay base URL is right.
+Keep the Haiku and small-fast aliases set to `gpt-6.2-astra[1m]`, the same model as the GPT picker row. Check that `gpt-6.2-astra` is still first in the relay's `models:` list and that the relay base URL is right.
 
 ### Relay rewrites settings
 
-`claudeSetup` must be `false` in `config/copilot-relay/config.yaml`. Run `./install.sh` again.
+`~/.claude/settings.json` and `~/.copilot-relay/config.yaml` link into this repo, so the relay writes the tracked files. It saves a backup under `~/.copilot-relay/backups` first. Review `git diff`: keep the picker rows, their stamps, and the `models:` list it wrote, and restore anything else.
 
 ### Relay token expired
 

@@ -362,16 +362,21 @@ SH
 run_model_default_smoke() {
   jq -e '
     .env.ANTHROPIC_MODEL == "claude-opus-5-5[1m]" and
-    .model == "opus[1m]" and
+    .model == "gpt-6.2-astra[1m]" and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "xhigh" and
-    .modelSettings["claude-opus-5-5"].effortLevel == "xhigh" and
+    .modelSettings["claude-opus-5-5"].effortLevel == "high" and
     .modelSettings["claude-sonnet-5"].effortLevel == "high" and
+    .modelSettings["gpt-6.2-astra"].effortLevel == "high" and
     .modelPicker.replaceBuiltInOptions == true and
     ([.modelPicker.options[] | [.model, .label]]
-      == [["opus[1m]", "Opus 5.5 (1M context)"], ["gpt-6.2-astra[1m]", "GPT-6.2 Astra (1M context)"]]) and
-    .modelPicker.options[1].behavesAs == "claude-sonnet-5" and
-    (.modelPicker.options | all(.description | type == "string" and length > 0)) and
+      == [["gpt-6.2-astra[1m]", "GPT-6.2 Astra (1M context)"],
+          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
+          ["grok-4.7", "Grok 4.7 (500K context)"],
+          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
+    (.modelPicker.options | all(has("behavesAs") | not)) and
+    (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
+    (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("^[0-9a-f]{64}( [0-9a-f]{64})*$")) and
     (has("availableModels") | not) and
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5-5[1m]" and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gpt-6.2-astra[1m]" and
@@ -402,7 +407,7 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
   ' config/claude/settings.json >/dev/null
 
-  # Opus stays native; every other Claude slot calls GPT-6.2 Astra directly.
+  # Opus stays native; the Sonnet, Haiku and small-fast slots call GPT-6.2 Astra directly.
   if jq -e '
       [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
        .model,
@@ -427,15 +432,24 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
   ' config/copilot/settings.json >/dev/null
 
-  # Relay: Opus remains separate; every non-Opus route uses GPT-6.2 Astra.
-  grep -Eq '^opusModel:[[:space:]]*claude-opus-5\.5$' config/copilot-relay/config.yaml
-  grep -Eq '^gptModel:[[:space:]]*gpt-6\.2-astra$' config/copilot-relay/config.yaml
+  # Relay 0.9.1: one ordered models: list (the first is the default). The
+  # gptModel/opusModel slots and the claudeSetup/codexSetup switches are gone;
+  # the relay migrates them and writes client config only through setup.
+  [ "$(awk '/^models:/ {on=1; next} on && /^  - / {sub(/^  - /, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
+    = "gpt-6.2-astra,claude-opus-5.5,grok-4.7,gemini-4-neon" ]
+  if grep -Eq '^(gptModel|opusModel|claudeSetup|codexSetup):' config/copilot-relay/config.yaml; then
+    echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
+    return 1
+  fi
+  if grep -Eiq '^#.*(gptModel|opusModel|claudeSetup|codexSetup|on start)' config/copilot-relay/config.yaml; then
+    echo "config/copilot-relay/config.yaml still has a comment for a removed key" >&2
+    return 1
+  fi
   grep -Eq '^thinkEffort:[[:space:]]*xhigh$' config/copilot-relay/config.yaml
   grep -Eq '^upstreamTimeoutSeconds:[[:space:]]*900$' config/copilot-relay/config.yaml
   grep -Eq '^claudeUpstreamApi:[[:space:]]*chat-completions$' config/copilot-relay/config.yaml
 
   grep -Fq $'link\tconfig/copilot-relay/config.yaml\t.copilot-relay/config.yaml' config/manifest.tsv
-  grep -Eq '^codexSetup: false$' config/copilot-relay/config.yaml
 
   # Launcher wrappers inject the same defaults (settings.json can be rewritten
   # at runtime, so the flags are the authoritative per-launch pin).
@@ -443,9 +457,9 @@ run_model_default_smoke() {
   grep -Fq -- "--model 'claude-opus-5-5[1m]' --effort xhigh" config/zsh/cc.zsh
   grep -Fq -- "--model gpt-6-astra --context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
-  grep -Eq '^Saved Opus effort: +xhigh$' wiki/Claude-Code.md
+  grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
   grep -Eq '^Launcher effort: +xhigh$' wiki/Claude-Code.md
-  grep -Eq '^Opus 保存偏好： +xhigh$' wiki/Claude-Code-zh-CN.md
+  grep -Eq '^Opus 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
   grep -Eq '^启动器 effort： +xhigh$' wiki/Claude-Code-zh-CN.md
   if grep -Fq 'gpt-6-astra' config/zsh/claude.zsh config/zsh/cc.zsh; then
     echo "Claude launchers must not pin a GPT model id" >&2
@@ -544,7 +558,7 @@ SH
     fi
   )
 
-  echo "model defaults ok: Opus 5.5 at xhigh by default; Sonnet, Haiku, and small-fast call GPT-6.2 Astra 1M directly"
+  echo "model defaults ok: launchers start Opus 5.5 at xhigh; saved pick GPT-6.2 Astra; four relay picker rows; Sonnet, Haiku, and small-fast call GPT-6.2 Astra 1M directly"
 }
 
 run_mcp_default_smoke() {
@@ -694,11 +708,14 @@ run_global_instructions_smoke() {
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5-5[1m]' "$file"
     grep -Fq '`claude-opus-5-5[1m]` at `xhigh`' "$file"
-    grep -Fq 'Opus 5.5 and GPT-6.2 Astra' "$file"
+    grep -Fq 'GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon' "$file"
     grep -Fq 'gpt-6.2-astra[1m]' "$file"
-    grep -Fq 'gptModel' "$file"
-    grep -Fq '`gptModel` (`gpt-6.2-astra`)' "$file"
+    grep -Fq '`models:`' "$file"
     grep -Fq 'claude-opus-5.5' "$file"
+    if grep -Eq 'gptModel|opusModel' "$file"; then
+      echo "$file still names the pre-0.9.1 relay model slots" >&2
+      return 1
+    fi
     if grep -Fq 'Never put a GPT id' "$file"; then
       echo "$file still carries the retired no-GPT rule" >&2
       return 1
