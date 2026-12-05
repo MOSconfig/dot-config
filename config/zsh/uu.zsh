@@ -72,7 +72,8 @@ function _dot_configs_uu_pull {
   branch="$(command git -C "$repo" symbolic-ref --quiet --short HEAD)"
   upstream="$(command git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}')"
   before="$(command git -C "$repo" rev-parse --short HEAD)"
-  print -r -- "${B}${BLUE}==>${R} ${B}Sync${R} ${D}${(D)repo}  $branch ← $upstream${R}"
+  local home="$HOME" tilde="~"
+  print -r -- "${B}${BLUE}==>${R} ${B}Sync${R} ${D}${repo/#$home/$tilde}  $branch ← $upstream${R}"
   command git -C "$repo" pull --ff-only --quiet || {
     print -u2 "uu: cannot fast-forward $branch to $upstream; resolve it in $repo"
     return 1
@@ -152,18 +153,19 @@ function uu {
     rc=${pipestatus[1]}
   fi
 
-  local log="${DOT_CONFIGS_INSTALL_LOG:-$HOME/Library/Logs/dot-configs-install.log}"
+  local log="${DOT_CONFIGS_INSTALL_LOG:-$HOME/Library/Logs/dot-configs-install.log}" home="$HOME" tilde="~"
+  log="${log/#$home/$tilde}"
   if (( rc )); then
     print -u2 -r -- "${B}${RED}✘ uu: install.sh failed${R} ${D}(exit $rc)${R}"
     # Only this run's lines; an argument error before logging was shown already.
     (( logged && ${#tail_lines} )) && print -u2 -rl -- "${tail_lines[@]}"
-    print -u2 -r -- "    ${D}full log: ${(D)log}${R}"
+    print -u2 -r -- "    ${D}full log: $log${R}"
     return 1
   fi
   local note=""
   (( warnings )) && note=" ${YELLOW}${warnings} warning$( (( warnings > 1 )) && print s)${R}"
   print -r -- "${B}${GREEN}✔ uu: done${R}${note}  ${I}open a new tab to load shell changes${R}"
-  print -r -- "    ${D}log ${(D)log}${R}"
+  print -r -- "    ${D}log $log${R}"
 }
 
 # Read install.sh output: show lines from before logging starts, plugin results,
@@ -172,10 +174,8 @@ function uu {
 function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
-  local line text kind rest cli id ver old key cur n name
-  local -a rows notes words
-  local -A clis
-  local seq=0 wname=0 wver=0
+  local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
+  local -a notes words kinds ids olds vers clis
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
@@ -196,50 +196,56 @@ function _dot_configs_uu_render {
       "Warning: "*)
         notes+=("${text#Warning: }") ;;
       "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*)
-        kind="${${text#Plugin }%%:*}"
+        kind="${text#Plugin }"; kind="${kind%%:*}"
         rest="${text#*: }"
-        cli="${${rest##* \(}%\)}"
+        cli="${rest##* \(}"; cli="${cli%\)}"
         words=(${=rest% \(*})
         id="${words[1]}"
         if [[ "$kind" == updated ]]; then old="${words[2]}" ver="${words[4]}"; else old="" ver="${words[2]}"; fi
-        key="$kind|$id|$old|$ver"
-        if [[ -z "${clis[$key]}" ]]; then
-          case "$kind" in updated) n=1 ;; installed) n=2 ;; *) n=3 ;; esac
-          rows+=("$n$(( 1000 + seq++ ))|$key")
-          clis[$key]="$cli"
+        # One row per plugin result; CLIs share a row only when the result matches.
+        n=0
+        for (( i = 1; i <= ${#ids}; i++ )); do
+          if [[ "${kinds[i]}|${ids[i]}|${olds[i]}|${vers[i]}" == "$kind|$id|$old|$ver" ]]; then n=$i; break; fi
+        done
+        if (( n )); then
+          clis[n]+=", $cli"
         else
-          clis[$key]+=", $cli"
+          kinds+=("$kind") ids+=("$id") olds+=("$old") vers+=("$ver") clis+=("$cli")
         fi ;;
     esac
   done
   warnings=${#notes}
-  if (( ${#rows} )); then
-    for cur in "${rows[@]}"; do
-      words=("${(@s:|:)cur}")
-      name="${words[3]%%@*}"
-      (( ${#name} > wname )) && wname=${#name}
-      if [[ "${words[2]}" == updated ]]; then n=$(( ${#words[4]} + 3 + ${#words[5]} )); else n=${#words[5]}; fi
-      (( n > wver )) && wver=$n
-    done
+  for (( i = 1; i <= ${#ids}; i++ )); do
+    if [[ "${kinds[i]}" == current ]]; then (( current++ )); continue; fi
+    id="${ids[i]%%@*}"
+    (( ${#id} > wname )) && wname=${#id}
+    ver="${vers[i]}"; [[ -n "${olds[i]}" ]] && ver="${olds[i]} → ${vers[i]}"
+    (( ${#ver} > wver )) && wver=${#ver}
+  done
+  if (( ${#ids} )); then
     print -r -- "${B}${BLUE}==>${R} ${B}Plugins${R}"
-    for cur in "${(@o)rows}"; do
-      words=("${(@s:|:)cur}")
-      key="${cur#*|}"
-      name="${(r:wname:)${words[3]%%@*}}"
-      case "${words[2]}" in
-        updated)
-          ver="${words[4]} → ${words[5]}"
+    for kind in updated installed; do
+      for (( i = 1; i <= ${#ids}; i++ )); do
+        [[ "${kinds[i]}" == "$kind" ]] || continue
+        id="${ids[i]%%@*}"
+        printf -v pad '%*s' $(( wname - ${#id} )) ''
+        if [[ "$kind" == updated ]]; then
+          ver="${olds[i]} → ${vers[i]}"
           printf -v rest '%*s' $(( wver - ${#ver} )) ''
-          print -r -- "    ${B}${GREEN}updated${R}  ${B}${name}${R}  ${D}${words[4]}${R} → ${B}${GREEN}${words[5]}${R}${rest}  ${I}${clis[$key]}${R}" ;;
-        installed)
-          print -r -- "    ${B}${GREEN}new${R}      ${B}${name}${R}  ${GREEN}${(r:wver:)words[5]}${R}  ${I}${clis[$key]}${R}" ;;
-        *)
-          print -r -- "    ${D}current  ${name}  ${(r:wver:)words[5]}  ${I}${clis[$key]}${R}" ;;
-      esac
+          print -r -- "    ${B}${GREEN}updated${R}  ${B}${id}${R}${pad}  ${D}${olds[i]}${R} → ${B}${GREEN}${vers[i]}${R}${rest}  ${I}${clis[i]}${R}"
+        else
+          printf -v rest '%*s' $(( wver - ${#vers[i]} )) ''
+          print -r -- "    ${B}${GREEN}new${R}      ${B}${id}${R}${pad}  ${GREEN}${vers[i]}${R}${rest}  ${I}${clis[i]}${R}"
+        fi
+      done
     done
+    if (( current )); then
+      n="plugins are"; (( current == 1 )) && n="plugin is"
+      print -r -- "    ${D}${I}$current $n up to date${R}"
+    fi
   fi
   if (( warnings )); then
     print -r -- "${B}${YELLOW}==> Needs attention${R}"
-    for cur in "${notes[@]}"; do print -r -- "    ${YELLOW}!${R} $cur"; done
+    for line in "${notes[@]}"; do print -r -- "    ${YELLOW}!${R} $line"; done
   fi
 }

@@ -2720,9 +2720,13 @@ SH
     printf '%s\n' "$out" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
     # Different results for one plugin stay on separate rows.
     printf '%s\n' "$out" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
-    printf '%s\n' "$out" | grep -Eq '^ +current +mermaid-tty +1\.4\.5 +claude$'
     printf '%s\n' "$out" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
-    printf '%s\n' "$out" | grep -Eq '^ +current +swift-lsp +1\.0\.0 +claude$'
+    # Plugins already up to date collapse into one count line.
+    printf '%s\n' "$out" | grep -Eq '^ +2 plugins are up to date$'
+    if printf '%s\n' "$out" | grep -Eq 'swift-lsp|current'; then
+      echo "uu listed an unchanged plugin: $out" >&2
+      return 1
+    fi
     printf '%s\n' "$out" | grep -Fq 'Needs attention'
     printf '%s\n' "$out" | grep -Fq 'claude lsp-x plugin update failed'
     printf '%s\n' "$out" | grep -Fq 'ACTION REQUIRED: add the WakaTime key'
