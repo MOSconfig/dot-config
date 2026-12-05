@@ -79,6 +79,8 @@ scripts/check.sh firefox
 
 状态栏布局、缓存和生成的 palette 由两个 provider 共享，所以修改任一脚本或生成器时，由 `apollo` 和 `smoke` 一起检查。provider 各自的强调仍然不同：Copilot 使用亮前景角色并保留实时 subagent 行，Claude 两者都不用。修改共享生成器时，保持 Claude 输出不变。
 
+ShellCheck 逐个检查 shell 文件，以限制内存占用。`.claude/worktrees/` 下的独立检出在各自目录中运行检查。
+
 CI 使用同一个脚本：
 
 - macOS 安装原生 tmux 和 RMUX，要求两个引擎都可用，并运行 smoke checks；随后通过符号链接的检出目录，在设置了 `TMUX`、`TMUX_PANE`、`RMUX` 和 `RMUX_PANE` 的情况下再次运行 `scripts/check.sh rmux`；

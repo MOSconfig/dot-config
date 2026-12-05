@@ -209,14 +209,13 @@ run_statusline_plugin_smoke() {
 }
 
 run_shellcheck() {
-  local files
   command -v shellcheck >/dev/null 2>&1 || {
     echo "shellcheck not found" >&2
     return 1
   }
 
   # config/herdr is the herdr-config submodule; it has its own CI and shellcheck.
-  files="$(find . \( -path './.git' -o -path './local' -o -path './config/herdr' \) -prune -o -type f \( \
+  find . \( -path './.git' -o -path './.claude/worktrees' -o -path './local' -o -path './config/herdr' \) -prune -o -type f \( \
     -name '*.bash' \
     -o -name '.bashrc' \
     -o -name 'bashrc' \
@@ -245,10 +244,10 @@ run_shellcheck() {
     -o -path '*/profile' \
     -o -name '*.shlib' \
     -o -name '*install.sh' \
-  \) -print)"
-
-  # shellcheck disable=SC2086
-  shellcheck -S error -e SC1090 -e SC1091 -e SC2155 -e SC2148 $files
+  \) -print0 | while IFS= read -r -d '' file; do
+    # Separate invocations keep whole-program dataflow from exhausting the CI runner.
+    shellcheck -S error -e SC1090 -e SC1091 -e SC2155 -e SC2148 "$file" || return 1
+  done || return 1
   shellcheck -S error scripts/rmux/rmux-store scripts/tmux/tmux-store
   shellcheck -S error "scripts/launchd/Copilot Relay" "scripts/launchd/Copilot Relay Health Check" "scripts/launchd/Weekly npm Cache Cleanup"
 }
