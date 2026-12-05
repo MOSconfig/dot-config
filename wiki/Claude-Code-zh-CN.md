@@ -41,10 +41,10 @@ copilot-relay 0.9.1 读取 `config/copilot-relay/config.yaml` 中一个有序的
 
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|
-| 1（默认） | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`；也用于 Sonnet、Haiku、small-fast |
-| 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`、`claude-opus-5-5[1m]` |
-| 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7` |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` |
+| 1（默认） | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`；也用于 Fable |
+| 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`、`claude-opus-5-5[1m]`；也用于 Opus |
+| 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7`；也用于 Haiku、small-fast |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；也用于 Sonnet |
 
 Relay 先按完整 ID 匹配（忽略 `[1m]` 和大小写），再按 Claude 家族名（如 `opus`）匹配。0.9.1 用这个列表取代旧的 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，启动时会自动迁移。它的 Codex provider 块标记为由 `copilot-relay setup` 写入；本机没有 `~/.codex`。
 
@@ -54,7 +54,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默
 
 切换模型前，运行 `copilot` 并输入 `/model`，检查账号可用性和 effort 选项。这是 Copilot 的选择器，不是 Claude Code 的选择器，也不是 relay 本地的 `/v1/models`。要修改列表，运行 `copilot-relay setup`，再提交它写入两个链接文件的内容。`scripts/check.sh all` 通过后，运行两次 `./install.sh` 应用配置，再启动新的 shell 和 Claude Code 会话。安装器会保留健康的 relay 进程；恢复不健康的 relay 时可能中断请求。
 
-`ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_OPUS_MODEL` 和两个启动器都指向原生 Opus 5.5。Sonnet、Haiku 和 small-fast 直接调用 GPT-6.2 Astra；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
+`ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_OPUS_MODEL` 和两个启动器都指向原生 Opus 5.5。Fable 直接调用 GPT-6.2 Astra，Sonnet 直接调用 Gemini 4 Neon，Haiku 和 small-fast 直接调用 Grok 4.7；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
 
 [上游 Opus 5.5 验证](https://github.com/D0n9X1n/copilot-relay/issues/81)确认自动工具调用可用，但强制指定 `tool_choice` 为 `tool` 或 `any` 会返回 HTTP 400。Relay 保留该错误，不会静默改成自动选择。
 
@@ -68,9 +68,10 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默
 | `ANTHROPIC_AUTH_TOKEN` | 本机占位符 `dummy` |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5[1m]` |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5-5[1m]`；解析原生 Opus 别名 |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gpt-6.2-astra[1m]` |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `gpt-6.2-astra[1m]` |
-| `ANTHROPIC_SMALL_FAST_MODEL` | `gpt-6.2-astra[1m]` |
+| `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.2-astra[1m]`；解析 Fable 别名 |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `grok-4.7`；解析 Haiku 别名 |
+| `ANTHROPIC_SMALL_FAST_MODEL` | `grok-4.7`；与 Haiku 别名一致 |
 | `model` | `gpt-6.2-astra[1m]`；选择器第一行，由 `copilot-relay setup` 或 `/model` 选择写入。启动时 `ANTHROPIC_MODEL` 优先 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
@@ -230,7 +231,7 @@ Claude Code 2.1.278 在存在 `TMUX` 时会把输出限制为 256 色，即使�
 
 ### 小任务出现 `model_not_supported`
 
-保持 Haiku 和 small-fast aliases 都是 `gpt-6.2-astra[1m]`，与 GPT 选择器行相同。检查 `gpt-6.2-astra` 仍在 relay `models:` 列表首位，并确认 relay base URL 正确。
+保持 Haiku 和 small-fast aliases 都是 `grok-4.7`，与 Grok 选择器行相同。检查 `grok-4.7` 仍在 relay `models:` 列表中，并确认 relay base URL 正确。
 
 ### Relay 重写 settings
 

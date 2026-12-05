@@ -383,9 +383,10 @@ run_model_default_smoke() {
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
     (has("availableModels") | not) and
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5-5[1m]" and
-    .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gpt-6.2-astra[1m]" and
-    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "gpt-6.2-astra[1m]" and
-    .env.ANTHROPIC_SMALL_FAST_MODEL == "gpt-6.2-astra[1m]" and
+    .env.ANTHROPIC_DEFAULT_FABLE_MODEL == "gpt-6.2-astra[1m]" and
+    .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
+    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "grok-4.7" and
+    .env.ANTHROPIC_SMALL_FAST_MODEL == "grok-4.7" and
     .env.ANTHROPIC_BASE_URL == "http://127.0.0.1:4142" and
     .env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS == "16" and
     .autoCompactEnabled == true and
@@ -411,15 +412,15 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
   ' config/claude/settings.json >/dev/null
 
-  # Opus stays native; the Sonnet, Haiku and small-fast slots call GPT-6.2 Astra directly.
+  # Opus stays native; Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7.
   if jq -e '
       [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
        .model,
        (.modelPicker.options[]? | .model)]
       | map(select(type == "string") | ascii_downcase)
-      | any(test("sonnet|haiku"))
+      | any(test("sonnet|haiku|fable"))
     ' config/claude/settings.json >/dev/null; then
-    echo "config/claude/settings.json still selects a Claude Sonnet or Haiku id; use gpt-6.2-astra[1m]" >&2
+    echo "config/claude/settings.json still selects a Claude Sonnet, Haiku, or Fable id" >&2
     return 1
   fi
 
@@ -565,7 +566,7 @@ SH
     fi
   )
 
-  echo "model defaults ok: launchers start Opus 5.5 at xhigh; saved pick GPT-6.2 Astra; four relay picker rows; Sonnet, Haiku, and small-fast call GPT-6.2 Astra 1M directly"
+  echo "model defaults ok: launchers start Opus 5.5 at xhigh; saved pick GPT-6.2 Astra; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
 }
 
 run_mcp_default_smoke() {
@@ -717,6 +718,8 @@ run_global_instructions_smoke() {
     grep -Fq '`claude-opus-5-5[1m]` at `xhigh`' "$file"
     grep -Fq 'GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon' "$file"
     grep -Fq 'gpt-6.2-astra[1m]' "$file"
+    grep -Fq 'gemini-4-neon[1m]' "$file"
+    grep -Fq 'grok-4.7' "$file"
     grep -Fq '`models:`' "$file"
     grep -Fq 'claude-opus-5.5' "$file"
     if grep -Eq 'gptModel|opusModel' "$file"; then
