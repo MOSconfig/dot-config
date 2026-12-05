@@ -3261,7 +3261,141 @@ run_install_steps_smoke() {
     [ "$(wc -l <"$PROMPTS" | tr -d ' ')" = 1 ]
     rm -f "$PROMPTS"
   )
-  echo "install.sh steps ok: named in order after the WakaTime key check"
+  # PTY ordering: uu_sync waits for uu to close the previous step row and print
+  # ACTION REQUIRED before /dev/tty prompts appear, and hides the sync fd from
+  # the Local hook.
+  python3 -I - "$PWD" <<'PY'
+import os, pty, select, shutil, subprocess, sys, tempfile, time
+
+repo = sys.argv[1]
+tmp = tempfile.mkdtemp()
+try:
+    work = os.path.join(tmp, "work")
+    bare = os.path.join(tmp, "origin.git")
+    log_path = os.path.join(tmp, "install.log")
+    harness = os.path.join(tmp, "run.zsh")
+    os.makedirs(os.path.join(work, "local"), exist_ok=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", work], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare], check=True)
+
+    inst = os.path.join(work, "install.sh")
+    with open(inst, "w", encoding="utf-8") as f:
+        f.write(
+            "#!/bin/bash\n"
+            "set -euo pipefail\n"
+            f'DOT_CONFIGS_INSTALL_LOG="{log_path}"\n'
+            f'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"\n'
+            "setup_logging\n"
+            'install_step "Links and themes"\n'
+            'for i in $(seq 1 40); do echo "noise $i"; done\n'
+            "install_step pause\n"
+            'key="$(prompt_wakatime_api_key || true)"\n'
+            'echo "captured_len=${#key}"\n'
+            'install_step "Plugins"\n'
+            'install_step "Local hook"\n'
+            "uu_sync local-hook\n"
+            f'local_root="{work}/local"\n'
+            "run_local_install_hook\n"
+            'install_step "done"\n'
+        )
+    os.chmod(inst, 0o755)
+
+    hook = os.path.join(work, "local", "install.sh")
+    with open(hook, "w", encoding="utf-8") as f:
+        f.write(
+            "#!/bin/bash\n"
+            "printf 'Hook confirm: ' >/dev/tty\n"
+            "IFS= read -r ans </dev/tty\n"
+            'printf \'hook_env=%s:%s\\n\' "${DOT_CONFIGS_UU_SYNC_FD:-unset}" "${DOT_CONFIGS_UU_SYNC_TOKEN:-unset}"\n'
+        )
+    os.chmod(hook, 0o755)
+
+    git_env = dict(
+        os.environ,
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_AUTHOR_NAME="check",
+        GIT_AUTHOR_EMAIL="check@example.com",
+        GIT_COMMITTER_NAME="check",
+        GIT_COMMITTER_EMAIL="check@example.com",
+    )
+    subprocess.run(["git", "-C", work, "add", "install.sh"], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "commit", "-q", "-m", "init"], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "remote", "add", "origin", bare], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "push", "-q", "-u", "origin", "main"], check=True, env=git_env)
+
+    with open(harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{log_path}" NO_COLOR=1 uu\n'
+        )
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", harness])
+
+    buf = b""
+    before_key = None
+    before_hook = None
+    stage = 0
+    status = None
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            if stage == 0 and b"WakaTime API key:" in buf:
+                before_key = buf.decode("utf-8", "replace")
+                os.write(fd, b"k1\n")
+                stage = 1
+            elif stage == 1 and b"WakaTime API key again:" in buf:
+                os.write(fd, b"k1\n")
+                stage = 2
+            elif stage == 2 and b"Hook confirm:" in buf:
+                before_hook = buf.decode("utf-8", "replace")
+                os.write(fd, b"y\n")
+                stage = 3
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                status = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, status = os.waitpid(pid, 0)
+        raise SystemExit("uu PTY sync test timed out")
+
+    if status is None:
+        _, status = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+    rc = os.waitstatus_to_exitcode(status)
+    assert rc == 0, f"uu exited {rc}: {buf!r}"
+    assert before_key is not None, f"missing WakaTime prompt: {buf!r}"
+    assert before_hook is not None, f"missing Local hook prompt: {buf!r}"
+    lines_key = before_key.replace("\r\n", "\n").splitlines()
+    assert any(l.startswith("    · Links and themes") and l.rstrip().endswith("s") for l in lines_key), before_key
+    assert any("ACTION REQUIRED: WakaTime API key missing." in l for l in lines_key), before_key
+    assert "WakaTime API key:" in lines_key[-1] and "Links and themes" not in lines_key[-1], lines_key[-1]
+    lines_hook = before_hook.replace("\r\n", "\n").splitlines()
+    assert any(l.strip() == "· Local hook" for l in lines_hook), before_hook
+    assert lines_hook[-1].strip() == "Hook confirm:", lines_hook[-1]
+    log_text = open(log_path, encoding="utf-8").read()
+    assert "hook_env=unset:unset" in log_text, log_text
+    assert "captured_len=2" in log_text, log_text
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+PY
+  echo "install.sh steps ok: named in order with PTY sync before prompts"
 }
 
 # A fork or private overlay validates its local/manifest.tsv here and may add

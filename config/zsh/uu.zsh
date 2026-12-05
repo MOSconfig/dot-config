@@ -128,6 +128,7 @@ function uu {
   emulate -L zsh
   local repo="${DOT_CONFIGS_DIR:-$_DOT_CONFIGS_UU_ROOT}"
   local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0 logfile=0
+  local sync_dir="" sync_fd="" sync_token=""
   local -a tail_lines
   _dot_configs_uu_style
 
@@ -153,12 +154,33 @@ function uu {
   if [[ "$OSTYPE" == darwin* ]] && ! whence -p brew >/dev/null \
       && [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
     # First run: Homebrew's installer may prompt on stdout, so show it all.
-    (cd "$repo" && ./install.sh "$@")
+    (cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="" DOT_CONFIGS_UU_SYNC_TOKEN="" ./install.sh "$@")
     rc=$?
     logged=0
   else
-    (cd "$repo" && ./install.sh "$@") 2>&1 | _dot_configs_uu_render
+    # Private unlinked FIFO for install.sh's uu_sync barrier before /dev/tty
+    # prompts; unlinked right after open so nothing is left on disk. Wrap exec
+    # in { ... } 2>/dev/null so stderr is not permanently redirected.
+    if sync_dir="$(command mktemp -d 2>/dev/null)" && command mkfifo "$sync_dir/ack" 2>/dev/null; then
+      if { exec {sync_fd}<>"$sync_dir/ack"; } 2>/dev/null; then
+        sync_token="$$-$RANDOM-$SECONDS"
+      else
+        sync_fd=""
+      fi
+      command unlink "$sync_dir/ack" 2>/dev/null
+      command rmdir "$sync_dir" 2>/dev/null
+    elif [[ -n "$sync_dir" ]]; then
+      command rmdir "$sync_dir" 2>/dev/null
+    fi
+    if [[ -n "$sync_fd" ]]; then
+      function TRAPEXIT { [[ -n "$sync_fd" ]] && { exec {sync_fd}>&-; } 2>/dev/null; }
+    fi
+    (cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="$sync_fd" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@") 2>&1 | _dot_configs_uu_render
     rc=${pipestatus[1]}
+    if [[ -n "$sync_fd" ]]; then
+      { exec {sync_fd}>&-; } 2>/dev/null
+      sync_fd=""
+    fi
   fi
 
   local log="${DOT_CONFIGS_INSTALL_LOG:-$HOME/Library/Logs/dot-configs-install.log}" home="$HOME" tilde="~"
@@ -214,6 +236,10 @@ function _dot_configs_uu_render {
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
+    if [[ -n "${sync_fd:-}" && -n "${sync_token:-}" && "$text" == "Step: sync $sync_token "* ]]; then
+      print -u "$sync_fd" -r -- "${text#Step: sync $sync_token }"
+      continue
+    fi
     if (( ! logged )); then
       case "$text" in
         "Install log: "*) logged=1 logfile=1; continue ;;

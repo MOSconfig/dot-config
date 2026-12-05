@@ -81,6 +81,24 @@ install_step() {
   printf '\nStep: %s @%s\n' "$1" "$(date +%s)"
 }
 
+# Wait until uu's renderer has printed everything queued before this point, so a
+# direct /dev/tty prompt cannot land on an open step row or ahead of an alert.
+# Writes to stderr (same logging pipe even inside $(...)); no-op outside uu.
+uu_sync_seq=0
+uu_sync() {
+  local id ack=""
+  [ -n "${DOT_CONFIGS_UU_SYNC_FD:-}" ] && [ -n "${DOT_CONFIGS_UU_SYNC_TOKEN:-}" ] || return 0
+  case "$DOT_CONFIGS_UU_SYNC_FD" in *[!0-9]*) return 0 ;; esac
+  [ "$DOT_CONFIGS_UU_SYNC_FD" -ge 3 ] 2>/dev/null || return 0
+  uu_sync_seq=$((uu_sync_seq + 1))
+  id="${1:-sync}-$$-${uu_sync_seq}-${RANDOM:-0}"
+  printf '\nStep: sync %s %s\n' "$DOT_CONFIGS_UU_SYNC_TOKEN" "$id" >&2
+  while IFS= read -r -t 5 -u "$DOT_CONFIGS_UU_SYNC_FD" ack 2>/dev/null; do
+    [ "$ack" = "$id" ] && return 0
+  done
+  return 0
+}
+
 action_required() {
   printf '%s%sACTION REQUIRED:%s %s\n' "$RED" "$BOLD" "$RESET" "$*" >&2
 }
@@ -418,6 +436,7 @@ prompt_wakatime_api_key() {
 
   action_required "WakaTime API key missing. Enter it twice on the terminal; input is hidden and not written to the install log."
   while [ "$attempt" -le 3 ]; do
+    uu_sync wakatime
     printf '%s%sWakaTime API key:%s ' "$RED" "$BOLD" "$RESET" >/dev/tty
     IFS= read -r -s first </dev/tty
     printf '\n' >/dev/tty
@@ -1694,7 +1713,14 @@ link_local_overlay() {
 run_local_install_hook() {
   [ -f "${local_root}/install.sh" ] || return 0
   echo "Local install hook: ${local_root}/install.sh"
-  (cd "$local_root" && DOT_CONFIGS_LOCAL="$local_root" bash ./install.sh) ||
+  (
+    case "${DOT_CONFIGS_UU_SYNC_FD:-}" in
+      ""|*[!0-9]*) ;;
+      *) [ "$DOT_CONFIGS_UU_SYNC_FD" -ge 3 ] 2>/dev/null && eval "exec ${DOT_CONFIGS_UU_SYNC_FD}>&-" 2>/dev/null || true ;;
+    esac
+    unset DOT_CONFIGS_UU_SYNC_FD DOT_CONFIGS_UU_SYNC_TOKEN
+    cd "$local_root" && DOT_CONFIGS_LOCAL="$local_root" bash ./install.sh
+  ) ||
     echo "Warning: local install hook failed (exit $?); continuing"
 }
 
@@ -2376,6 +2402,7 @@ fi
 # Last: the overlay's own install hook, for private work upstream cannot know.
 if [ -f "${local_root}/install.sh" ]; then
   install_step "Local hook"
+  uu_sync local-hook
 fi
 run_local_install_hook
 install_step "done"
