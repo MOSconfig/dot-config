@@ -22,7 +22,7 @@ Tool-required files stay at fixed paths: `.claude/CLAUDE.md`, `.github/copilot-i
 
 ## Model policy
 
-The `/model` picker lists GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon, all through copilot-relay. `ANTHROPIC_MODEL` and the launchers start `gemini-4-neon[1m]` at `xhigh`; the saved `model` stays on one of the picker rows (`gemini-4-neon[1m]` locally, or the first row after `copilot-relay setup`). Aliases map Opus to `claude-opus-5-5[1m]`, Fable to `gpt-6.2-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `grok-4.7`.
+The `/model` picker lists GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon, all through copilot-relay. `ANTHROPIC_MODEL` and the launchers start `gpt-6.2-astra[1m]` at `xhigh`; the saved `model` stays on one of the picker rows (`gpt-6.2-astra[1m]` locally, or the first row after `copilot-relay setup`). Aliases map Opus to `claude-opus-5-5[1m]`, Fable to `gpt-6.2-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `grok-4.7`.
 
 copilot-relay 0.9.1 reads one ordered `models:` list: `gpt-6.2-astra`, `claude-opus-5.5`, `grok-4.7`, `gemini-4-neon`. It matches the exact id first, then the Claude family. `copilot-relay setup` owns the picker rows and their stamps; keep what it writes.
 

@@ -365,7 +365,7 @@ SH
 
 run_model_default_smoke() {
   jq -e '
-    .env.ANTHROPIC_MODEL == "gemini-4-neon[1m]" and
+    .env.ANTHROPIC_MODEL == "gpt-6.2-astra[1m]" and
     (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "xhigh" and
@@ -461,8 +461,8 @@ run_model_default_smoke() {
 
   # Launcher wrappers inject the same defaults (settings.json can be rewritten
   # at runtime, so the flags are the authoritative per-launch pin).
-  grep -Fq -- "--model 'gemini-4-neon[1m]'" config/zsh/claude.zsh
-  grep -Fq -- "--model 'gemini-4-neon[1m]' --effort xhigh" config/zsh/cc.zsh
+  grep -Fq -- "--model 'gpt-6.2-astra[1m]'" config/zsh/claude.zsh
+  grep -Fq -- "--model 'gpt-6.2-astra[1m]' --effort xhigh" config/zsh/cc.zsh
   grep -Fq -- "--model gpt-6-astra --context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
   grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
@@ -470,7 +470,7 @@ run_model_default_smoke() {
   grep -Eq '^Opus 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
   grep -Eq '^启动器 effort： +xhigh$' wiki/Claude-Code-zh-CN.md
   if grep -Fq 'gpt-6-astra' config/zsh/claude.zsh config/zsh/cc.zsh; then
-    echo "Claude launchers must not pin a GPT model id" >&2
+    echo "Claude launchers must not pin the Copilot CLI model id" >&2
     return 1
   fi
 
@@ -492,8 +492,8 @@ SH
       zsh -c 'source config/zsh/claude.zsh; claude'
     args="$(sed -n '1p' "$capture")"
     case "$args" in
-      *"--model gemini-4-neon[1m]"*) : ;;
-      *) echo "claude wrapper default lost the gemini-4-neon[1m] pin: $args" >&2; exit 1 ;;
+      *"--model gpt-6.2-astra[1m]"*) : ;;
+      *) echo "claude wrapper default lost the gpt-6.2-astra[1m] pin: $args" >&2; exit 1 ;;
     esac
     case "$args" in
       *'--effort xhigh'*) : ;;
@@ -534,7 +534,7 @@ SH
       *) echo "explicit --effort was not forwarded: $args" >&2; exit 1 ;;
     esac
     case "$args" in
-      *"--model gemini-4-neon[1m]"*) : ;;
+      *"--model gpt-6.2-astra[1m]"*) : ;;
       *) echo "explicit --effort dropped the model default: $args" >&2; exit 1 ;;
     esac
 
@@ -542,7 +542,7 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'source config/zsh/claude.zsh; claude --effort=medium'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model gemini-4-neon[1m] --effort=medium" ]; then
+    if [ "$args" != "--permission-mode bypassPermissions --model gpt-6.2-astra[1m] --effort=medium" ]; then
       echo "explicit --effort= was overridden or dropped other defaults: $args" >&2
       exit 1
     fi
@@ -560,13 +560,13 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'unset RMUX TMUX; source config/zsh/cc.zsh; cc model-smoke >/dev/null'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model gemini-4-neon[1m] --effort xhigh" ]; then
+    if [ "$args" != "--permission-mode bypassPermissions --model gpt-6.2-astra[1m] --effort xhigh" ]; then
       echo "cc launcher lost the default model, xhigh effort, or permission default: $args" >&2
       exit 1
     fi
   )
 
-  echo "model defaults ok: launchers and ANTHROPIC_MODEL start Gemini 4 Neon 1M at xhigh; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
+  echo "model defaults ok: launchers and ANTHROPIC_MODEL start GPT-6.2 Astra 1M at xhigh; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
 }
 
 run_mcp_default_smoke() {
@@ -715,7 +715,7 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5-5[1m]' "$file"
-    grep -Fq '`gemini-4-neon[1m]` at `xhigh`' "$file"
+    grep -Fq '`gpt-6.2-astra[1m]` at `xhigh`' "$file"
     grep -Fq 'GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon' "$file"
     grep -Fq 'gpt-6.2-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
