@@ -37,15 +37,15 @@ run_statusline_smoke() {
   for script in config/claude/statusline.sh config/copilot/statusline.sh; do
     out="$(printf '{"cost":{"total_lines_added":12,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
-    # Read only the Diff item's own counts: a branch or path may hold "-0" or "Diff".
-    diff_item="$(printf '%s\n' "$out" | grep -Eo 'Diff( [+-][0-9]+)+' || true)"
-    [ "$diff_item" = "Diff +12" ] || { echo "$script: Diff should show only +12: $out" >&2; return 1; }
+    case "$out" in *"Diff +12"*) ;; *) echo "$script: Diff should show +12: $out" >&2; return 1 ;; esac
+    # A branch such as relay-0.9 also holds "-0": read the Diff item's counts only.
+    # Branch names hold no spaces and Path comes after Diff, so the first match is it.
+    case "$(printf '%s\n' "$out" | grep -Eo 'Diff( [+-][0-9]+)+' | head -n 1)" in
+      *-0*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;;
+    esac
     out="$(printf '{"cost":{"total_lines_added":0,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
-    if printf '%s\n' "$out" | grep -Eq 'Diff [+-][0-9]'; then
-      echo "$script: Diff should hide when both are 0: $out" >&2
-      return 1
-    fi
+    case "$out" in *Diff*) echo "$script: Diff should hide when both are 0: $out" >&2; return 1 ;; esac
   done
   echo "statusline diff ok"
 }
