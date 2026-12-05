@@ -44,8 +44,11 @@ function _dot_configs_uu_style {
 function _dot_configs_uu_plain {
   emulate -L zsh
   setopt extended_glob
-  local esc=$'\e'
+  local esc=$'\e' bel=$'\a'
   REPLY="${1//$esc\[[0-9;:]#m/}"
+  # OSC (for example a terminal hyperlink) ends with BEL or ESC backslash.
+  REPLY="${REPLY//$esc\][^$bel$esc]#($bel|$esc\\)/}"
+  REPLY="${REPLY//[[:cntrl:]]/}"
 }
 
 # Check that a checkout can fast-forward safely; print why not.
@@ -183,7 +186,7 @@ function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
   local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
-  local -a notes words kinds ids olds vers clis
+  local -a notes words kinds ids olds vers clis uptodate
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
@@ -204,7 +207,7 @@ function _dot_configs_uu_render {
         print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
       "Warning: "*)
         notes+=("${text#Warning: }") ;;
-      "Herdr config: "*)
+      "Herdr config: "*"could not"*|"Herdr config: "*"commit or discard"*|"Herdr config: "*"kept the current checkout"*|"Herdr config: "*"not checked out"*)
         notes+=("$text") ;;
       "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*|"Plugin ok: "*)
         kind="${text#Plugin }"; kind="${kind%%:*}"
@@ -228,7 +231,10 @@ function _dot_configs_uu_render {
   done
   warnings=${#notes}
   for (( i = 1; i <= ${#ids}; i++ )); do
-    if [[ "${kinds[i]}" == current ]]; then (( current++ )); continue; fi
+    if [[ "${kinds[i]}" == current ]]; then
+      (( ${uptodate[(Ie)${ids[i]}]} )) || uptodate+=("${ids[i]}")
+      continue
+    fi
     id="${ids[i]%%@*}"
     (( ${#id} > wname )) && wname=${#id}
     n=${#vers[i]}; [[ -n "${olds[i]}" ]] && n=$(( ${#olds[i]} + 3 + ${#vers[i]} ))
@@ -253,6 +259,7 @@ function _dot_configs_uu_render {
         fi
       done
     done
+    current=${#uptodate}
     if (( current )); then
       n="plugins are"; (( current == 1 )) && n="plugin is"
       print -r -- "    ${D}${I}$current $n up to date${R}"

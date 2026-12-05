@@ -635,14 +635,16 @@ plugin_versions() {
     return 0
   fi
   case "$cli" in
+    # An empty or non-list answer is a failed list, not "no plugins". A plugin
+    # without a version is listed as "?" so it never looks newly installed.
     claude)
-      printf '%s\n' "$json" | jq -r '.[]
-        | select(.scope == "user" and (.id | endswith("@builtin") | not) and .version != null)
-        | "claude\t\(.id)\t\(.version)"' 2>/dev/null || printf 'claude\t!\n' ;;
+      printf '%s\n' "$json" | jq -er 'if type == "array" then .[] else error end
+        | select(.scope == "user" and (.id | endswith("@builtin") | not))
+        | "claude\t\(.id)\t\(.version // "?")"' 2>/dev/null || printf 'claude\t!\n' ;;
     copilot)
-      printf '%s\n' "$json" | jq -r '.[]
-        | select(.source == "installed" and .version != null)
-        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(.version)"' 2>/dev/null \
+      printf '%s\n' "$json" | jq -er 'if type == "array" then .[] else error end
+        | select(.source == "installed")
+        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(.version // "?")"' 2>/dev/null \
         || printf 'copilot\t!\n' ;;
   esac
 }
@@ -667,7 +669,7 @@ EOF
 $after
 EOF
 )"
-    if [ -z "$new" ]; then
+    if [ -z "$new" ] || [ "$new" = "?" ] || [ "$old" = "?" ]; then
       echo "Plugin ok: $id ($cli)"
     elif [ -z "$old" ]; then
       echo "Plugin installed: $id $new ($cli)"

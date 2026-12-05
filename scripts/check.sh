@@ -2704,6 +2704,11 @@ ts 'Plugin current: mermaid-tty@mermaid-tty 1.4.5 (claude)'
 ts 'Plugin updated: mermaid-tty@mermaid-tty 1.4.4 -> 1.4.5 (copilot)'
 ts 'Plugin current: swift-lsp@claude-plugins-official 1.0.0 (claude)'
 ts 'Plugin installed: mux-agents@mux-agents 0.5.3 (copilot)'
+ts 'Plugin ok: wk (copilot)'
+ts 'Plugin current: twin@m 1.0 (claude)'
+ts 'Plugin current: twin@m 1.1 (copilot)'
+ts 'Herdr config: kept your live keys.json'
+ts "$(printf 'Warning: stray \007bell')"
 ts "$(printf 'Warning: claude lsp-x plugin \033[38:2::240:40:40mupdate\033[0m failed')"
 # The real helper styles ACTION REQUIRED with red and bold.
 RED="$(printf '\033[31m')" BOLD="$(printf '\033[1m')" RESET="$(printf '\033[0m')"
@@ -2720,11 +2725,11 @@ SH
     git -C "$work" update-index --assume-unchanged install.sh
     # A commit subject holding an escape code stays plain off a terminal.
     printf 'three\n' >>"$seed/notes.txt"
-    git -C "$seed" commit -q -am "$(printf 'red \033[31msubject\033[0m')"
+    git -C "$seed" commit -q -am "$(printf 'red \033[31msubject\033[0m \033]8;;https://x\007link\033]8;;\007')"
     git -C "$seed" push -q "$origin" main
     out="$(UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" 2>&1)"
-    printf '%s\n' "$out" | grep -Fq 'red subject'
-    case "$out" in *$'\033'*) echo "uu printed escape codes to a non-terminal: $out" >&2; return 1 ;; esac
+    printf '%s\n' "$out" | grep -Fq 'red subject link'
+    case "$out" in *$'\033'*|*$'\007'*) echo "uu printed control codes to a non-terminal: $out" >&2; return 1 ;; esac
     printf '%s\n' "$out" | grep -Fq 'Usage-like line before logging'
     [ "$(printf '%s\n' "$out" | grep -c 'feature-crew')" -eq 1 ]
     printf '%s\n' "$out" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
@@ -2732,7 +2737,13 @@ SH
     printf '%s\n' "$out" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
     printf '%s\n' "$out" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
     # Plugins already up to date collapse into one count line.
-    printf '%s\n' "$out" | grep -Eq '^ +2 plugins are up to date$'
+    printf '%s\n' "$out" | grep -Eq '^ +ok +wk +copilot$'
+    # Up to date counts plugins, not results: mermaid-tty (claude), swift-lsp, twin.
+    printf '%s\n' "$out" | grep -Eq '^ +3 plugins are up to date$'
+    if printf '%s\n' "$out" | grep -Fq 'kept your live keys.json'; then
+      echo "uu showed a Herdr success as a warning: $out" >&2
+      return 1
+    fi
     if printf '%s\n' "$out" | grep -Eq 'swift-lsp|current'; then
       echo "uu listed an unchanged plugin: $out" >&2
       return 1
@@ -2740,7 +2751,7 @@ SH
     printf '%s\n' "$out" | grep -Fq 'Needs attention'
     printf '%s\n' "$out" | grep -Fq 'claude lsp-x plugin update failed'
     printf '%s\n' "$out" | grep -Fq '! Herdr config: commit or discard local edits'
-    printf '%s\n' "$out" | grep -Fq 'uu: done 2 warnings'
+    printf '%s\n' "$out" | grep -Fq 'uu: done 3 warnings'
     # ACTION REQUIRED shows at once; Plugins, then Needs attention, then the result.
     order="$(printf '%s\n' "$out" | grep -o -e 'ACTION REQUIRED' -e '==> Plugins' -e 'Needs attention' -e 'uu: done' | paste -sd'|' -)"
     [ "$order" = 'ACTION REQUIRED|==> Plugins|Needs attention|uu: done' ] || { echo "uu output order: $order" >&2; return 1; }
@@ -2777,12 +2788,18 @@ SH
       out="$(env -u NO_COLOR TERM=dumb UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
       case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with TERM=dumb: $out" >&2; return 1 ;; esac
     fi
-    # A failed install.sh makes uu fail and shows only this run's last lines.
-    if UU_EXIT=3 UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-fail.out" 2>&1; then
+    # A failed install.sh makes uu fail and shows only this run's last lines, never
+    # an earlier run's log.
+    printf 'line from an earlier run\n' >"$test_root/old-install.log"
+    if UU_EXIT=3 DOT_CONFIGS_INSTALL_LOG="$test_root/old-install.log" UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-fail.out" 2>&1; then
       echo "uu succeeded after install.sh failed" >&2
       return 1
     fi
     grep -Fq 'install.sh failed (exit 3)' "$test_root/uu-fail.out"
+    if grep -Fq 'line from an earlier run' "$test_root/uu-fail.out"; then
+      echo "uu replayed an earlier run's log" >&2
+      return 1
+    fi
     grep -Fq 'last line before failure' "$test_root/uu-fail.out"
     grep -Fq 'tail line 25' "$test_root/uu-fail.out"
     if grep -qx 'tail line 5' "$test_root/uu-fail.out" || [ "$(grep -c 'tail line' "$test_root/uu-fail.out")" -ne 19 ]; then
@@ -3115,16 +3132,21 @@ Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
       [ "$(CHECK_PLUGINS='[{"id":"a@m","version":"1","scope":"user"},
         {"id":"p@m","version":"1","scope":"project"},
         {"id":"x@builtin","version":"1","scope":"user"},
-        {"id":"nov@m","scope":"user"}]' plugin_versions claude)" = "$(printf 'claude\ta@m\t1')" ]
+        {"id":"nov@m","scope":"user"}]' plugin_versions claude)" = "$(printf 'claude\ta@m\t1\nclaude\tnov@m\t?')" ]
       [ "$(CHECK_PLUGINS='[{"name":"fc","version":"2","source":"installed","marketplace":"fc"},
         {"name":"wk","version":"3","source":"installed","marketplace":""},
+        {"name":"nv","source":"installed","marketplace":""},
         {"name":"cu","version":"4","source":"builtin","marketplace":""}]' plugin_versions copilot)" \
-        = "$(printf 'copilot\tfc@fc\t2\ncopilot\twk\t3')" ]
+        = "$(printf 'copilot\tfc@fc\t2\ncopilot\twk\t3\ncopilot\tnv\t?')" ]
+      # An empty or non-list answer is a failed list.
+      [ "$(CHECK_PLUGINS='' plugin_versions claude)" = "$(printf 'claude\t!')" ]
+      [ "$(CHECK_PLUGINS='{}' plugin_versions copilot)" = "$(printf 'copilot\t!')" ]
       # A failed list makes no version claim for that CLI.
       [ "$(CHECK_FAIL='plugin list --json' plugin_versions claude)" = "$(printf 'claude\t!')" ]
       plugin_ok="$(printf 'claude\tp@m')"$'\n'
       [ "$(report_plugins "$(printf 'claude\t!')" "$(printf 'claude\tp@m\t1.0')")" = "Plugin ok: p@m (claude)" ]
       [ "$(report_plugins "$(printf 'claude\tp@m\t1.0')" "$(printf 'claude\t!')")" = "Plugin ok: p@m (claude)" ]
+      [ "$(report_plugins "$(printf 'claude\tp@m\t?')" "$(printf 'claude\tp@m\t2')")" = "Plugin ok: p@m (claude)" ]
     )
   )
 }
