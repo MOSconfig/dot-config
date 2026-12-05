@@ -128,7 +128,7 @@ function uu {
   emulate -L zsh
   local repo="${DOT_CONFIGS_DIR:-$_DOT_CONFIGS_UU_ROOT}"
   local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0 logfile=0
-  local sync_dir="" sync_fd="" sync_token=""
+  local sync_dir="" sync_rw="" sync_r="" sync_w="" sync_token=""
   local -a tail_lines
   _dot_configs_uu_style
 
@@ -159,27 +159,39 @@ function uu {
     logged=0
   else
     # Private unlinked FIFO for install.sh's uu_sync barrier before /dev/tty
-    # prompts; unlinked right after open so nothing is left on disk. Wrap exec
-    # in { ... } 2>/dev/null so stderr is not permanently redirected.
+    # prompts; split read/write fds so closing sync_w in the child subshell
+    # gives install.sh immediate EOF if the renderer exits, while keeping
+    # sync_r open here prevents SIGPIPE on late acks. Wrap exec in { ... }
+    # 2>/dev/null so caller stderr is never permanently redirected.
     if sync_dir="$(command mktemp -d 2>/dev/null)" && command mkfifo "$sync_dir/ack" 2>/dev/null; then
-      if { exec {sync_fd}<>"$sync_dir/ack"; } 2>/dev/null; then
+      if { exec {sync_rw}<>"$sync_dir/ack" && exec {sync_r}<"$sync_dir/ack" && exec {sync_w}>"$sync_dir/ack"; } 2>/dev/null; then
         sync_token="$$-$RANDOM-$SECONDS"
       else
-        sync_fd=""
+        [[ -n "$sync_r" ]] && { exec {sync_r}<&-; } 2>/dev/null
+        [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+        sync_r="" sync_w=""
       fi
+      [[ -n "$sync_rw" ]] && { exec {sync_rw}>&-; } 2>/dev/null
+      sync_rw=""
       command unlink "$sync_dir/ack" 2>/dev/null
       command rmdir "$sync_dir" 2>/dev/null
     elif [[ -n "$sync_dir" ]]; then
       command rmdir "$sync_dir" 2>/dev/null
     fi
-    if [[ -n "$sync_fd" ]]; then
-      function TRAPEXIT { [[ -n "$sync_fd" ]] && { exec {sync_fd}>&-; } 2>/dev/null; }
+    if [[ -n "$sync_r" ]]; then
+      function TRAPEXIT {
+        [[ -n "$sync_r" ]] && { exec {sync_r}<&-; } 2>/dev/null
+        [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+      }
     fi
-    (cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="$sync_fd" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@") 2>&1 | _dot_configs_uu_render
+    (
+      [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+      cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="$sync_r" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@"
+    ) 2>&1 | _dot_configs_uu_render
     rc=${pipestatus[1]}
-    if [[ -n "$sync_fd" ]]; then
-      { exec {sync_fd}>&-; } 2>/dev/null
-      sync_fd=""
+    if [[ -n "$sync_r" ]]; then
+      { exec {sync_r}<&-; exec {sync_w}>&-; } 2>/dev/null
+      sync_r="" sync_w=""
     fi
   fi
 
@@ -236,8 +248,8 @@ function _dot_configs_uu_render {
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
-    if [[ -n "${sync_fd:-}" && -n "${sync_token:-}" && "$text" == "Step: sync $sync_token "* ]]; then
-      print -u "$sync_fd" -r -- "${text#Step: sync $sync_token }"
+    if [[ -n "${sync_w:-}" && -n "${sync_token:-}" && "$text" == "Step: sync $sync_token "* ]]; then
+      print -u "$sync_w" -r -- "${text#Step: sync $sync_token }"
       continue
     fi
     if (( ! logged )); then

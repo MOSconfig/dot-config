@@ -3262,8 +3262,9 @@ run_install_steps_smoke() {
     rm -f "$PROMPTS"
   )
   # PTY ordering: uu_sync waits for uu to close the previous step row and print
-  # ACTION REQUIRED before /dev/tty prompts appear, and hides the sync fd from
-  # the Local hook.
+  # ACTION REQUIRED before /dev/tty prompts appear (including retries), hides
+  # the sync fd from the Local hook, and fails closed on timeout or EOF instead
+  # of prompting out of order.
   python3 -I - "$PWD" <<'PY'
 import os, pty, select, shutil, subprocess, sys, tempfile, time
 
@@ -3293,9 +3294,12 @@ try:
             'echo "captured_len=${#key}"\n'
             'install_step "Plugins"\n'
             'install_step "Local hook"\n'
-            "uu_sync local-hook\n"
             f'local_root="{work}/local"\n'
-            "run_local_install_hook\n"
+            'if uu_sync local-hook; then\n'
+            '  run_local_install_hook\n'
+            'else\n'
+            '  echo "Warning: local install hook skipped: terminal sync timed out; rerun ./install.sh directly" >&2\n'
+            'fi\n'
             'install_step "done"\n'
         )
     os.chmod(inst, 0o755)
@@ -3335,11 +3339,12 @@ try:
         os.execvp("zsh", ["zsh", "-f", harness])
 
     buf = b""
-    before_key = None
+    before_key1 = None
+    before_key2 = None
     before_hook = None
     stage = 0
     status = None
-    deadline = time.time() + 20
+    deadline = time.time() + 25
     while time.time() < deadline:
         r, _, _ = select.select([fd], [], [], 0.2)
         if r:
@@ -3350,17 +3355,25 @@ try:
             if not chunk:
                 break
             buf += chunk
-            if stage == 0 and b"WakaTime API key:" in buf:
-                before_key = buf.decode("utf-8", "replace")
+            if stage == 0 and buf.count(b"WakaTime API key:") == 1:
+                before_key1 = buf.decode("utf-8", "replace")
                 os.write(fd, b"k1\n")
                 stage = 1
-            elif stage == 1 and b"WakaTime API key again:" in buf:
-                os.write(fd, b"k1\n")
+            elif stage == 1 and buf.count(b"WakaTime API key again:") == 1:
+                # Mismatch on purpose to verify the retry alert renders before attempt 2.
+                os.write(fd, b"k2\n")
                 stage = 2
-            elif stage == 2 and b"Hook confirm:" in buf:
+            elif stage == 2 and buf.count(b"WakaTime API key:") == 2:
+                before_key2 = buf.decode("utf-8", "replace")
+                os.write(fd, b"k2\n")
+                stage = 3
+            elif stage == 3 and buf.count(b"WakaTime API key again:") == 2:
+                os.write(fd, b"k2\n")
+                stage = 4
+            elif stage == 4 and b"Hook confirm:" in buf:
                 before_hook = buf.decode("utf-8", "replace")
                 os.write(fd, b"y\n")
-                stage = 3
+                stage = 5
         else:
             wpid, st = os.waitpid(pid, os.WNOHANG)
             if wpid != 0:
@@ -3380,18 +3393,92 @@ try:
 
     rc = os.waitstatus_to_exitcode(status)
     assert rc == 0, f"uu exited {rc}: {buf!r}"
-    assert before_key is not None, f"missing WakaTime prompt: {buf!r}"
+    assert before_key1 is not None, f"missing WakaTime prompt 1: {buf!r}"
+    assert before_key2 is not None, f"missing WakaTime prompt 2: {buf!r}"
     assert before_hook is not None, f"missing Local hook prompt: {buf!r}"
-    lines_key = before_key.replace("\r\n", "\n").splitlines()
-    assert any(l.startswith("    · Links and themes") and l.rstrip().endswith("s") for l in lines_key), before_key
-    assert any("ACTION REQUIRED: WakaTime API key missing." in l for l in lines_key), before_key
-    assert "WakaTime API key:" in lines_key[-1] and "Links and themes" not in lines_key[-1], lines_key[-1]
+    lines_key1 = before_key1.replace("\r\n", "\n").splitlines()
+    assert any(l.startswith("    · Links and themes") and l.rstrip().endswith("s") for l in lines_key1), before_key1
+    assert any("ACTION REQUIRED: WakaTime API key missing." in l for l in lines_key1), before_key1
+    assert "WakaTime API key:" in lines_key1[-1] and "Links and themes" not in lines_key1[-1], lines_key1[-1]
+    lines_key2 = before_key2.replace("\r\n", "\n").splitlines()
+    assert any("ACTION REQUIRED: WakaTime API key entries did not match; try again." in l for l in lines_key2), before_key2
+    assert "WakaTime API key:" in lines_key2[-1], lines_key2[-1]
     lines_hook = before_hook.replace("\r\n", "\n").splitlines()
     assert any(l.strip() == "· Local hook" for l in lines_hook), before_hook
     assert lines_hook[-1].strip() == "Hook confirm:", lines_hook[-1]
     log_text = open(log_path, encoding="utf-8").read()
     assert "hook_env=unset:unset" in log_text, log_text
     assert "captured_len=2" in log_text, log_text
+
+    # Fail-closed timeout: when the renderer never acks, uu_sync returns 1 and
+    # neither WakaTime nor Local hook prompts out of order on /dev/tty.
+    timeout_harness = os.path.join(tmp, "timeout.zsh")
+    timeout_log = os.path.join(tmp, "timeout.log")
+    with open(timeout_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            '_dot_configs_uu_render() { while IFS= read -r _l || [[ -n "$_l" ]]; do print -r -- "$_l"; done; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{timeout_log}" '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=1 NO_COLOR=1 uu\n'
+        )
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", timeout_harness])
+    tbuf = b""
+    tstatus = None
+    tdeadline = time.time() + 15
+    while time.time() < tdeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            tbuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                tstatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, tstatus = os.waitpid(pid, 0)
+        raise SystemExit("uu PTY timeout test hung")
+    if tstatus is None:
+        _, tstatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    tout = tbuf.decode("utf-8", "replace")
+    assert "WakaTime API key:" not in tout, f"prompted despite sync timeout: {tout!r}"
+    assert "Hook confirm:" not in tout, f"ran hook despite sync timeout: {tout!r}"
+    assert "WakaTime API key prompt skipped: terminal sync timed out." in tout, tout
+    assert "Warning: local install hook skipped: terminal sync timed out" in tout, tout
+
+    # Immediate EOF: closing the write end unblocks uu_sync immediately instead
+    # of waiting for the 30s timeout.
+    r_fd, w_fd = os.pipe()
+    os.set_inheritable(r_fd, True)
+    os.close(w_fd)
+    t0 = time.time()
+    eof_res = subprocess.run(
+        [
+            "/bin/bash",
+            "-c",
+            f'set -euo pipefail; DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"; '
+            f'DOT_CONFIGS_UU_SYNC_FD={r_fd} DOT_CONFIGS_UU_SYNC_TOKEN=tok DOT_CONFIGS_UU_SYNC_TIMEOUT=30 uu_sync eof',
+        ],
+        pass_fds=(r_fd,),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    os.close(r_fd)
+    assert eof_res.returncode == 1, eof_res
+    assert time.time() - t0 < 5, "uu_sync did not exit promptly on EOF"
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 PY
