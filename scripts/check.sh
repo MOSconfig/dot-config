@@ -2682,6 +2682,89 @@ run_shell_update_smoke() {
     printf '%s\n' "$out" | grep -Fq 'already at'
     [ -f "$capture" ]
 
+    # uu shows only its sync lines, successful plugins, what needs attention, and
+    # the result. Noise stays in the log; lines from before logging starts pass
+    # through; no escape codes when stdout is not a terminal.
+    cat >"$work/install.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$UU_CAPTURE"
+echo 'Usage-like line before logging'
+ts() { printf '[2026-12-04 10:00:00] %s\n' "$1"; }
+if [ "${UU_MODE:-}" = nolog ]; then
+  echo 'Warning: cannot write install log at /nope/install.log'
+else
+  ts 'Install log: /tmp/check-install.log'
+fi
+ts "Homebrew formula 'git' is already installed."
+ts '+ claude plugin update feature-crew@feature-crew --scope user'
+ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)'
+ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (copilot)'
+ts 'Plugin current: mermaid-tty@mermaid-tty 1.4.5 (claude)'
+ts 'Plugin updated: mermaid-tty@mermaid-tty 1.4.4 -> 1.4.5 (copilot)'
+ts 'Plugin current: swift-lsp@claude-plugins-official 1.0.0 (claude)'
+ts 'Plugin installed: mux-agents@mux-agents 0.5.3 (copilot)'
+ts 'Warning: claude lsp-x plugin update failed'
+# The real helper styles ACTION REQUIRED with red and bold.
+RED="$(printf '\033[31m')" BOLD="$(printf '\033[1m')" RESET="$(printf '\033[0m')"
+ts "$(printf '%s%sACTION REQUIRED:%s %s' "$RED" "$BOLD" "$RESET" 'add the WakaTime key')"
+ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
+ts 'last line before failure'
+exit "${UU_EXIT:-0}"
+SH
+    chmod +x "$work/install.sh"
+    git -C "$work" update-index --assume-unchanged install.sh
+    out="$(UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" 2>&1)"
+    case "$out" in *$'\033'*) echo "uu printed escape codes to a non-terminal: $out" >&2; return 1 ;; esac
+    printf '%s\n' "$out" | grep -Fq 'Usage-like line before logging'
+    [ "$(printf '%s\n' "$out" | grep -c 'feature-crew')" -eq 1 ]
+    printf '%s\n' "$out" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
+    # Different results for one plugin stay on separate rows.
+    printf '%s\n' "$out" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
+    printf '%s\n' "$out" | grep -Eq '^ +current +mermaid-tty +1\.4\.5 +claude$'
+    printf '%s\n' "$out" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
+    printf '%s\n' "$out" | grep -Eq '^ +current +swift-lsp +1\.0\.0 +claude$'
+    printf '%s\n' "$out" | grep -Fq 'Needs attention'
+    printf '%s\n' "$out" | grep -Fq 'claude lsp-x plugin update failed'
+    printf '%s\n' "$out" | grep -Fq 'ACTION REQUIRED: add the WakaTime key'
+    for noise in 'already installed' '+ claude plugin' 'Firefox: skipped' '[2026-' 'Install log:' 'last line before failure'; do
+      if printf '%s\n' "$out" | grep -Fq -- "$noise"; then
+        echo "uu showed install noise ($noise): $out" >&2
+        return 1
+      fi
+    done
+    # The result comes last.
+    printf '%s\n' "$out" | tail -n 2 | head -n 1 | grep -Fq 'uu: done'
+    # Without a writable log, routine lines are still hidden.
+    out="$(UU_MODE=nolog UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" 2>&1)"
+    if printf '%s\n' "$out" | grep -Fq -e 'already installed' -e 'cannot write install log'; then
+      echo "uu showed install noise without a log: $out" >&2
+      return 1
+    fi
+    printf '%s\n' "$out" | grep -Fq 'uu: done'
+    # On a terminal: color, bold and italic; NO_COLOR keeps it plain.
+    if command -v script >/dev/null 2>&1; then
+      out="$(UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
+      case "$out" in *$'\033[1m'*) ;; *) echo "uu did not use bold on a terminal: $out" >&2; return 1 ;; esac
+      case "$out" in *$'\033[3m'*) ;; *) echo "uu did not use italic on a terminal" >&2; return 1 ;; esac
+      case "$out" in *$'\033[32m'*) ;; *) echo "uu did not use color on a terminal" >&2; return 1 ;; esac
+      out="$(NO_COLOR=1 UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
+      case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with NO_COLOR set: $out" >&2; return 1 ;; esac
+      printf '%s\n' "$out" | grep -Fq 'uu: done'
+    fi
+    # A failed install.sh makes uu fail and shows only this run's last lines.
+    if UU_EXIT=3 UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-fail.out" 2>&1; then
+      echo "uu succeeded after install.sh failed" >&2
+      return 1
+    fi
+    grep -Fq 'install.sh failed' "$test_root/uu-fail.out"
+    grep -Fq 'last line before failure' "$test_root/uu-fail.out"
+    if grep -Fq 'line from an earlier run' "$test_root/uu-fail.out"; then
+      echo "uu showed a stale log" >&2
+      return 1
+    fi
+    git -C "$work" update-index --no-assume-unchanged install.sh
+    git -C "$work" checkout -q -- install.sh
+
     # A fork mirror tracks upstream; uu pushes the fast-forward to the fork without forcing.
     local fork fwork
     fork="$test_root/fork.git"
@@ -2926,7 +3009,8 @@ copilot plugin install feature-crew@feature-crew" ]
       CHECK_PLUGINS='[{"id":"swift-lsp@claude-plugins-official","enabled":true,"scope":"user"},
         {"id":"claude-code-wakatime@wakatime","enabled":true,"scope":"user"},
         {"id":"off@claude-plugins-official","enabled":false,"scope":"user"},
-        {"id":"mine@team","enabled":true,"scope":"project"}]' \
+        {"id":"mine@team","enabled":true,"scope":"project"},
+        {"id":"cc-plugin-privacy@builtin","enabled":true,"scope":"user"}]' \
         update_claude_plugins >/dev/null
       [ "$(cat "$plugin_log")" = "claude plugin marketplace update
 claude plugin update swift-lsp@claude-plugins-official --scope user
@@ -2948,6 +3032,34 @@ claude plugin update claude-code-wakatime@wakatime --scope user" ]
       CHECK_FAIL='plugin marketplace update' CHECK_PLUGINS='[{"id":"swift-lsp@claude-plugins-official","enabled":true,"scope":"user"}]' \
         update_claude_plugins >/dev/null
       [ "$(cat "$plugin_log")" = "claude plugin update swift-lsp@claude-plugins-official --scope user" ]
+
+      # Each successful plugin command yields one result line from the before and
+      # after versions; a failed one and @builtin plugins yield none.
+      plugin_ok=""
+      export CHECK_FAIL='plugin update lsp-x@claude-plugins-official --scope user'
+      plugin_cmd claude plugin update feature-crew@feature-crew --scope user >/dev/null
+      plugin_cmd claude plugin update swift-lsp@claude-plugins-official --scope user >/dev/null
+      plugin_cmd claude plugin update feature-crew@feature-crew --scope user >/dev/null
+      plugin_cmd claude plugin install mux-agents@mux-agents --scope user >/dev/null
+      plugin_cmd copilot plugin install wakatime/copilot-cli-wakatime >/dev/null
+      plugin_cmd claude plugin update lsp-x@claude-plugins-official --scope user >/dev/null || true
+      unset CHECK_FAIL
+      before="$(CHECK_PLUGINS='[{"id":"feature-crew@feature-crew","version":"6.4.0","scope":"user"},
+        {"id":"swift-lsp@claude-plugins-official","version":"1.0.0","scope":"user"},
+        {"id":"lsp-x@claude-plugins-official","version":"2.0.0","scope":"user"},
+        {"id":"cc-plugin-privacy@builtin","version":"1.0.0","scope":"user"}]' plugin_versions claude)"
+      after="$(CHECK_PLUGINS='[{"id":"feature-crew@feature-crew","version":"6.5.0","scope":"user"},
+        {"id":"swift-lsp@claude-plugins-official","version":"1.0.0","scope":"user"},
+        {"id":"mux-agents@mux-agents","version":"0.5.3","scope":"user"},
+        {"id":"lsp-x@claude-plugins-official","version":"2.0.0","scope":"user"},
+        {"id":"cc-plugin-privacy@builtin","version":"1.0.0","scope":"user"}]' plugin_versions claude)"
+      after="$after
+$(CHECK_PLUGINS='[{"name":"copilot-cli-wakatime","version":"1.0.1","source":"installed","marketplace":""},
+        {"name":"computer-use","version":"0.1.0","source":"builtin","marketplace":""}]' plugin_versions copilot)"
+      [ "$(report_plugins "$before" "$after")" = "Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)
+Plugin current: swift-lsp@claude-plugins-official 1.0.0 (claude)
+Plugin installed: mux-agents@mux-agents 0.5.3 (claude)
+Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
     )
   )
 }

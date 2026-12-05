@@ -92,6 +92,8 @@ uu
 
 `uu` fast-forwards this checkout to its upstream branch, then runs `./install.sh`. It works from any folder, on Apple silicon and Intel Macs. Options pass through to `install.sh`. `uu --firefox` also sets up Firefox, which a plain `uu` skips; see [Firefox](Firefox.md). Environment settings work too, for example `SKIP_BREW=1 uu`. It stops without changes when the checkout has uncommitted changes, a detached HEAD, no upstream, or local commits that cannot fast-forward. Set `DOT_CONFIGS_DIR` to use another checkout. When `main` tracks upstream and `origin` is your fork, `uu` also pushes the update to the fork without forcing, so both stay equal. Open a new terminal tab afterwards to load updated shell files.
 
+The screen stays short. It shows the sync, then one row per plugin that installed or updated successfully (`updated` with `old → new`, `new`, or `current`, plus the CLIs), then a **Needs attention** block for warnings and the result line last. `ACTION REQUIRED` lines show at once. Everything else, including Homebrew, npm, and link steps, goes only to the install log. On a terminal it uses color, bold, and italic; with `NO_COLOR` set, `TERM=dumb`, or output to a pipe it prints plain text. If `install.sh` fails, `uu` shows that run's last lines and returns non-zero. A Mac without Homebrew yet shows the full output so the first-install prompt stays visible.
+
 To add your own files without merge conflicts, see [Customization](Customization.md).
 
 Before `uu` is installed, update by hand:

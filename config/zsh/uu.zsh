@@ -17,11 +17,36 @@
 #   warns. DOT_CONFIGS_FORK_REMOTE=none turns it off.
 # - Works the same on Apple silicon and Intel Macs; install.sh finds Homebrew
 #   in /opt/homebrew or /usr/local.
+# - The screen shows only the sync, each plugin that installed or updated
+#   successfully, what needs you, and the result. Everything else stays in
+#   ~/Library/Logs/dot-configs-install.log. Color, bold and italic appear only on
+#   a terminal without NO_COLOR or TERM=dumb. A Mac without Homebrew yet shows
+#   the raw output, so a first-install prompt is never hidden.
 
 # While a file is sourced, zsh sets $0 to its path; :A resolves the link.
 typeset -g _DOT_CONFIGS_UU_ROOT="${0:A:h:h:h}"
 
-unfunction _dot_configs_uu_ready _dot_configs_uu_pull _dot_configs_uu_sync_fork 2>/dev/null
+unfunction _dot_configs_uu_ready _dot_configs_uu_pull _dot_configs_uu_sync_fork \
+  _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render 2>/dev/null
+
+# Set the style codes in the caller's locals: empty unless stdout is a terminal,
+# NO_COLOR is unset or empty, and TERM is not dumb.
+function _dot_configs_uu_style {
+  if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then
+    B=$'\e[1m' D=$'\e[2m' I=$'\e[3m' R=$'\e[0m'
+    BLUE=$'\e[34m' GREEN=$'\e[32m' YELLOW=$'\e[33m' RED=$'\e[31m'
+  else
+    B= D= I= R= BLUE= GREEN= YELLOW= RED=
+  fi
+}
+
+# Set REPLY to $1 without ANSI style codes.
+function _dot_configs_uu_plain {
+  emulate -L zsh
+  setopt extended_glob
+  local esc=$'\e'
+  REPLY="${1//$esc\[[0-9;]#m/}"
+}
 
 # Check that a checkout can fast-forward safely; print why not.
 function _dot_configs_uu_ready {
@@ -47,17 +72,17 @@ function _dot_configs_uu_pull {
   branch="$(command git -C "$repo" symbolic-ref --quiet --short HEAD)"
   upstream="$(command git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}')"
   before="$(command git -C "$repo" rev-parse --short HEAD)"
-  print "uu: syncing $repo ($branch from $upstream)"
+  print -r -- "${B}${BLUE}==>${R} ${B}Sync${R} ${D}${(D)repo}  $branch ← $upstream${R}"
   command git -C "$repo" pull --ff-only --quiet || {
     print -u2 "uu: cannot fast-forward $branch to $upstream; resolve it in $repo"
     return 1
   }
   after="$(command git -C "$repo" rev-parse --short HEAD)"
   if [[ "$before" == "$after" ]]; then
-    print "uu: already at $after"
+    print -r -- "    already at ${D}$after${R}"
   else
-    print "uu: updated $before..$after"
-    command git -C "$repo" --no-pager log --format='  %h %s' "$before..$after"
+    print -r -- "    updated ${D}$before..$after${R}"
+    command git -C "$repo" --no-pager log --format="      ${D}%h${R} ${I}%s${R}" "$before..$after"
   fi
 }
 
@@ -80,10 +105,10 @@ function _dot_configs_uu_sync_fork {
     ssh_env=(GIT_SSH_COMMAND='ssh -o BatchMode=yes')
   fi
   if err="$(env GIT_TERMINAL_PROMPT=0 "${ssh_env[@]}" git -C "$repo" push --quiet "$fork" "HEAD:refs/heads/$branch" 2>&1)"; then
-    print "uu: pushed $branch to $fork"
+    print -r -- "    pushed $branch to $fork"
   else
-    print -u2 "uu: warning: could not push $branch to $fork; sync the fork once by hand, or set DOT_CONFIGS_FORK_REMOTE=none"
-    [[ -n "$err" ]] && print -r -- "$err" | command sed 's/^/  /' >&2
+    print -u2 -r -- "    ${YELLOW}!${R} uu: warning: could not push $branch to $fork; sync the fork once by hand, or set DOT_CONFIGS_FORK_REMOTE=none"
+    [[ -n "$err" ]] && print -r -- "$err" | command sed "s/^/        ${D}/; s/\$/${R}/" >&2
   fi
   return 0
 }
@@ -93,7 +118,9 @@ unfunction uu 2>/dev/null
 function uu {
   emulate -L zsh
   local repo="${DOT_CONFIGS_DIR:-$_DOT_CONFIGS_UU_ROOT}"
-  local overlay=""
+  local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0
+  local -a tail_lines
+  _dot_configs_uu_style
 
   if [[ ! -x "$repo/install.sh" ]] || ! command git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
     print -u2 "uu: no dot-configs checkout at $repo (set DOT_CONFIGS_DIR)"
@@ -113,9 +140,106 @@ function uu {
     _dot_configs_uu_pull "$overlay" || return 1
   fi
 
-  (cd "$repo" && ./install.sh "$@") || {
-    print -u2 'uu: install.sh failed; see ~/Library/Logs/dot-configs-install.log'
+  print -r -- "${B}${BLUE}==>${R} ${B}Install${R} ${D}${I}applying settings…${R}"
+  if [[ "$OSTYPE" == darwin* ]] && ! whence -p brew >/dev/null \
+      && [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
+    # First run: Homebrew's installer may prompt on stdout, so show it all.
+    (cd "$repo" && ./install.sh "$@")
+    rc=$?
+    logged=0
+  else
+    (cd "$repo" && ./install.sh "$@") 2>&1 | _dot_configs_uu_render
+    rc=${pipestatus[1]}
+  fi
+
+  local log="${DOT_CONFIGS_INSTALL_LOG:-$HOME/Library/Logs/dot-configs-install.log}"
+  if (( rc )); then
+    print -u2 -r -- "${B}${RED}✘ uu: install.sh failed${R} ${D}(exit $rc)${R}"
+    # Only this run's lines; an argument error before logging was shown already.
+    (( logged && ${#tail_lines} )) && print -u2 -rl -- "${tail_lines[@]}"
+    print -u2 -r -- "    ${D}full log: ${(D)log}${R}"
     return 1
-  }
-  print 'uu: done. Open a new terminal tab to load updated shell files.'
+  fi
+  local note=""
+  (( warnings )) && note=" ${YELLOW}${warnings} warning$( (( warnings > 1 )) && print s)${R}"
+  print -r -- "${B}${GREEN}✔ uu: done${R}${note}  ${I}open a new tab to load shell changes${R}"
+  print -r -- "    ${D}log ${(D)log}${R}"
+}
+
+# Read install.sh output: show lines from before logging starts, plugin results,
+# ACTION REQUIRED and Error lines; collect warnings; drop the rest (it is in the
+# log). Sets the caller's warnings, logged and tail_lines.
+function _dot_configs_uu_render {
+  emulate -L zsh
+  setopt extended_glob
+  local line text kind rest cli id ver old key cur n name
+  local -a rows notes words
+  local -A clis
+  local seq=0 wname=0 wver=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    _dot_configs_uu_plain "$line"; text="$REPLY"
+    text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
+    if (( ! logged )); then
+      case "$text" in
+        "Install log: "*|"Warning: cannot write install log"*) logged=1; continue ;;
+      esac
+      print -r -- "$text"
+      continue
+    fi
+    tail_lines+=("$text")
+    (( ${#tail_lines} > 20 )) && shift tail_lines
+    case "$text" in
+      *"ACTION REQUIRED:"*)
+        print -r -- "${B}${YELLOW}!! ACTION REQUIRED:${R} ${B}${text#*ACTION REQUIRED: }${R}" ;;
+      "Error: "*)
+        print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
+      "Warning: "*)
+        notes+=("${text#Warning: }") ;;
+      "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*)
+        kind="${${text#Plugin }%%:*}"
+        rest="${text#*: }"
+        cli="${${rest##* \(}%\)}"
+        words=(${=rest% \(*})
+        id="${words[1]}"
+        if [[ "$kind" == updated ]]; then old="${words[2]}" ver="${words[4]}"; else old="" ver="${words[2]}"; fi
+        key="$kind|$id|$old|$ver"
+        if [[ -z "${clis[$key]}" ]]; then
+          case "$kind" in updated) n=1 ;; installed) n=2 ;; *) n=3 ;; esac
+          rows+=("$n$(( 1000 + seq++ ))|$key")
+          clis[$key]="$cli"
+        else
+          clis[$key]+=", $cli"
+        fi ;;
+    esac
+  done
+  warnings=${#notes}
+  if (( ${#rows} )); then
+    for cur in "${rows[@]}"; do
+      words=("${(@s:|:)cur}")
+      name="${words[3]%%@*}"
+      (( ${#name} > wname )) && wname=${#name}
+      if [[ "${words[2]}" == updated ]]; then n=$(( ${#words[4]} + 3 + ${#words[5]} )); else n=${#words[5]}; fi
+      (( n > wver )) && wver=$n
+    done
+    print -r -- "${B}${BLUE}==>${R} ${B}Plugins${R}"
+    for cur in "${(@o)rows}"; do
+      words=("${(@s:|:)cur}")
+      key="${cur#*|}"
+      name="${(r:wname:)${words[3]%%@*}}"
+      case "${words[2]}" in
+        updated)
+          ver="${words[4]} → ${words[5]}"
+          printf -v rest '%*s' $(( wver - ${#ver} )) ''
+          print -r -- "    ${B}${GREEN}updated${R}  ${B}${name}${R}  ${D}${words[4]}${R} → ${B}${GREEN}${words[5]}${R}${rest}  ${I}${clis[$key]}${R}" ;;
+        installed)
+          print -r -- "    ${B}${GREEN}new${R}      ${B}${name}${R}  ${GREEN}${(r:wver:)words[5]}${R}  ${I}${clis[$key]}${R}" ;;
+        *)
+          print -r -- "    ${D}current  ${name}  ${(r:wver:)words[5]}  ${I}${clis[$key]}${R}" ;;
+      esac
+    done
+  fi
+  if (( warnings )); then
+    print -r -- "${B}${YELLOW}==> Needs attention${R}"
+    for cur in "${notes[@]}"; do print -r -- "    ${YELLOW}!${R} $cur"; done
+  fi
 }

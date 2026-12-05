@@ -2,7 +2,7 @@
 
 English | [简体中文](Firefox-zh-CN.md)
 
-`uu --firefox` or `./install.sh --firefox` configures every Firefox install's default profile on this Mac. It manages two things: a small `user.js` and the oh-my-firefox theme. A plain `uu` or `./install.sh` leaves Firefox alone and prints one line saying it was skipped. Profiles already set up keep their `user.js` link, so a pref change committed here still reaches Firefox at its next start.
+`uu --firefox` or `./install.sh --firefox` configures every Firefox install's default profile on this Mac. It manages two things: a small `user.js` and the oh-my-firefox theme. A plain `uu` or `./install.sh` leaves Firefox alone and logs one line saying it was skipped; `uu` keeps that line in the install log, not on screen. Profiles already set up keep their `user.js` link, so a pref change committed here still reaches Firefox at its next start.
 
 ## Profiles
 
