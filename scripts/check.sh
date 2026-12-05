@@ -38,7 +38,8 @@ run_statusline_smoke() {
     out="$(printf '{"cost":{"total_lines_added":12,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
     case "$out" in *"Diff +12"*) ;; *) echo "$script: Diff should show +12: $out" >&2; return 1 ;; esac
-    case "$out" in *"-0"*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;; esac
+    # Match inside the Diff item only: a branch such as relay-0.9 also holds "-0".
+    case "$out" in *"Diff +12 -0"*|*"Diff -0"*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;; esac
     out="$(printf '{"cost":{"total_lines_added":0,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
     case "$out" in *Diff*) echo "$script: Diff should hide when both are 0: $out" >&2; return 1 ;; esac
