@@ -81,6 +81,34 @@ install_step() {
   printf '\nStep: %s @%s\n' "$1" "$(date +%s)"
 }
 
+# Private uu progress: stderr also reaches the renderer inside $(...).
+install_item() {
+  [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ] || return 0
+  case "$2" in *[[:cntrl:]]*) return 0 ;; esac
+  printf '\nItem: %s | %s\n' "$1" "$2" >&2
+}
+
+# A registry response or release tag is data, not a path or a command line.
+item_version() {
+  [[ "$1" =~ ^v?[0-9][0-9A-Za-z.+_-]*$ ]]
+}
+
+# Announce before a slow command. Keep log_command's stdout and exit status.
+item_command() {
+  local activity="$1" result="$2" label="$3" rc
+  shift 3
+  install_item "$activity" "$label"
+  if [ "$1" = brew ] && [ "${3:-}" = --cask ] && [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ]; then
+    if ! uu_sync brew-tty; then
+      echo "Warning: $label skipped: terminal sync did not complete; run ./install.sh directly" >&2
+      install_item failed "$label"
+      return 1
+    fi
+  fi
+  log_command "$@" || { rc=$?; install_item failed "$label"; return "$rc"; }
+  [ -z "$result" ] || install_item "$result" "$label"
+}
+
 # Wait until uu's renderer has printed everything queued before this point, so a
 # direct /dev/tty prompt cannot land on an open step row or ahead of an alert.
 # Writes to stderr (same logging pipe even inside $(...)); no-op outside uu.
@@ -149,19 +177,26 @@ ensure_claude_code_min_version() {
   local required="$1"
   local current=""
 
+  local label="brew cask claude-code" result
+  install_item checking "$label"
   current="$(claude_code_version || true)"
   if [ -n "$current" ] && version_at_least "$current" "$required"; then
+    install_item current "$label $current"
     echo "Claude Code $current satisfies the required minimum v$required."
     return 0
   fi
 
   if brew list --cask claude-code >/dev/null 2>&1; then
     echo "Claude Code ${current:-unknown} is below required v$required; upgrading the Homebrew cask."
-    if ! log_command brew upgrade --cask claude-code; then
+    result=updated
+    if ! item_command updating "" "$label" brew upgrade --cask claude-code; then
+      result=""
       echo "Warning: Homebrew could not upgrade the claude-code cask."
     fi
   else
-    if ! log_command brew install --cask claude-code; then
+    result=installed
+    if ! item_command installing "" "$label" brew install --cask claude-code; then
+      result=""
       echo "Warning: Homebrew could not install the claude-code cask."
     fi
   fi
@@ -169,9 +204,11 @@ ensure_claude_code_min_version() {
 
   current="$(claude_code_version || true)"
   if [ -z "$current" ] || ! version_at_least "$current" "$required"; then
+    [ -z "$result" ] || install_item failed "$label"
     action_required "Claude Code v$required or later is required for the native concurrent-subagent limit; found ${current:-no usable claude binary}."
     return 1
   fi
+  [ -z "$result" ] || install_item "$result" "$label $current"
   echo "Claude Code $current satisfies the required minimum v$required."
 }
 
@@ -193,21 +230,26 @@ refresh_homebrew_path() {
 ensure_homebrew() {
   local installer=""
 
+  install_item checking brew
   refresh_homebrew_path
   if have_cmd brew; then
+    install_item ready brew
     return 0
   fi
 
   if ! have_cmd curl; then
+    install_item failed "brew (curl unavailable)"
     echo "Error: Homebrew is missing and curl is not available to install it."
     return 1
   fi
 
+  install_item installing brew
   echo "Homebrew not found. Installing Homebrew (this may prompt for your macOS password)."
   installer="$(mktemp -t homebrew-install.XXXXXX)"
   if ! log_command curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer" \
       || ! log_command /bin/bash "$installer"; then
     rm -f "$installer"
+    install_item failed brew
     echo "Error: Homebrew installation failed. Install it from https://brew.sh/ and re-run."
     return 1
   fi
@@ -215,40 +257,51 @@ ensure_homebrew() {
 
   refresh_homebrew_path
   if ! have_cmd brew; then
+    install_item failed "brew (not on PATH)"
     echo "Error: Homebrew installed but brew is not on PATH."
     return 1
   fi
+  install_item installed brew
 }
 
 ensure_oh_my_zsh() {
-  local installer=""
+  local installer="" rc
 
+  install_item checking "shell oh-my-zsh"
   if [ -d "${HOME}/.oh-my-zsh/custom" ]; then
+    install_item current "shell oh-my-zsh"
     return 0
   fi
 
   if ! have_cmd curl; then
+    install_item skipped "shell oh-my-zsh (curl unavailable)"
     echo "Warning: oh-my-zsh is missing and curl is not available to install it (skipping)"
     return 1
   fi
 
+  install_item installing "shell oh-my-zsh"
   echo "Installing oh-my-zsh (unattended; shell is not changed)."
   installer="$(mktemp -t oh-my-zsh-install.XXXXXX)"
   if ! log_command curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh -o "$installer" \
       || ! log_command env RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh "$installer" "" --unattended; then
     rm -f "$installer"
+    install_item failed "shell oh-my-zsh"
     echo "Warning: oh-my-zsh installation failed (skipping)"
     return 1
   fi
   rm -f "$installer"
+  rc=$?; [ "$rc" = 0 ] || { install_item failed "shell oh-my-zsh"; return "$rc"; }
+  install_item installed "shell oh-my-zsh"
 }
 
 fix_zsh_compaudit_permissions() {
   local insecure_dirs=""
   local dir=""
-  local remaining=""
+  local remaining="" audit_rc=0
+  local label="shell zsh completions"
 
   if ! have_cmd zsh; then
+    install_item skipped "$label (zsh unavailable)"
     echo "Skipping zsh compaudit permission fix: zsh not found."
     return 0
   fi
@@ -263,12 +316,14 @@ fix_zsh_compaudit_permissions() {
     fi
     autoload -Uz compaudit
     compaudit 2>/dev/null
-    ' || true
+    '
   }
 
-  insecure_dirs="$(run_zsh_compaudit)"
+  install_item checking "$label"
+  insecure_dirs="$(run_zsh_compaudit)" || audit_rc=$?
 
   if [ -z "$insecure_dirs" ]; then
+    if [ "$audit_rc" = 0 ]; then install_item secure "$label"; else install_item failed "$label"; fi
     echo "zsh compaudit: completion directories are secure."
     return 0
   fi
@@ -290,20 +345,23 @@ fix_zsh_compaudit_permissions() {
 $insecure_dirs
 EOF
 
-  remaining="$(run_zsh_compaudit)"
+  audit_rc=0; remaining="$(run_zsh_compaudit)" || audit_rc=$?
   if [ -n "$remaining" ]; then
     echo "Warning: zsh compaudit still reports insecure directories:"
     printf '%s\n' "$remaining"
   fi
+  if [ -z "$remaining" ] && [ "$audit_rc" = 0 ]; then install_item fixed "$label"; else install_item failed "$label"; fi
 }
 
 ensure_npm_cli_latest() {
   local package="$1"
   local binary="$2"
   local current=""
-  local latest=""
+  local latest="" label="npm $1" result
+  install_item checking "$label"
 
   if ! have_cmd npm; then
+    install_item skipped "$label (npm unavailable)"
     echo "Warning: npm not found; cannot install or update $package (skipping)"
     return 1
   fi
@@ -322,6 +380,7 @@ ensure_npm_cli_latest() {
           });
         ' "$package" 2>/dev/null || true)"
     if [ -z "$current" ]; then
+      install_item skipped "$label (not npm-managed)"
       echo "$binary already exists at $(command -v "$binary"), but $package is not tracked by npm; leaving it in place."
       return 0
     fi
@@ -329,28 +388,41 @@ ensure_npm_cli_latest() {
 
   latest="$(npm view "$package" version || true)"
   if [ -z "$latest" ]; then
+    install_item failed "$label (version lookup)"
     echo "Warning: could not check latest npm version for $package (skipping)"
     return 1
   fi
 
   if [ -n "$current" ]; then
     if [ "$current" = "$latest" ]; then
+      item_version "$current" && label="$label $current"
+      install_item current "$label"
       echo "$package is up to date ($current)."
       return 0
     fi
+    result=updated
+    if item_version "$current" && item_version "$latest"; then label="$label $current -> $latest"; fi
+    install_item updating "$label"
     echo "Updating $package from $current to $latest."
   else
+    result=installed
+    item_version "$latest" && label="$label $latest"
+    install_item installing "$label"
     echo "Installing $package@$latest."
   fi
 
   log_command npm install -g "${package}@latest" || {
+    install_item failed "$label"
     echo "Warning: failed to install npm package '$package' (skipping)"
     return 1
   }
+  install_item "$result" "$label"
 }
 
 install_npm_global_clis() {
   if ! have_cmd npm; then
+    install_item skipped "npm @github/copilot (npm unavailable)"
+    install_item skipped "npm copilot-relay (npm unavailable)"
     echo "Warning: npm not found; cannot install npm global CLIs (skipping)"
     return 1
   fi
@@ -576,11 +648,15 @@ install_rec_mountain_fonts() {
     RecMonoBaker-Regular.ttf
   )
 
+  local label="fonts Rec Mountain" result=installed write_failed=0
+  install_item checking "$label"
   if ! have_cmd curl; then
+    install_item skipped "$label (curl unavailable)"
     echo "Warning: curl not found; cannot download Rec Mountain Fonts (skipping)"
     return 1
   fi
   if ! have_cmd jq; then
+    install_item skipped "$label (jq unavailable)"
     echo "Warning: jq not found; cannot parse Rec Mountain Fonts release (skipping)"
     return 1
   fi
@@ -598,6 +674,7 @@ install_rec_mountain_fonts() {
   release_json="$(mktemp -t rec-mountain-fonts-release.XXXXXX)"
   if ! log_command curl -fsSL "$api_url" -o "$release_json"; then
     rm -f "$release_json"
+    install_item failed "$label (release lookup)"
     echo "Warning: failed to fetch Rec Mountain Fonts latest release metadata (skipping)"
     return 1
   fi
@@ -605,11 +682,15 @@ install_rec_mountain_fonts() {
   tag="$(jq -r '.tag_name // empty' "$release_json")"
   if [ -z "$tag" ]; then
     rm -f "$release_json"
+    install_item failed "$label (release tag missing)"
     echo "Warning: Rec Mountain Fonts release metadata did not include tag_name (skipping)"
     return 1
   fi
 
-  if [ ! -f "$marker" ] || [ "$(cat "$marker" 2>/dev/null || true)" != "$tag" ]; then
+  if [ ! -f "$marker" ]; then
+    needs_install=1
+  elif [ "$(cat "$marker" 2>/dev/null || true)" != "$tag" ]; then
+    result=updated
     needs_install=1
   fi
   for font in "${font_names[@]}"; do
@@ -619,12 +700,15 @@ install_rec_mountain_fonts() {
     fi
   done
 
+  item_version "$tag" && label="$label $tag"
   if [ "$needs_install" = "0" ]; then
+    install_item current "$label"
     echo "Rec Mountain Fonts are up to date ($tag)."
     rm -f "$release_json"
     return 0
   fi
 
+  if [ "$result" = updated ]; then install_item updating "$label"; else install_item installing "$label"; fi
   echo "Installing Rec Mountain Fonts release $tag."
   for font in "${font_names[@]}"; do
     url="$(jq -r --arg name "$font" '.assets[] | select(.name == $name) | .browser_download_url // empty' "$release_json")"
@@ -653,8 +737,12 @@ install_rec_mountain_fonts() {
       fi
     fi
 
+    # Called with || true in main: observe failed writes without changing
+    # the existing errexit context, file operations, or legacy output.
     mv "$tmp_font" "$target"
+    [ "$?" = 0 ] || write_failed=1
     chmod 644 "$target"
+    [ "$?" = 0 ] || write_failed=1
     installed=$((installed + 1))
     echo "Installed font ${target#${HOME}/}"
   done
@@ -662,8 +750,14 @@ install_rec_mountain_fonts() {
   rm -f "$release_json"
   if [ "$installed" -eq "${#font_names[@]}" ]; then
     printf '%s\n' "$tag" >"$marker"
+    if [ "$?" = 0 ] && [ "$write_failed" = 0 ]; then
+      install_item "$result" "$label"
+    else
+      install_item failed "$label (file write)"
+    fi
     echo "Installed Rec Mountain Fonts $tag."
   else
+    install_item failed "$label (${installed}/${#font_names[@]})"
     echo "Warning: installed ${installed}/${#font_names[@]} Rec Mountain Fonts"
     return 1
   fi
@@ -673,10 +767,11 @@ install_rec_mountain_fonts() {
 # that succeeds so report_plugins can print its result.
 plugin_ok=""
 plugin_cmd() {
-  local cli="$1" id
-  log_command "$@" || return
-  id="$4"
+  local cli="$1" id="$4" activity=updating label="$1 plugin"
+  [ "$3" != install ] || activity=installing
   [ "$cli" = copilot ] && id="${id##*/}" # wakatime/copilot-cli-wakatime lists by name
+  [[ "$id" =~ ^[[:alnum:]][[:alnum:].@_-]*$ ]] && label="$label $id"
+  item_command "$activity" ok "$label" "$@" || return
   plugin_ok="${plugin_ok}${cli}"$'\t'"${id}"$'\n'
 }
 
@@ -686,6 +781,7 @@ plugin_cmd() {
 plugin_versions() {
   local cli="$1" json
   have_cmd "$cli" && have_cmd jq || return 0
+  install_item checking "$cli plugin versions"
   # A failed command or an answer that is not a JSON list is a failed list; an
   # empty list is "no plugins". A plugin without a version is listed as "?" so
   # it never looks newly installed.
@@ -748,12 +844,15 @@ ensure_copilot_wakatime_plugin() {
   local plugins=""
 
   if ! have_cmd copilot; then
+    install_item skipped "copilot plugin copilot-cli-wakatime (CLI unavailable)"
     echo "copilot-cli-wakatime plugin: copilot CLI not on PATH — skipping plugin setup"
     return 0
   fi
 
+  install_item checking "copilot plugin copilot-cli-wakatime"
   wm_key="$(ensure_wakatime_cfg_api_key "$wm_cfg" || true)"
   if [ -z "$wm_key" ]; then
+    install_item skipped "copilot plugin copilot-cli-wakatime (no key)"
     echo "copilot-cli-wakatime plugin: no WakaTime API key available — skipping plugin setup"
     return 0
   fi
@@ -777,21 +876,24 @@ ensure_cli_plugin() {
   local name="$1" repo="$2" cli
   local -a scope
   if ! have_cmd jq; then
+    for cli in claude copilot; do install_item skipped "$cli plugin $name@$name (jq unavailable)"; done
     echo "$name plugin: jq not found — skipping plugin setup"
     return 0
   fi
   for cli in claude copilot; do
-    have_cmd "$cli" || continue
+    have_cmd "$cli" || { install_item skipped "$cli plugin $name@$name (CLI unavailable)"; continue; }
+    install_item checking "$cli marketplace $name"
     # Claude Code can hold a project or local copy too; manage only the user copy.
     scope=()
     [ "$cli" = claude ] && scope=(--scope user)
     if "$cli" plugin marketplace list --json 2>/dev/null | jq -e --arg name "$name" 'any(.[]; .name == $name)' >/dev/null; then
-      log_command "$cli" plugin marketplace update "$name" \
+      item_command refreshing ok "$cli marketplace $name" "$cli" plugin marketplace update "$name" \
         || echo "Warning: $cli $name marketplace update failed"
     else
-      log_command "$cli" plugin marketplace add "$repo" \
-        || { echo "Warning: $cli $name marketplace add failed"; continue; }
+      item_command installing ok "$cli marketplace $name" "$cli" plugin marketplace add "$repo" \
+        || { echo "Warning: $cli $name marketplace add failed"; install_item skipped "$cli plugin $name@$name (marketplace unavailable)"; continue; }
     fi
+    install_item checking "$cli plugin $name@$name"
     if "$cli" plugin list --json 2>/dev/null | jq -e --arg cli "$cli" --arg name "$name" 'any(.[];
         (if $cli == "claude" then .id == "\($name)@\($name)" and .scope == "user"
          else .name == $name and .marketplace == $name end) and .enabled == true)' >/dev/null; then
@@ -808,17 +910,20 @@ ensure_cli_plugin() {
 # diagrams. Install or update it in Claude Code; settings.json declares and enables it.
 ensure_mermaid_tty_plugin() {
   if ! have_cmd jq; then
+    install_item skipped "claude plugin mermaid-tty@mermaid-tty (jq unavailable)"
     echo "mermaid-tty plugin: jq not found — skipping plugin setup"
     return 0
   fi
-  have_cmd claude || return 0
+  have_cmd claude || { install_item skipped "claude plugin mermaid-tty@mermaid-tty (CLI unavailable)"; return 0; }
+  install_item checking "claude marketplace mermaid-tty"
   if claude plugin marketplace list --json 2>/dev/null | jq -e 'any(.[]; .name == "mermaid-tty")' >/dev/null; then
-    log_command claude plugin marketplace update mermaid-tty \
+    item_command refreshing ok "claude marketplace mermaid-tty" claude plugin marketplace update mermaid-tty \
       || echo "Warning: claude mermaid-tty marketplace update failed"
   else
-    log_command claude plugin marketplace add D0n9X1n/mermaid-tty \
-      || { echo "Warning: claude mermaid-tty marketplace add failed"; return 0; }
+    item_command installing ok "claude marketplace mermaid-tty" claude plugin marketplace add D0n9X1n/mermaid-tty \
+      || { echo "Warning: claude mermaid-tty marketplace add failed"; install_item skipped "claude plugin mermaid-tty@mermaid-tty (marketplace unavailable)"; return 0; }
   fi
+  install_item checking "claude plugin mermaid-tty@mermaid-tty"
   if claude plugin list --json 2>/dev/null | jq -e 'any(.[]; .id == "mermaid-tty@mermaid-tty" and .scope == "user" and .enabled == true)' >/dev/null; then
     plugin_cmd claude plugin update mermaid-tty@mermaid-tty --scope user \
       || echo "Warning: claude mermaid-tty plugin update failed"
@@ -828,9 +933,12 @@ ensure_mermaid_tty_plugin() {
   fi
   # Claude Code reports an option as not yet set until a value is saved, so save the
   # default theme once; a theme the user chose is kept.
+  install_item checking "claude plugin mermaid-tty@mermaid-tty theme"
   if ! claude plugin configure mermaid-tty@mermaid-tty --json 2>/dev/null | jq -e '.inputs.theme' >/dev/null; then
-    echo '{"theme":"default"}' | log_command claude plugin configure mermaid-tty@mermaid-tty --values-stdin \
+    echo '{"theme":"default"}' | item_command running ok "claude plugin mermaid-tty@mermaid-tty theme" claude plugin configure mermaid-tty@mermaid-tty --values-stdin \
       || echo "Warning: claude mermaid-tty theme setup failed"
+  else
+    install_item current "claude plugin mermaid-tty@mermaid-tty theme"
   fi
 }
 
@@ -838,16 +946,20 @@ ensure_mermaid_tty_plugin() {
 # enabled user plugin too, such as the official LSP and WakaTime plugins. Project
 # and local plugins belong to their repos and are left alone.
 update_claude_plugins() {
-  local ids id
-  have_cmd claude && have_cmd jq || return 0
-  log_command claude plugin marketplace update \
+  local ids id already_handled="${1:-}"
+  have_cmd claude && have_cmd jq || { install_item skipped "claude marketplace all (CLI or jq unavailable)"; return 0; }
+  item_command refreshing ok "claude marketplace all" claude plugin marketplace update \
     || echo "Warning: claude plugin marketplace update failed"
+  install_item checking "claude enabled plugins"
   if ! ids="$(claude plugin list --json 2>/dev/null \
       | jq -r '.[] | select(.enabled == true and .scope == "user" and (.id | endswith("@builtin") | not)) | .id')"; then
+    install_item failed "claude enabled plugins"
     echo "Warning: claude plugin list failed; skipping plugin updates"
     return 0
   fi
   for id in $ids; do
+    # Only skip this CLI and exact id after an earlier successful command.
+    case $'\n'"$already_handled" in *$'\nclaude\t'"$id"$'\n'*) continue ;; esac
     plugin_cmd claude plugin update "$id" --scope user \
       || echo "Warning: claude $id plugin update failed"
   done
@@ -943,16 +1055,21 @@ install_macos_deps() {
 
   local formula
   for formula in "${formulae[@]}"; do
+    install_item checking "brew formula $formula"
     if brew list --formula "$formula" >/dev/null 2>&1; then
+      install_item current "brew formula $formula"
       echo "Homebrew formula '$formula' is already installed."
       continue
     fi
-    log_command brew install "$formula" || echo "Warning: failed to install formula '$formula' (skipping)"
+    item_command installing installed "brew formula $formula" brew install "$formula" || echo "Warning: failed to install formula '$formula' (skipping)"
   done
 
+  install_item checking "brew formula wakatime-cli"
   if brew list --formula wakatime-cli >/dev/null 2>&1; then
     echo "Removing legacy Homebrew wakatime-cli; the Copilot WakaTime plugin manages its own CLI."
-    log_command brew uninstall wakatime-cli || echo "Warning: failed to uninstall legacy wakatime-cli formula"
+    item_command running removed "brew formula wakatime-cli" brew uninstall wakatime-cli || echo "Warning: failed to uninstall legacy wakatime-cli formula"
+  else
+    install_item skipped "brew formula wakatime-cli (not installed)"
   fi
 
   uninstall_npm_package_if_installed @anthropic-ai/claude-code
@@ -966,18 +1083,23 @@ install_macos_deps() {
 
   local cask
   for cask in "${retired_font_casks[@]}"; do
+    install_item checking "brew cask $cask"
     if brew list --cask "$cask" >/dev/null 2>&1; then
       echo "Removing retired Homebrew cask '$cask'; Rec Mountain Fonts replaces it."
-      log_command brew uninstall --cask "$cask" || echo "Warning: failed to uninstall cask '$cask'"
+      item_command running removed "brew cask $cask" brew uninstall --cask "$cask" || echo "Warning: failed to uninstall cask '$cask'"
+    else
+      install_item skipped "brew cask $cask (not installed)"
     fi
   done
 
   for cask in "${font_casks[@]}"; do
+    install_item checking "brew cask $cask"
     if brew list --cask "$cask" >/dev/null 2>&1; then
+      install_item current "brew cask $cask"
       echo "Homebrew cask '$cask' is already installed."
       continue
     fi
-    log_command brew install --cask "$cask" || echo "Warning: failed to install cask '$cask' (skipping)"
+    item_command installing installed "brew cask $cask" brew install --cask "$cask" || echo "Warning: failed to install cask '$cask' (skipping)"
   done
 
   install_rec_mountain_fonts || true
@@ -1704,7 +1826,7 @@ validate_local_overlay() {
 # Link local/manifest.tsv rows, then local/zsh/*.zsh as zzz-local-NAME.zsh so
 # oh-my-zsh loads them after every upstream helper.
 link_local_overlay() {
-  local type source destination extra file dest name
+  local type source destination extra file dest name linked=0
   local custom="${HOME}/.oh-my-zsh/custom"
 
   # zzz-local-* links belong to the overlay: drop any that no longer match it.
@@ -1721,12 +1843,15 @@ link_local_overlay() {
     while IFS=$'\t' read -r type source destination extra || [ -n "$type" ]; do
       [ "$type" = "link" ] || continue
       link_file "${local_root}/${source}" "${HOME}/${destination}"
+      linked=$((linked + 1))
     done <"$local_manifest"
   fi
   for file in "${local_root}"/zsh/*.zsh; do
     [ -f "$file" ] || continue
     link_file "$file" "${custom}/zzz-local-${file##*/}"
+    linked=$((linked + 1))
   done
+  [ "$linked" = 0 ] || install_item linked "local overlay links ($linked)"
   echo "Linked local overlay from $local_root"
 }
 
@@ -1734,7 +1859,8 @@ link_local_overlay() {
 # exists. DOT_CONFIGS_LOCAL holds the overlay path. Its failure only warns:
 # private steps never stop an upstream install.
 run_local_install_hook() {
-  [ -f "${local_root}/install.sh" ] || return 0
+  local rc
+  [ -f "${local_root}/install.sh" ] || { install_item skipped "local hook (not configured)"; return 0; }
   echo "Local install hook: ${local_root}/install.sh"
   (
     sync_fd="${DOT_CONFIGS_UU_SYNC_FD:-}"
@@ -1746,8 +1872,12 @@ run_local_install_hook() {
     esac
     unset DOT_CONFIGS_UU_RENDER DOT_CONFIGS_UU_SYNC_FD DOT_CONFIGS_UU_SYNC_TOKEN
     cd "$local_root" && DOT_CONFIGS_LOCAL="$local_root" bash ./install.sh
-  ) ||
-    echo "Warning: local install hook failed (exit $?); continuing"
+  ) || {
+    rc=$?; install_item failed "local hook (exit $rc)"
+    echo "Warning: local install hook failed (exit $rc); continuing"
+    return 0
+  }
+  install_item ok "local hook"
 }
 
 # Each Firefox install's default profile, one absolute path per line, from the
@@ -1775,11 +1905,14 @@ ensure_oh_my_firefox() {
   if [ ! -e "$chrome" ]; then
     # Clone beside the profile, then move it in, so a failed clone never
     # leaves a partial chrome/ behind.
-    tmp="$(mktemp -d "${chrome}.clone.XXXXXX")" || return 0
+    install_item installing "Firefox oh-my-firefox"
+    tmp="$(mktemp -d "${chrome}.clone.XXXXXX")" || { install_item failed "Firefox oh-my-firefox"; return 0; }
     if env "${git_env[@]}" git clone --quiet "$url" "${tmp}/repo" 2>/dev/null \
         && mv "${tmp}/repo" "$chrome"; then
+      install_item installed "Firefox oh-my-firefox"
       echo "Cloned oh-my-firefox into $chrome"
     else
+      install_item failed "Firefox oh-my-firefox"
       echo "Warning: could not clone oh-my-firefox into $chrome"
     fi
     case "$tmp" in
@@ -1788,23 +1921,28 @@ ensure_oh_my_firefox() {
     return 0
   fi
   if [ ! -d "${chrome}/.git" ]; then
+    install_item skipped "Firefox oh-my-firefox (not a checkout)"
     echo "Leaving $chrome alone: it is not a Git checkout of oh-my-firefox."
     return 0
   fi
   origin="$(git -C "$chrome" remote get-url origin 2>/dev/null || true)"
   case "$origin" in
     *[/:]MOSconfig/oh-my-firefox|*[/:]MOSconfig/oh-my-firefox.git|"$url") ;;
-    *) echo "Leaving $chrome alone: origin is ${origin:-missing}, not oh-my-firefox."; return 0 ;;
+    *) install_item skipped "Firefox oh-my-firefox (other origin)"; echo "Leaving $chrome alone: origin is ${origin:-missing}, not oh-my-firefox."; return 0 ;;
   esac
   if [ -n "$(git -C "$chrome" status --porcelain --untracked-files=no)" ] \
       || ! branch="$(git -C "$chrome" symbolic-ref --quiet --short HEAD)" \
       || ! git -C "$chrome" rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
+    install_item skipped "Firefox oh-my-firefox (local checkout)"
     echo "Leaving $chrome alone: it has local changes, a detached HEAD, or no upstream."
     return 0
   fi
+  install_item refreshing "Firefox oh-my-firefox"
   if env "${git_env[@]}" git -C "$chrome" pull --ff-only --quiet 2>/dev/null; then
+    install_item ok "Firefox oh-my-firefox"
     echo "oh-my-firefox in $chrome is at $(git -C "$chrome" rev-parse --short HEAD) ($branch)"
   else
+    install_item failed "Firefox oh-my-firefox"
     echo "Warning: could not fast-forward oh-my-firefox in $chrome; update it by hand."
   fi
 }
@@ -1812,15 +1950,19 @@ ensure_oh_my_firefox() {
 # Link the managed user.js into every default profile and keep its theme
 # current. Firefox reads both at its next start.
 install_firefox_config() {
-  local profile source destination type
+  local profile source destination type profiles=0
+  install_item checking "Firefox profiles"
   while IFS= read -r profile; do
+    profiles=$((profiles + 1))
     while IFS=$'\t' read -r type source destination; do
       [ "$type" = "firefox" ] || continue
       link_file "${repo_root}/${source}" "${profile}/${destination}"
+      install_item linked "Firefox user.js"
     done <"$manifest"
     ensure_oh_my_firefox "${profile}/chrome"
     echo "Firefox profile configured: $profile"
   done < <(firefox_profiles)
+  [ "$profiles" != 0 ] || install_item skipped "Firefox (no default profiles)"
 }
 
 # Firefox changes only with --firefox, so a routine uu never touches it. Existing
@@ -1829,6 +1971,7 @@ install_firefox_step() {
   if [ "$install_firefox" = 1 ]; then
     install_firefox_config
   else
+    install_item skipped "Firefox (use --firefox)"
     echo "Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up."
   fi
 }
@@ -1850,11 +1993,13 @@ manifest_source_for_destination() {
 }
 
 link_manifest_files() {
-  local type source destination herdr_failed=""
+  local type source destination herdr_failed="" linked=0 skipped=0
+  install_item checking "manifest links"
   while IFS=$'\t' read -r type source destination; do
     [ "$type" = "link" ] || continue
-    herdr_source_missing "$source" && continue
-    herdr_skip_link "$destination" && continue
+    if herdr_source_missing "$source" || herdr_skip_link "$destination"; then
+      skipped=$((skipped + 1)); continue
+    fi
     case "$source" in
       # A Herdr row that cannot be linked is left as it is; one warning at the end, and the
       # install goes on. Other rows keep their behavior.
@@ -1867,12 +2012,16 @@ link_manifest_files() {
         migrate_managed_link "$destination"
         link_file "${repo_root}/${source}" "${HOME}/${destination}" ;;
     esac
+    linked=$((linked + 1))
     case "$source" in
       config/herdr/*.sh) chmod +x "${repo_root}/${source}" 2>/dev/null || true ;;
       *.sh) chmod +x "${repo_root}/${source}" ;;
     esac
   done <"$manifest"
+  [ "$linked" = 0 ] || install_item linked "manifest links ($linked)"
+  [ "$skipped" = 0 ] || install_item skipped "manifest links ($skipped unavailable)"
   if [ -n "$herdr_failed" ]; then
+    install_item failed "Herdr manifest links"
     echo "Warning: Herdr config: could not link ${herdr_failed}; left them as they are." >&2
   fi
 }
@@ -2104,7 +2253,8 @@ copilot_relay_health_ok() {
 
 install_copilot_relay_healthcheck() {
   local uid="$1"
-  local label="com.d0n9x1n.copilot-relay-healthcheck"
+  local label="com.d0n9x1n.copilot-relay-healthcheck" item="launchd copilot-relay-healthcheck"
+  install_item checking "$item"
   local plist="${HOME}/Library/LaunchAgents/${label}.plist"
   local template=""
   local script="${scripts_root}/launchd/copilot-relay-healthcheck.sh"
@@ -2113,7 +2263,7 @@ install_copilot_relay_healthcheck() {
 
   template="$(manifest_source_for_destination render "Library/LaunchAgents/${label}.plist")"
   launcher="$(manifest_source_for_destination link "$launcher_dest")"
-  [ -f "$template" ] && [ -f "$script" ] && [ -f "$launcher" ] || return 0
+  [ -f "$template" ] && [ -f "$script" ] && [ -f "$launcher" ] || { install_item skipped "$item (files unavailable)"; return 0; }
 
   chmod +x "$launcher"
   link_file "$launcher" "${HOME}/${launcher_dest}"
@@ -2124,14 +2274,21 @@ install_copilot_relay_healthcheck() {
     if launchctl print "gui/${uid}/${label}" >/dev/null 2>&1; then
       launchctl bootout "gui/${uid}/${label}" 2>/dev/null || true
     fi
+    install_item skipped "$item (relay unavailable)"
     echo "Skipping copilot-relay healthcheck until the relay is installed and authenticated."
     return 0
   fi
 
+  install_item running "$item"
   if bootstrap_launchd_agent "$uid" "$label" "$plist"; then
-    log_command launchctl kickstart -k "gui/${uid}/${label}" || true
+    if log_command launchctl kickstart -k "gui/${uid}/${label}"; then
+      install_item loaded "$item"
+    else
+      install_item failed "$item (kickstart)"
+    fi
     echo "Loaded launchd agent $label (GET /healthz every 60s; logs: ~/Library/Logs/copilot-relay-healthcheck.log)"
   else
+    install_item failed "$item"
     echo "Warning: launchctl bootstrap failed for $label"
   fi
 }
@@ -2143,13 +2300,15 @@ install_copilot_relay() {
   local launchd_src=""
   local launcher_dest=".local/libexec/Copilot Relay"
   local launcher=""
-  local relay_ready=0 attempt=1
+  local relay_ready=0 attempt=1 item="launchd copilot-relay"
+  install_item checking "$item"
 
   launchd_src="$(manifest_source_for_destination render Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist)"
   launcher="$(manifest_source_for_destination link "$launcher_dest")"
-  [ -f "$launchd_src" ] && [ -f "$launcher" ] || return 0
+  [ -f "$launchd_src" ] && [ -f "$launcher" ] || { install_item skipped "$item (files unavailable)"; return 0; }
 
   if [ "$mode" != "stage-only" ] && ! have_cmd copilot-relay; then
+    install_item skipped "$item (CLI unavailable)"
     if [ "${SKIP_NPM_GLOBALS:-0}" = "1" ]; then
       echo "Skipping copilot-relay launchd agent: SKIP_NPM_GLOBALS=1 and copilot-relay is not on PATH."
     else
@@ -2164,6 +2323,7 @@ install_copilot_relay() {
 
   # Scoped naming only stages the next launch; never recover or reload the relay.
   if [ "$mode" = "stage-only" ]; then
+    install_item ready "$item (staged)"
     return 0
   fi
 
@@ -2171,13 +2331,16 @@ install_copilot_relay() {
     if launchctl print "gui/${uid}/com.d0n9x1n.copilot-relay" >/dev/null 2>&1; then
       launchctl bootout "gui/${uid}/com.d0n9x1n.copilot-relay" 2>/dev/null || true
     fi
+    install_item skipped "$item (not authenticated)"
     action_required "copilot-relay is installed but not authenticated."
     action_required "Run 'npx copilot-relay auth', then re-run install.sh to start the launchd agent."
   else
     if copilot_relay_health_ok; then
+      install_item healthy "$item"
       echo "copilot-relay /healthz is healthy; leaving the running process untouched."
-    elif bootstrap_launchd_agent "$uid" "com.d0n9x1n.copilot-relay" "$launchd_dest" " after failed /healthz"; then
+    elif install_item running "$item (restart)" && bootstrap_launchd_agent "$uid" "com.d0n9x1n.copilot-relay" "$launchd_dest" " after failed /healthz"; then
       log_command launchctl kickstart -k "gui/${uid}/com.d0n9x1n.copilot-relay" || true
+      install_item checking "$item (health check)"
       while [ "$attempt" -le 20 ]; do
         if copilot_relay_health_ok; then
           relay_ready=1
@@ -2187,13 +2350,16 @@ install_copilot_relay() {
         attempt=$((attempt + 1))
       done
       if [ "$relay_ready" = "1" ]; then
+        install_item healthy "$item"
         echo "copilot-relay is healthy at http://127.0.0.1:4142/healthz"
       else
+        install_item failed "$item (health check)"
         echo "Warning: copilot-relay launchd agent loaded, but /healthz is not healthy yet"
         echo "If authentication expired, run 'npx copilot-relay auth', then re-run install.sh."
       fi
       echo "Loaded launchd agent com.d0n9x1n.copilot-relay (logs: ~/Library/Logs/copilot-relay.{out,err}.log, ~/.copilot-relay/logs/copilot-relay.log)"
     else
+      install_item failed "$item"
       echo "Warning: launchctl bootstrap failed for com.d0n9x1n.copilot-relay"
     fi
   fi
@@ -2207,6 +2373,8 @@ install_npm_cache_clean() {
   local launcher_dest=".local/libexec/Weekly npm Cache Cleanup"
   local launcher=""
 
+  local item="launchd npm-cache-clean"
+  install_item checking "$item"
   npmclean_src="$(manifest_source_for_destination render Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.plist)"
   launcher="$(manifest_source_for_destination link "$launcher_dest")"
   if [ -f "$npmclean_src" ] && [ -f "$npmclean_script" ] && [ -f "$launcher" ]; then
@@ -2215,11 +2383,16 @@ install_npm_cache_clean() {
     chmod +x "$npmclean_script" 2>/dev/null || true
     render_launchd_template "$npmclean_src" "$npmclean_dest"
 
+    install_item running "$item"
     if bootstrap_launchd_agent "$uid" "com.d0n9x1n.npm-cache-clean" "$npmclean_dest"; then
+      install_item loaded "$item"
       echo "Loaded launchd agent com.d0n9x1n.npm-cache-clean (weekly Sun 03:17; logs: ~/Library/Logs/npm-cache-clean.log)"
     else
+      install_item failed "$item"
       echo "Warning: launchctl bootstrap failed for com.d0n9x1n.npm-cache-clean"
     fi
+  else
+    install_item skipped "$item (files unavailable)"
   fi
 }
 
@@ -2227,13 +2400,16 @@ install_npm_cache_clean() {
 merge_shared_mcp() {
   local shared_mcp="$1"
   local copilot_mcp_pre="${HOME}/.config/github-copilot/mcp.json"
-  local tmp_mcp
+  local tmp_mcp rc label="copilot MCP servers"
+  install_item checking "$label"
   remove_backups_of "$copilot_mcp_pre" || return 1
-  have_cmd jq && [ -f "$shared_mcp" ] || return 0
+  have_cmd jq && [ -f "$shared_mcp" ] || { install_item skipped "$label"; return 0; }
   mkdir -p "$(dirname "$copilot_mcp_pre")"
   if [ ! -f "$copilot_mcp_pre" ]; then
     jq '{mcpServers: (.mcpServers // {})}' "$shared_mcp" >"$copilot_mcp_pre" \
-      && echo "Created $copilot_mcp_pre with $(jq '.mcpServers | length' "$copilot_mcp_pre") shared MCP servers"
+      || { rc=$?; install_item failed "$label"; return "$rc"; }
+    install_item merged "$label"
+    echo "Created $copilot_mcp_pre with $(jq '.mcpServers | length' "$copilot_mcp_pre") shared MCP servers"
   else
     tmp_mcp="$(mktemp)"
     if jq -s '
@@ -2242,9 +2418,11 @@ merge_shared_mcp() {
           | .[0] + {mcpServers: ($local + $shared)}
         ' "$copilot_mcp_pre" "$shared_mcp" >"$tmp_mcp"; then
       mv "$tmp_mcp" "$copilot_mcp_pre"
+      install_item merged "$label"
       echo "Merged shared MCP servers into $copilot_mcp_pre (shared wins on collision)"
     else
       rm -f "$tmp_mcp"
+      install_item failed "$label"
       echo "Warning: jq merge of shared MCP into $copilot_mcp_pre failed; skipped"
     fi
   fi
@@ -2255,15 +2433,21 @@ merge_shared_mcp() {
 import_copilot_mcp_into_claude() {
   local copilot_mcp="${HOME}/.config/github-copilot/mcp.json"
   local claude_user_json="${HOME}/.claude.json"
-  local src_mcp_json tmp_user
+  local src_mcp_json tmp_user label="claude MCP servers"
+  install_item checking "$label"
   remove_backups_of "$claude_user_json" || return 1
-  have_cmd jq && [ -f "$copilot_mcp" ] || return 0
-  src_mcp_json="$(jq -c '.mcpServers // {}' "$copilot_mcp" || echo '{}')"
+  have_cmd jq && [ -f "$copilot_mcp" ] || { install_item skipped "$label"; return 0; }
+  if ! src_mcp_json="$(jq -c '.mcpServers // {}' "$copilot_mcp")"; then
+    install_item failed "$label"
+    return 0
+  fi
   if [ "$src_mcp_json" = '{}' ] || [ "$src_mcp_json" = "null" ]; then
+    install_item skipped "$label (no servers)"
     return 0
   fi
   if [ -f "$claude_user_json" ] &&
       jq -e --argjson src "$src_mcp_json" '.mcpServers == $src' "$claude_user_json" >/dev/null 2>&1; then
+    install_item current "$label"
     echo "MCP servers in $claude_user_json already match $copilot_mcp"
     return 0
   fi
@@ -2273,15 +2457,18 @@ import_copilot_mcp_into_claude() {
         "$claude_user_json" >"$tmp_user"; then
       mv "$tmp_user" "$claude_user_json"
       chmod 600 "$claude_user_json"
+      install_item merged "$label"
       echo "Imported $(echo "$src_mcp_json" | jq 'length') MCP servers into $claude_user_json (from $copilot_mcp)"
     else
       rm -f "$tmp_user"
+      install_item failed "$label"
       echo "Warning: jq merge into $claude_user_json failed; MCP import skipped"
     fi
   else
     printf '{"mcpServers":%s}\n' "$src_mcp_json" >"$tmp_user"
     mv "$tmp_user" "$claude_user_json"
     chmod 600 "$claude_user_json"
+    install_item merged "$label"
     echo "Created $claude_user_json with $(echo "$src_mcp_json" | jq 'length') MCP servers (from $copilot_mcp)"
   fi
 }
@@ -2291,19 +2478,25 @@ if [ "${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}" = "1" ]; then
 fi
 
 if is_macos; then
+  if [ "${SKIP_BREW:-0}" != 1 ] || [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ]; then
+    install_step "Homebrew packages"
+  fi
   if [ "${SKIP_BREW:-0}" = "1" ]; then
+    install_item skipped "brew packages (SKIP_BREW=1)"
     echo "Skipping Homebrew step (SKIP_BREW=1)."
   else
-    install_step "Homebrew packages"
     install_macos_deps
   fi
   install_step "npm CLIs and shell"
   if [ "${SKIP_NPM_GLOBALS:-0}" = "1" ]; then
+    install_item skipped "npm @github/copilot (SKIP_NPM_GLOBALS=1)"
+    install_item skipped "npm copilot-relay (SKIP_NPM_GLOBALS=1)"
     echo "Skipping npm global CLI step (SKIP_NPM_GLOBALS=1)."
   else
     install_npm_global_clis
   fi
   if [ "${SKIP_OH_MY_ZSH:-0}" = "1" ]; then
+    install_item skipped "shell oh-my-zsh (SKIP_OH_MY_ZSH=1)"
     echo "Skipping oh-my-zsh step (SKIP_OH_MY_ZSH=1)."
   else
     ensure_oh_my_zsh
@@ -2314,10 +2507,13 @@ else
 fi
 
 install_step "Links and themes"
+install_item checking "Herdr config"
 herdr_step herdr_install_prepare
 validate_manifest
 validate_local_overlay
+install_item installing "Apollo themes"
 install_apollo_themes
+install_item active "Apollo themes"
 link_manifest_files
 herdr_step copy_manifest_files
 herdr_step herdr_install_report
@@ -2383,7 +2579,7 @@ ensure_mermaid_tty_plugin
 ensure_cli_plugin mux-agents D0n9X1n/mux-agents
 
 # Every other enabled Claude Code plugin.
-update_claude_plugins
+update_claude_plugins "$plugin_ok"
 report_plugins "$plugins_before" "$(plugin_versions claude; plugin_versions copilot)"
 
 # Import Copilot's merged MCP server map into Claude Code's local state file.
@@ -2428,9 +2624,11 @@ fi
 # Last: the overlay's own install hook, for private work upstream cannot know.
 if [ -f "${local_root}/install.sh" ]; then
   install_step "Local hook"
+  install_item running "local hook"
   if uu_sync local-hook; then
     run_local_install_hook
   else
+    install_item skipped "local hook (terminal sync failed)"
     echo "Warning: local install hook skipped: terminal sync did not complete; rerun ./install.sh directly" >&2
   fi
 fi

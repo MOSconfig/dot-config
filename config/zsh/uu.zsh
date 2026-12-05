@@ -17,8 +17,7 @@
 #   warns. DOT_CONFIGS_FORK_REMOTE=none turns it off.
 # - Works the same on Apple silicon and Intel Macs; install.sh finds Homebrew
 #   in /opt/homebrew or /usr/local.
-# - The screen shows only the sync, each plugin that installed or updated
-#   successfully, what needs you, and the result. Everything else stays in
+# - Steps show live activity and per-item outcomes. Raw command output stays in
 #   ~/Library/Logs/dot-configs-install.log. Color, bold and italic appear only on
 #   a terminal without NO_COLOR or TERM=dumb. A Mac without Homebrew yet shows
 #   the raw output, so a first-install prompt is never hidden.
@@ -28,12 +27,12 @@ typeset -g _DOT_CONFIGS_UU_ROOT="${0:A:h:h:h}"
 
 unfunction _dot_configs_uu_ready _dot_configs_uu_pull _dot_configs_uu_sync_fork \
   _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render \
-  _dot_configs_uu_step_end 2>/dev/null
+  _dot_configs_uu_step_end _dot_configs_uu_frame _dot_configs_uu_erase 2>/dev/null
 
 # Set the style codes in the caller's locals: empty unless stdout is a terminal,
-# NO_COLOR is unset or empty, and TERM is not dumb.
+# NO_COLOR and CI are empty, and TERM is not dumb.
 function _dot_configs_uu_style {
-  if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then
+  if [[ -t 1 && -z "${NO_COLOR:-}${CI:-}" && "${TERM:-}" != dumb ]]; then
     B=$'\e[1m' D=$'\e[2m' I=$'\e[3m' R=$'\e[0m'
     BLUE=$'\e[34m' GREEN=$'\e[32m' YELLOW=$'\e[33m' RED=$'\e[31m'
   else
@@ -89,7 +88,7 @@ function _dot_configs_uu_pull {
     print -r -- "    updated ${D}$before..$after${R}"
     local hash subject
     command git -C "$repo" --no-pager log --format='%h%x09%s' "$before..$after" | while IFS=$'\t' read -r hash subject; do
-      [[ -z "$R" ]] && { _dot_configs_uu_plain "$subject"; subject="$REPLY"; }
+      _dot_configs_uu_plain "$subject"; subject="$REPLY"
       print -r -- "      ${D}$hash${R} ${I}$subject${R}"
     done
   fi
@@ -226,41 +225,70 @@ function uu {
   fi
 }
 
-# End the open step row with its time; $1 is the step's end epoch (empty when
-# unknown) and $2 an optional mark. Both ends use one clock: the epochs when
-# both are known, else the renderer's SECONDS. A row an alert broke, or a whole
-# row (Local hook), gets the time on its own line. Uses the renderer's step_at,
-# step_seen and step_row.
-function _dot_configs_uu_step_end {
-  emulate -L zsh
-  local secs
-  if [[ -n "$1" && -n "$step_at" ]]; then
-    secs=$(( $1 - step_at ))
-  else
-    secs=$(( SECONDS - step_seen ))
-  fi
-  (( secs < 0 )) && secs=0
-  if (( step_row == 1 )); then
-    print -r -- " ${D}${secs}s${R}${2:+ $2}"
-  elif (( step_row == 2 )); then
-    print -r -- "      ${D}↳ ${secs}s${R}${2:+ $2}"
-  fi
-  step_row=0
+# Only the bottom line is transient; never move up into scrollback or hide the cursor.
+function _dot_configs_uu_erase {
+  if (( drawn )); then printf '\r\033[K'; drawn=0; fi
 }
 
-# Read install.sh output: show lines from before logging starts, plugin results,
-# ACTION REQUIRED and Error lines; collect warnings; drop the rest (it is in the
-# log). Sets the caller's warnings, logged and tail_lines.
+function _dot_configs_uu_frame {
+  (( live && !paused )) && [[ -n "$step" ]] || return 0
+  local width=${COLUMNS:-80} row glyph
+  (( width > 2 )) || { _dot_configs_uu_erase; return 0; }
+  glyph=${frames[frame]}
+  # The animated payload uses single-cell ASCII. Permanent item rows retain the
+  # full label, including Unicode; truncating arbitrary code points is not wcwidth.
+  row=" $(( SECONDS - step_seen ))s  $step${activity:+  $activity}"
+  row="${row//[^ -~]/?}"
+  row="${row:0:$((width - 2))}"
+  printf '\r\033[K%s%s%s%s' "$BLUE" "$glyph" "$R" "$row"
+  drawn=1; frame=$((frame % ${#frames} + 1)); last_tick=$SECONDS
+}
+
+function _dot_configs_uu_step_end {
+  local secs=$(( SECONDS - step_seen )) mark="${GREEN}✔" suffix=""
+  if [[ -n "$1" && -n "$step_at" ]]; then secs=$(( 10#$1 - 10#$step_at )); fi
+  (( secs < 0 )) && secs=0
+  (( attention )) && mark="${YELLOW}!"
+  if [[ "$2" == stopped ]]; then mark="${RED}✘"; suffix="${activity:+  $activity}"; fi
+  _dot_configs_uu_erase
+  printf '    %s%s %-19s %s%ss%s%s\n' "$mark" "$R" "$step" "$D" "$secs" "$R" "$suffix"
+  step='' activity='' attention=0 paused=0
+}
+
+# Read complete log records. A timed sysread (rather than a timed line read)
+# preserves partial lines across ticks and distinguishes idle input from EOF.
 function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
   local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
-  local step_at="" step_row=0 step_seen=0 now
-  local -a notes words kinds ids olds vers clis uptodate
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  local step='' step_at='' step_seen=0 now activity='' attention=0 paused=0 live=0 drawn=0
+  local buf='' chunk read_rc frame=1 last_tick=0 state label color
+  local -a notes words kinds ids olds vers clis uptodate frames read_args
+  frames=( '⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏' )
+  case "${LC_ALL:-${LC_CTYPE:-$LANG}}" in *[Uu][Tt][Ff]*8*) ;; *) frames=('|' '/' '-' '\') ;; esac
+  if [[ -t 1 && -n "$R" ]] && zmodload zsh/system 2>/dev/null; then live=1; fi
+  while :; do
+    if (( live )); then
+      while [[ "$buf" != *$'\n'* ]]; do
+        read_args=()
+        if [[ -n "$step" ]] && (( !paused )); then read_args=(-t 0.15); fi
+        sysread -i 0 -s 8192 "${read_args[@]}" chunk; read_rc=$?
+        case "$read_rc" in
+          0) buf+="$chunk" ;;
+          4) _dot_configs_uu_frame ;;
+          *) [[ -n "$buf" ]] || break 2; buf+=$'\n'; break ;;
+        esac
+      done
+      line="${buf%%$'\n'*}"; buf="${buf#*$'\n'}"
+    else
+      IFS= read -r line || [[ -n "$line" ]] || break
+    fi
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
     if [[ -n "${sync_w:-}" && -n "${sync_token:-}" && "$text" == "Step: sync $sync_token "* ]]; then
+      _dot_configs_uu_erase
+      paused=1
+      [[ "${text#Step: sync $sync_token }" == brew-tty-* ]] && paused=2
       print -u "$sync_w" -r -- "${text#Step: sync $sync_token }"
       continue
     fi
@@ -273,7 +301,7 @@ function _dot_configs_uu_render {
       continue
     fi
     # Blank lines and step markers say nothing about a failure; the step rows do.
-    if [[ -n "$text" && "$text" != "Step: "* ]]; then
+    if [[ -n "$text" && "$text" != "Step: "* && "$text" != "Item: "* ]]; then
       tail_lines+=("$text")
       (( ${#tail_lines} > 20 )) && shift tail_lines
     fi
@@ -286,28 +314,48 @@ function _dot_configs_uu_render {
         # Not install.sh's marker (hook output that only looks like one).
         [[ "$now" == *[!0-9]* ]] && continue
         rest="${rest% @*}"
-        (( step_row )) && _dot_configs_uu_step_end "$now"
-        case "$rest" in
-          done|pause) ;;
-          "Local hook")
-            # The hook is user code and may prompt on the terminal: never
-            # leave its row open.
-            printf '    %s·%s %s\n' "$D" "$R" "$rest"
-            step_at=$now step_seen=$SECONDS step_row=2 ;;
-          *)
-            printf '    %s·%s %-19s' "$D" "$R" "$rest"
-            step_at=$now step_seen=$SECONDS step_row=1 ;;
-        esac ;;
+        # Private hook output is not an install step or a source of activity.
+        [[ "$step" == 'Local hook' && "$rest" != done ]] && continue
+        [[ -n "$step" ]] && _dot_configs_uu_step_end "$now" ''
+        case "$rest" in done|pause) continue ;; esac
+        step="$rest"; step_at="$now"; step_seen=$SECONDS; frame=1; paused=0
+        [[ "$step" == 'Local hook' ]] && paused=1
+        print -r -- "    ${D}·${R} ${B}$step${R}"
+        _dot_configs_uu_frame ;;
+      "Item: "*" | "*)
+        [[ -n "$step" && "$step" != 'Local hook' ]] || continue
+        (( paused == 2 )) && paused=0
+        rest="${text#Item: }"; state="${rest%% | *}"; label="${rest#* | }"
+        [[ -n "$label" ]] || continue
+        color=$D
+        case "$state" in
+          checking|installing|updating|refreshing|running)
+            activity="$state $label"
+            if (( live )); then _dot_configs_uu_frame; continue; fi ;;
+          failed) color=$RED; attention=1; activity='' ;;
+          installed|updated|removed|fixed) color=$GREEN; activity='' ;;
+          current|ok|skipped|loaded|healthy|linked|active|merged|secure|ready) activity='' ;;
+          *) continue ;;
+        esac
+        # A plugin command's zero exit is not its version result. report_plugins
+        # supplies the actual outcome; don't print both 'ok' and 'current'.
+        if [[ "$step" == Plugins && "$state" == ok && ( "$label" == 'claude plugin '* || "$label" == 'copilot plugin '* ) ]]; then
+          _dot_configs_uu_frame; continue
+        fi
+        _dot_configs_uu_erase
+        print -r -- "      ${color}${state}${R}  $label"
+        _dot_configs_uu_frame ;;
       *"ACTION REQUIRED:"*)
-        (( step_row == 1 )) && { print; step_row=2; }
+        _dot_configs_uu_erase; attention=1
         print -r -- "${B}${YELLOW}!! ACTION REQUIRED:${R} ${B}${text#*ACTION REQUIRED: }${R}" ;;
       "Error: "*)
-        (( step_row == 1 )) && { print; step_row=2; }
+        _dot_configs_uu_erase; attention=1
         print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
       "Warning: "*)
+        attention=1
         notes+=("${text#Warning: }") ;;
       "Herdr config: "*"could not"*|"Herdr config: "*"commit or discard"*|"Herdr config: "*"kept the current checkout"*|"Herdr config: "*"not checked out"*)
-        notes+=("$text") ;;
+        attention=1; notes+=("$text") ;;
       "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*|"Plugin ok: "*)
         kind="${text#Plugin }"; kind="${kind%%:*}"
         rest="${text#*: }"
@@ -316,6 +364,16 @@ function _dot_configs_uu_render {
         id="${words[1]}"
         old="" ver="${words[2]:-}"
         [[ "$kind" == updated ]] && old="${words[2]}" ver="${words[4]}"
+        if [[ "$step" == Plugins ]]; then
+          _dot_configs_uu_erase
+          label="$cli plugin $id"; color=$D
+          case "$kind" in
+            updated) color=$GREEN; label+=" $old → $ver" ;;
+            installed) color=$GREEN; label+=" $ver" ;;
+            current) label+=" $ver" ;;
+          esac
+          print -r -- "      ${color}${kind}${R}  $label"
+        fi
         # One row per plugin result; CLIs share a row only when the result matches.
         n=0
         for (( i = 1; i <= ${#ids}; i++ )); do
@@ -327,9 +385,10 @@ function _dot_configs_uu_render {
           kinds+=("$kind") ids+=("$id") olds+=("$old") vers+=("$ver") clis+=("$cli")
         fi ;;
     esac
+    (( live && last_tick < SECONDS )) && _dot_configs_uu_frame
   done
   # Input ended inside a step: install.sh stopped there.
-  (( step_row )) && _dot_configs_uu_step_end "" "${RED}✘${R}"
+  [[ -n "$step" ]] && _dot_configs_uu_step_end "" stopped
   warnings=${#notes}
   for (( i = 1; i <= ${#ids}; i++ )); do
     if [[ "${kinds[i]}" == current ]]; then
