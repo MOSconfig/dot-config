@@ -613,6 +613,79 @@ install_rec_mountain_fonts() {
   fi
 }
 
+# Run one plugin install or update, as log_command does, and remember each one
+# that succeeds so report_plugins can print its result.
+plugin_ok=""
+plugin_cmd() {
+  local cli="$1" id
+  log_command "$@" || return
+  id="$4"
+  [ "$cli" = copilot ] && id="${id##*/}" # wakatime/copilot-cli-wakatime lists by name
+  plugin_ok="${plugin_ok}${cli}"$'\t'"${id}"$'\n'
+}
+
+# Print "cli<TAB>id<TAB>version" for each user plugin; built-in plugins ship with
+# the CLI and are never installed or updated here. A failed list prints
+# "cli<TAB>!" so report_plugins makes no version claim for that CLI.
+plugin_versions() {
+  local cli="$1" json
+  have_cmd "$cli" && have_cmd jq || return 0
+  # A failed command or an answer that is not a JSON list is a failed list; an
+  # empty list is "no plugins". A plugin without a version is listed as "?" so
+  # it never looks newly installed.
+  if ! json="$("$cli" plugin list --json 2>/dev/null)" \
+      || ! printf '%s\n' "$json" | jq -se 'length == 1 and (.[0] | type) == "array"' >/dev/null 2>&1; then
+    printf '%s\t!\n' "$cli"
+    return 0
+  fi
+  case "$cli" in
+    claude)
+      printf '%s\n' "$json" | jq -r '.[]
+        | select(.scope == "user" and (.id | endswith("@builtin") | not))
+        | "claude\t\(.id)\t\(if ((.version // "") | tostring) == "" then "?" else (.version | tostring) end)"' 2>/dev/null \
+        || printf 'claude\t!\n' ;;
+    copilot)
+      printf '%s\n' "$json" | jq -r '.[]
+        | select(.source == "installed")
+        | "copilot\t\(if (.marketplace // "") == "" then .name else "\(.name)@\(.marketplace)" end)\t\(if ((.version // "") | tostring) == "" then "?" else (.version | tostring) end)"' 2>/dev/null \
+        || printf 'copilot\t!\n' ;;
+  esac
+}
+
+# One "Plugin updated|installed|current: id version (cli)" line for each plugin
+# command that succeeded, from the versions listed before and after. When either
+# list failed for that CLI, print "Plugin ok: id (cli)" with no version claim.
+report_plugins() {
+  local before="$1" after="$2" seen="" cli id old new
+  while IFS=$'\t' read -r cli id; do
+    [ -n "$id" ] || continue
+    case "$seen" in *"|$cli $id|"*) continue ;; esac
+    seen="$seen|$cli $id|"
+    case "$before" in *"$cli"$'\t!'*) echo "Plugin ok: $id ($cli)"; continue ;; esac
+    case "$after" in *"$cli"$'\t!'*) echo "Plugin ok: $id ($cli)"; continue ;; esac
+    # Read all of the input: an early awk exit would SIGPIPE printf under pipefail.
+    old="$(awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i && v == "" { v = $3 } END { print v }' <<EOF
+$before
+EOF
+)"
+    new="$(awk -F'\t' -v c="$cli" -v i="$id" '$1 == c && $2 == i && v == "" { v = $3 } END { print v }' <<EOF
+$after
+EOF
+)"
+    if [ -z "$new" ] || [ "$new" = "?" ] || [ "$old" = "?" ]; then
+      echo "Plugin ok: $id ($cli)"
+    elif [ -z "$old" ]; then
+      echo "Plugin installed: $id $new ($cli)"
+    elif [ "$old" != "$new" ]; then
+      echo "Plugin updated: $id $old -> $new ($cli)"
+    else
+      echo "Plugin current: $id $new ($cli)"
+    fi
+  done <<EOF
+$plugin_ok
+EOF
+}
+
 ensure_copilot_wakatime_plugin() {
   local wm_cfg="${HOME}/.wakatime.cfg"
   local wm_key=""
@@ -633,10 +706,10 @@ ensure_copilot_wakatime_plugin() {
 
   plugins="$(copilot plugin list 2>/dev/null || true)"
   if printf '%s\n' "$plugins" | grep -Eq '(^|[[:space:]])copilot-cli-wakatime([[:space:]@]|$)'; then
-    log_command copilot plugin update copilot-cli-wakatime \
+    plugin_cmd copilot plugin update copilot-cli-wakatime \
       || echo "Warning: copilot-cli-wakatime plugin update failed"
   else
-    log_command copilot plugin install wakatime/copilot-cli-wakatime \
+    plugin_cmd copilot plugin install wakatime/copilot-cli-wakatime \
       || echo "Warning: copilot-cli-wakatime plugin install failed"
   fi
 }
@@ -666,10 +739,10 @@ ensure_cli_plugin() {
     if "$cli" plugin list --json 2>/dev/null | jq -e --arg cli "$cli" --arg name "$name" 'any(.[];
         (if $cli == "claude" then .id == "\($name)@\($name)" and .scope == "user"
          else .name == $name and .marketplace == $name end) and .enabled == true)' >/dev/null; then
-      log_command "$cli" plugin update "$name@$name" ${scope[@]+"${scope[@]}"} \
+      plugin_cmd "$cli" plugin update "$name@$name" ${scope[@]+"${scope[@]}"} \
         || echo "Warning: $cli $name plugin update failed"
     else
-      log_command "$cli" plugin install "$name@$name" ${scope[@]+"${scope[@]}"} \
+      plugin_cmd "$cli" plugin install "$name@$name" ${scope[@]+"${scope[@]}"} \
         || echo "Warning: $cli $name plugin install failed"
     fi
   done
@@ -691,10 +764,10 @@ ensure_mermaid_tty_plugin() {
       || { echo "Warning: claude mermaid-tty marketplace add failed"; return 0; }
   fi
   if claude plugin list --json 2>/dev/null | jq -e 'any(.[]; .id == "mermaid-tty@mermaid-tty" and .scope == "user" and .enabled == true)' >/dev/null; then
-    log_command claude plugin update mermaid-tty@mermaid-tty --scope user \
+    plugin_cmd claude plugin update mermaid-tty@mermaid-tty --scope user \
       || echo "Warning: claude mermaid-tty plugin update failed"
   else
-    log_command claude plugin install mermaid-tty@mermaid-tty --scope user --config theme=default \
+    plugin_cmd claude plugin install mermaid-tty@mermaid-tty --scope user --config theme=default \
       || echo "Warning: claude mermaid-tty plugin install failed"
   fi
   # Claude Code reports an option as not yet set until a value is saved, so save the
@@ -714,12 +787,12 @@ update_claude_plugins() {
   log_command claude plugin marketplace update \
     || echo "Warning: claude plugin marketplace update failed"
   if ! ids="$(claude plugin list --json 2>/dev/null \
-      | jq -r '.[] | select(.enabled == true and .scope == "user") | .id')"; then
+      | jq -r '.[] | select(.enabled == true and .scope == "user" and (.id | endswith("@builtin") | not)) | .id')"; then
     echo "Warning: claude plugin list failed; skipping plugin updates"
     return 0
   fi
   for id in $ids; do
-    log_command claude plugin update "$id" --scope user \
+    plugin_cmd claude plugin update "$id" --scope user \
       || echo "Warning: claude $id plugin update failed"
   done
 }
@@ -2215,6 +2288,9 @@ merge_shared_mcp "$(manifest_source_for_destination merge .config/github-copilot
 # The official Copilot plugin supersedes the old vendored WakaTime MCP.
 cleanup_legacy_wakatime_mcp
 
+# Plugin versions before and after the updates feed one result line per plugin.
+plugins_before="$(plugin_versions claude; plugin_versions copilot)"
+
 # The Copilot plugin manages its own WakaTime CLI on session start.
 ensure_copilot_wakatime_plugin
 
@@ -2230,6 +2306,7 @@ ensure_cli_plugin mux-agents D0n9X1n/mux-agents
 
 # Every other enabled Claude Code plugin.
 update_claude_plugins
+report_plugins "$plugins_before" "$(plugin_versions claude; plugin_versions copilot)"
 
 # Import Copilot's merged MCP server map into Claude Code's local state file.
 import_copilot_mcp_into_claude

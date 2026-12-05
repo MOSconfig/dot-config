@@ -2,7 +2,7 @@
 
 [English](Firefox.md) | 简体中文
 
-`uu --firefox` 或 `./install.sh --firefox` 会配置本机每个 Firefox 安装的默认 profile。它管理两样东西：一个小的 `user.js` 和 oh-my-firefox 主题。普通的 `uu` 或 `./install.sh` 不会改动 Firefox，只输出一行提示说明已跳过。已配置的 profile 保留 `user.js` 链接，因此这里提交的 pref 修改仍会在 Firefox 下次启动时生效。
+`uu --firefox` 或 `./install.sh --firefox` 会配置本机每个 Firefox 安装的默认 profile。它管理两样东西：一个小的 `user.js` 和 oh-my-firefox 主题。普通的 `uu` 或 `./install.sh` 不会改动 Firefox，只记录一行提示说明已跳过；`uu` 把这行留在安装日志中，不显示在屏幕上。已配置的 profile 保留 `user.js` 链接，因此这里提交的 pref 修改仍会在 Firefox 下次启动时生效。
 
 ## Profiles
 
