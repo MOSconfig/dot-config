@@ -9,9 +9,9 @@
   launchctl bootstrap.
 
   What the agent does once loaded:
-    - Starts `copilot-relay start` on login. install.sh writes
-      ~/.copilot-relay/config.yaml with `claudeSetup: false` so the relay
-      does not rewrite our symlinked ~/.claude/settings.json.
+    - Starts `copilot-relay start` on login. ~/.copilot-relay/config.yaml
+      links to config/copilot-relay/config.yaml; `copilot-relay setup`
+      writes the linked picker rows, so commit what it writes.
     - Re-spawns it if it crashes (KeepAlive throttled to one restart per 10s).
     - Listens on http://127.0.0.1:4142 — Claude Code reads this from
       ANTHROPIC_BASE_URL in ~/.claude/settings.json.

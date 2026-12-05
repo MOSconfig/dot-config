@@ -55,14 +55,14 @@ Keep provider metrics different: Claude shows cost; Copilot shows premium reques
 
 ### Models
 
-Claude has two final choices: Opus 5.5 and GPT-6.2 Astra.
+The `/model` picker lists four relay models: GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon.
 
-- Claude Code defaults to native `claude-opus-5-5[1m]` with `xhigh` effort. Keep settings, `claude`/`cc` launch flags, and the status-line effort fallback aligned.
-- Sonnet, Haiku, and small-fast call `gpt-6.2-astra[1m]` directly. No Claude Sonnet or Haiku id remains in Claude settings.
-- Opus names route to `opusModel`, using upstream `claude-opus-5.5` without a context suffix. Every other name routes to `gptModel` (`gpt-6.2-astra`).
+- `ANTHROPIC_MODEL` and the `claude`/`cc` launch flags start native `claude-opus-5-5[1m]` at `xhigh`. Keep them and the status-line effort fallback aligned.
+- The saved `model` is `gpt-6.2-astra[1m]`; saved `modelSettings` efforts are `high`.
+- Sonnet, Haiku, and small-fast call `gpt-6.2-astra[1m]` directly. No model selector (`env` model ids, `model`, picker rows) names a Claude Sonnet or Haiku id; the saved `modelSettings.claude-sonnet-5` effort stays.
+- copilot-relay 0.9.1 reads one ordered `models:` list (`gpt-6.2-astra`, `claude-opus-5.5`, `grok-4.7`, `gemini-4-neon`); the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`.
 - Relay `thinkEffort` falls back to `xhigh`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.
-- Keep `[1m]` on every Claude-facing default.
-- `modelPicker` replaces the built-in `/model` list with `Opus 5.5 (1M context)` (`opus[1m]`) and `GPT-6.2 Astra (1M context)` (`gpt-6.2-astra[1m]`, `behavesAs: claude-sonnet-5`). Claude Code always adds Default, which stays Opus. Do not add `availableModels`.
+- `copilot-relay setup` writes the picker rows, their "Via Copilot Relay" price descriptions, and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. Local config wins: commit what it writes. Do not add `availableModels`.
 
 Keep Opus native. Never point Opus at GPT.
 
