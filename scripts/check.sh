@@ -37,13 +37,15 @@ run_statusline_smoke() {
   for script in config/claude/statusline.sh config/copilot/statusline.sh; do
     out="$(printf '{"cost":{"total_lines_added":12,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
-    case "$out" in *"Diff +12"*) ;; *) echo "$script: Diff should show +12: $out" >&2; return 1 ;; esac
-    # Check the Diff item only: a branch such as relay-0.9 or a path also holds "-0".
-    diff_item="${out#*Diff }"; diff_item="${diff_item%%│*}"
-    case "$diff_item" in *-0*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;; esac
+    # Read only the Diff item's own counts: a branch or path may hold "-0" or "Diff".
+    diff_item="$(printf '%s\n' "$out" | grep -Eo 'Diff( [+-][0-9]+)+' || true)"
+    [ "$diff_item" = "Diff +12" ] || { echo "$script: Diff should show only +12: $out" >&2; return 1; }
     out="$(printf '{"cost":{"total_lines_added":0,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
-    case "$out" in *Diff*) echo "$script: Diff should hide when both are 0: $out" >&2; return 1 ;; esac
+    if printf '%s\n' "$out" | grep -Eq 'Diff [+-][0-9]'; then
+      echo "$script: Diff should hide when both are 0: $out" >&2
+      return 1
+    fi
   done
   echo "statusline diff ok"
 }
@@ -437,14 +439,16 @@ run_model_default_smoke() {
   # Relay 0.9.1: one ordered models: list (the first is the default). The
   # gptModel/opusModel slots and the claudeSetup/codexSetup switches are gone;
   # the relay migrates them and writes client config only through setup.
-  # Like the relay, skip blank and comment lines inside the list.
+  # Like the relay, skip blank and comment lines inside the list, and require one
+  # item indent (the relay rejects mixed indentation).
+  [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {match($0, /^ */); print RLENGTH; next} {on=0}' config/copilot-relay/config.yaml | sort -u | paste -sd, -)" = 2 ]
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {sub(/^ *- +/, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
     = "gpt-6.2-astra,claude-opus-5.5,grok-4.7,gemini-4-neon" ]
   if grep -Eiq '^[[:space:]]*(gpt_?model|opus_?model|claude_?setup|codex_?setup)[[:space:]]*:' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
     return 1
   fi
-  if grep -Eiq '^#.*(gptModel|opusModel|claudeSetup|codexSetup|on start|non-Opus requests|requests containing "opus"|Codex is not used)' config/copilot-relay/config.yaml; then
+  if grep -Eiq '^[[:space:]]*#.*(gptModel|opusModel|claudeSetup|codexSetup|on start|non-Opus requests|requests containing "opus"|Codex is not used)' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a comment for a removed key" >&2
     return 1
   fi
