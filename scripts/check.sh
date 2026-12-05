@@ -3141,6 +3141,9 @@ Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
       # An empty or non-list answer is a failed list.
       [ "$(CHECK_PLUGINS='' plugin_versions claude)" = "$(printf 'claude\t!')" ]
       [ "$(CHECK_PLUGINS='{}' plugin_versions copilot)" = "$(printf 'copilot\t!')" ]
+      # More than one JSON document is not one list, even when the last is a list.
+      [ "$(CHECK_PLUGINS='{"error":"x"}
+[]' plugin_versions claude)" = "$(printf 'claude\t!')" ]
       # A failed list makes no version claim for that CLI.
       [ "$(CHECK_FAIL='plugin list --json' plugin_versions claude)" = "$(printf 'claude\t!')" ]
       plugin_ok="$(printf 'claude\tp@m')"$'\n'

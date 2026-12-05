@@ -634,7 +634,7 @@ plugin_versions() {
   # empty list is "no plugins". A plugin without a version is listed as "?" so
   # it never looks newly installed.
   if ! json="$("$cli" plugin list --json 2>/dev/null)" \
-      || ! printf '%s\n' "$json" | jq -e 'type == "array"' >/dev/null 2>&1; then
+      || ! printf '%s\n' "$json" | jq -se 'length == 1 and (.[0] | type) == "array"' >/dev/null 2>&1; then
     printf '%s\t!\n' "$cli"
     return 0
   fi
