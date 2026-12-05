@@ -27,15 +27,15 @@ The first Claude Code launch asks if the custom `dummy` API key is allowed. Choo
 The tracked default is:
 
 ```text
-Claude-facing name: claude-opus-5-5[1m]
-Saved picker model: gpt-6.2-astra[1m]
+Claude-facing name: gemini-4-neon[1m]
+Saved picker model: gemini-4-neon[1m]
 Saved Opus effort:  high
 Launcher effort:    xhigh
-Relay match:        Claude family opus
-Upstream model:     claude-opus-5.5
+Relay match:        exact id gemini-4-neon
+Upstream model:     gemini-4-neon
 ```
 
-`ANTHROPIC_MODEL` beats the saved `model` setting at startup, so a plain `claude` start, `claude`, and `cc` all open native Opus 5.5. The saved `gpt-6.2-astra[1m]` is the first picker row, which `copilot-relay setup` writes there; a `/model` pick also replaces it. It applies when you choose it in `/model`. The client spelling uses hyphens; the Copilot upstream ID uses a dot. Do not interchange them.
+`ANTHROPIC_MODEL` beats the saved `model` setting at startup, so a plain `claude` start, `claude`, and `cc` all open Gemini 4 Neon (`gemini-4-neon[1m]`). The saved `model` stays on one of the picker rows (`gemini-4-neon[1m]` locally; `copilot-relay setup` writes the first picker row, and a `/model` pick replaces it). For Opus 5.5, the client spelling uses hyphens (`claude-opus-5-5[1m]`) while the Copilot upstream ID uses a dot (`claude-opus-5.5`). Do not interchange them.
 
 copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
@@ -44,17 +44,17 @@ copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/co
 | 1 (default) | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`; also Fable |
 | 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]`; also Opus |
 | 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7`; also Haiku, small-fast |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also Sonnet |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also default (`ANTHROPIC_MODEL`) and Sonnet |
 
 The relay matches the exact id first (ignoring `[1m]` and case), then a Claude family name such as `opus`. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
-The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high`; the launchers and status-line effort fallback use `xhigh`. The relay's fallback in `config/copilot-relay/config.yaml` is `xhigh`.
+The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (no `gemini-4-neon` entry is saved and no top-level `effortLevel` is set); the launchers pass `--effort xhigh`, the status-line fallback uses `xhigh`, and the relay's `thinkEffort: xhigh` fallback applies when a settings-only start omits effort.
 
-The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`xhigh`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
+Claude Code accepts `gemini-4-neon[1m]` in `ANTHROPIC_MODEL` and `--model` with 1M context accounting, and still recognizes the native Opus 5.5 identity (since 2.1.281) for the Opus alias. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`xhigh`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
 Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers agree on native Opus 5.5. Fable calls GPT-6.2 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call Grok 4.7 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
+`ANTHROPIC_MODEL` and both launchers agree on `gemini-4-neon[1m]`. `ANTHROPIC_DEFAULT_OPUS_MODEL` keeps Opus native (`claude-opus-5-5[1m]`); Fable calls GPT-6.2 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call Grok 4.7 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
 
 [Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
 
@@ -66,13 +66,13 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
-| `ANTHROPIC_MODEL` | `claude-opus-5-5[1m]` |
+| `ANTHROPIC_MODEL` | `gemini-4-neon[1m]` |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5-5[1m]`; resolves the native Opus alias |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.2-astra[1m]`; resolves the Fable alias |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `grok-4.7`; resolves the Haiku alias |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `grok-4.7`; aligned with the Haiku alias |
-| `model` | `gpt-6.2-astra[1m]`; the first picker row, written by `copilot-relay setup` or a `/model` pick. `ANTHROPIC_MODEL` wins at startup |
+| `model` | one of the picker rows (`gemini-4-neon[1m]` locally, or the first row after `copilot-relay setup`); `ANTHROPIC_MODEL` wins at startup |
 | `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`; GPT-6.2 Astra's saved effort preference |
@@ -108,7 +108,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | Grok 4.7 (500K context) | `grok-4.7` | Via Copilot Relay · $2 input / $6 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code always adds a **Default** row; it follows `ANTHROPIC_MODEL`, so it resolves to Opus 5.5 and cannot be hidden. No row sets `behavesAs`.
+`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code always adds a **Default** row; it follows `ANTHROPIC_MODEL`, so it resolves to Gemini 4 Neon and cannot be hidden. No row sets `behavesAs`.
 
 The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. A later `setup` refreshes stamped rows and keeps a description you edited. This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later.
 
@@ -145,7 +145,7 @@ After a PR merges, the global rules require local cleanup before the task is cal
 
 ```text
 --permission-mode bypassPermissions
---model claude-opus-5-5[1m]
+--model gemini-4-neon[1m]
 --effort xhigh
 ```
 
