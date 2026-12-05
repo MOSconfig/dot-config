@@ -38,8 +38,9 @@ run_statusline_smoke() {
     out="$(printf '{"cost":{"total_lines_added":12,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
     case "$out" in *"Diff +12"*) ;; *) echo "$script: Diff should show +12: $out" >&2; return 1 ;; esac
-    # Match inside the Diff item only: a branch such as relay-0.9 also holds "-0".
-    case "$out" in *"Diff +12 -0"*|*"Diff -0"*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;; esac
+    # Check the Diff item only: a branch such as relay-0.9 or a path also holds "-0".
+    diff_item="${out#*Diff }"; diff_item="${diff_item%%│*}"
+    case "$diff_item" in *-0*) echo "$script: Diff should hide a zero part: $out" >&2; return 1 ;; esac
     out="$(printf '{"cost":{"total_lines_added":0,"total_lines_removed":0}}' |
       CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1 bash "$script")"
     case "$out" in *Diff*) echo "$script: Diff should hide when both are 0: $out" >&2; return 1 ;; esac
@@ -377,7 +378,7 @@ run_model_default_smoke() {
           ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
-    (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("^[0-9a-f]{64}( [0-9a-f]{64})*$")) and
+    (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
     (has("availableModels") | not) and
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5-5[1m]" and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gpt-6.2-astra[1m]" and
@@ -436,13 +437,14 @@ run_model_default_smoke() {
   # Relay 0.9.1: one ordered models: list (the first is the default). The
   # gptModel/opusModel slots and the claudeSetup/codexSetup switches are gone;
   # the relay migrates them and writes client config only through setup.
-  [ "$(awk '/^models:/ {on=1; next} on && /^  - / {sub(/^  - /, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
+  # Like the relay, skip blank and comment lines inside the list.
+  [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {sub(/^ *- +/, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
     = "gpt-6.2-astra,claude-opus-5.5,grok-4.7,gemini-4-neon" ]
-  if grep -Eq '^(gptModel|opusModel|claudeSetup|codexSetup):' config/copilot-relay/config.yaml; then
+  if grep -Eiq '^[[:space:]]*(gpt_?model|opus_?model|claude_?setup|codex_?setup)[[:space:]]*:' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
     return 1
   fi
-  if grep -Eiq '^#.*(gptModel|opusModel|claudeSetup|codexSetup|on start)' config/copilot-relay/config.yaml; then
+  if grep -Eiq '^#.*(gptModel|opusModel|claudeSetup|codexSetup|on start|non-Opus requests|requests containing "opus"|Codex is not used)' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a comment for a removed key" >&2
     return 1
   fi

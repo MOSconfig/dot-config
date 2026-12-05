@@ -35,7 +35,7 @@ Relay 匹配：    Claude 家族 opus
 上游模型：      claude-opus-5.5
 ```
 
-启动时 `ANTHROPIC_MODEL` 优先于保存的 `model` 设置，所以直接启动 `claude`、`claude` wrapper 和 `cc` 都打开原生 Opus 5.5。保存的 `gpt-6.2-astra[1m]` 是上次 `/model` 的选择，再次选它时才生效。客户端拼写使用连字符，Copilot 上游 ID 使用小数点，两者不要混用。
+启动时 `ANTHROPIC_MODEL` 优先于保存的 `model` 设置，所以直接启动 `claude`、`claude` wrapper 和 `cc` 都打开原生 Opus 5.5。保存的 `gpt-6.2-astra[1m]` 是选择器第一行，由 `copilot-relay setup` 写入；在 `/model` 中选择也会替换它。在 `/model` 中选中它时才生效。客户端拼写使用连字符，Copilot 上游 ID 使用小数点，两者不要混用。
 
 copilot-relay 0.9.1 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
 
@@ -71,7 +71,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `gpt-6.2-astra[1m]` |
-| `model` | `gpt-6.2-astra[1m]`；上次 `/model` 的选择。启动时 `ANTHROPIC_MODEL` 优先 |
+| `model` | `gpt-6.2-astra[1m]`；选择器第一行，由 `copilot-relay setup` 或 `/model` 选择写入。启动时 `ANTHROPIC_MODEL` 优先 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`；GPT-6.2 Astra 保存的 effort 偏好 |

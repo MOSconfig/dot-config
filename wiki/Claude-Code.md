@@ -35,7 +35,7 @@ Relay match:        Claude family opus
 Upstream model:     claude-opus-5.5
 ```
 
-`ANTHROPIC_MODEL` beats the saved `model` setting at startup, so a plain `claude` start, `claude`, and `cc` all open native Opus 5.5. The saved `gpt-6.2-astra[1m]` is the last `/model` pick and applies after you choose it again. The client spelling uses hyphens; the Copilot upstream ID uses a dot. Do not interchange them.
+`ANTHROPIC_MODEL` beats the saved `model` setting at startup, so a plain `claude` start, `claude`, and `cc` all open native Opus 5.5. The saved `gpt-6.2-astra[1m]` is the first picker row, which `copilot-relay setup` writes there; a `/model` pick also replaces it. It applies when you choose it in `/model`. The client spelling uses hyphens; the Copilot upstream ID uses a dot. Do not interchange them.
 
 copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
@@ -71,7 +71,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `gpt-6.2-astra[1m]` |
-| `model` | `gpt-6.2-astra[1m]`; the last `/model` pick. `ANTHROPIC_MODEL` wins at startup |
+| `model` | `gpt-6.2-astra[1m]`; the first picker row, written by `copilot-relay setup` or a `/model` pick. `ANTHROPIC_MODEL` wins at startup |
 | `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`; GPT-6.2 Astra's saved effort preference |

@@ -93,13 +93,15 @@ Auth and logs stay local under `~/.copilot-relay/`.
 
 ### Claude app
 
-The Claude app (third-party mode, `~/Library/Application Support/Claude-3p/`) uses the relay as its gateway, with model discovery off and the compatible models from `models:` listed by id. copilot-relay 0.9.1 retired the old `claude-sonnet-relay` and `claude-opus-relay` routes: a request to one fails and asks you to run setup again. Re-run the command below after changing `models:`.
+The Claude app (third-party mode, `~/Library/Application Support/Claude-3p/`) uses the relay as its gateway, with model discovery off and the compatible models from `models:` listed by id. copilot-relay 0.9.1 retired the old `claude-sonnet-relay` and `claude-opus-relay` routes: a request to one fails and asks you to run setup again. Re-run the steps below after changing `models:`.
 
-That config is not tracked here: it holds the gateway key and a per-machine file name. Restore it from the relay's settings instead. Quit the app first, because it rewrites these files while it runs:
+That config is not tracked here: it holds the gateway key and a per-machine file name. Restore it from the relay's settings instead:
 
 ```sh
 copilot-relay setup claude-code-app
 ```
+
+The command only writes a private import file and prints its path. In the Claude app, choose **Import configuration**, pick that file, then **Apply Changes** and **Relaunch now**. Delete the file afterwards: it holds the gateway key.
 
 ## launchd files
 

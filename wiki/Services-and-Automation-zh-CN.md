@@ -93,13 +93,15 @@ npx copilot-relay auth
 
 ### Claude app
 
-Claude app（第三方模式，`~/Library/Application Support/Claude-3p/`）把 relay 用作网关，关闭模型发现，并按 ID 列出 `models:` 中兼容的模型。copilot-relay 0.9.1 已停用旧的 `claude-sonnet-relay` 和 `claude-opus-relay` 路由：请求它们会失败，并提示重新运行 setup。修改 `models:` 后请重新运行下面的命令。
+Claude app（第三方模式，`~/Library/Application Support/Claude-3p/`）把 relay 用作网关，关闭模型发现，并按 ID 列出 `models:` 中兼容的模型。copilot-relay 0.9.1 已停用旧的 `claude-sonnet-relay` 和 `claude-opus-relay` 路由：请求它们会失败，并提示重新运行 setup。修改 `models:` 后请重新执行下面的步骤。
 
-这份配置不在本仓库中跟踪：它包含网关密钥和按机器生成的文件名。请改用 relay 的设置来恢复。先退出 app，因为它运行时会重写这些文件：
+这份配置不在本仓库中跟踪：它包含网关密钥和按机器生成的文件名。请改用 relay 的设置来恢复：
 
 ```sh
 copilot-relay setup claude-code-app
 ```
+
+这条命令只会写出一个私有导入文件并打印其路径。在 Claude app 中选择 **Import configuration**，选中该文件，然后点 **Apply Changes** 和 **Relaunch now**。导入后删除该文件：它包含网关密钥。
 
 ## launchd 文件
 
