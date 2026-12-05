@@ -84,15 +84,29 @@ install_step() {
 # Wait until uu's renderer has printed everything queued before this point, so a
 # direct /dev/tty prompt cannot land on an open step row or ahead of an alert.
 # Writes to stderr (same logging pipe even inside $(...)); no-op outside uu.
-# Returns 1 on timeout or EOF so callers skip /dev/tty prompts instead of
-# printing them out of order.
+# Returns 1 when rendered without a sync channel, or on timeout/EOF, so callers
+# skip /dev/tty prompts instead of printing them out of order.
 uu_sync_seq=0
 uu_sync() {
-  local id ack="" timeout="${DOT_CONFIGS_UU_SYNC_TIMEOUT:-60}" deadline rem
-  [ -n "${DOT_CONFIGS_UU_SYNC_FD:-}" ] && [ -n "${DOT_CONFIGS_UU_SYNC_TOKEN:-}" ] || return 0
-  case "$DOT_CONFIGS_UU_SYNC_FD" in *[!0-9]*) return 0 ;; esac
-  [ "$DOT_CONFIGS_UU_SYNC_FD" -ge 3 ] 2>/dev/null || return 0
-  case "$timeout" in ""|*[!0-9]*|0) timeout=60 ;; esac
+  local id ack="" fd="${DOT_CONFIGS_UU_SYNC_FD:-}" timeout="${DOT_CONFIGS_UU_SYNC_TIMEOUT:-60}" deadline rem
+  if [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ]; then
+    [ -n "$fd" ] && [ -n "${DOT_CONFIGS_UU_SYNC_TOKEN:-}" ] || return 1
+  else
+    [ -n "$fd" ] && [ -n "${DOT_CONFIGS_UU_SYNC_TOKEN:-}" ] || return 0
+  fi
+  case "$fd" in
+    *[!0-9]*)
+      if [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ]; then return 1; fi
+      return 0 ;;
+  esac
+  fd="${fd#"${fd%%[!0]*}"}"
+  if [ -z "$fd" ] || [ "$fd" -lt 3 ] 2>/dev/null; then
+    if [ "${DOT_CONFIGS_UU_RENDER:-0}" = 1 ]; then return 1; fi
+    return 0
+  fi
+  case "$timeout" in ""|*[!0-9]*) timeout=60 ;; esac
+  timeout="${timeout#"${timeout%%[!0]*}"}"
+  [ -n "$timeout" ] || timeout=60
   uu_sync_seq=$((uu_sync_seq + 1))
   id="${1:-sync}-$$-${uu_sync_seq}-${RANDOM:-0}"
   printf '\nStep: sync %s %s\n' "$DOT_CONFIGS_UU_SYNC_TOKEN" "$id" >&2
@@ -100,7 +114,7 @@ uu_sync() {
   while :; do
     rem=$((deadline - SECONDS))
     [ "$rem" -gt 0 ] || return 1
-    IFS= read -r -t "$rem" -u "$DOT_CONFIGS_UU_SYNC_FD" ack 2>/dev/null || return 1
+    IFS= read -r -t "$rem" -u "$fd" ack 2>/dev/null || return 1
     [ "$ack" = "$id" ] && return 0
   done
 }
@@ -443,7 +457,7 @@ prompt_wakatime_api_key() {
   action_required "WakaTime API key missing. Enter it twice on the terminal; input is hidden and not written to the install log."
   while [ "$attempt" -le 3 ]; do
     if ! uu_sync wakatime; then
-      action_required "WakaTime API key prompt skipped: terminal sync timed out. Create ~/.wakatime.cfg, then re-run install.sh."
+      action_required "WakaTime API key prompt skipped: terminal sync did not complete. Create ~/.wakatime.cfg, then re-run install.sh."
       return 1
     fi
     printf '%s%sWakaTime API key:%s ' "$RED" "$BOLD" "$RESET" >/dev/tty
@@ -1723,11 +1737,14 @@ run_local_install_hook() {
   [ -f "${local_root}/install.sh" ] || return 0
   echo "Local install hook: ${local_root}/install.sh"
   (
-    case "${DOT_CONFIGS_UU_SYNC_FD:-}" in
+    sync_fd="${DOT_CONFIGS_UU_SYNC_FD:-}"
+    case "$sync_fd" in
       ""|*[!0-9]*) ;;
-      *) [ "$DOT_CONFIGS_UU_SYNC_FD" -ge 3 ] 2>/dev/null && eval "exec ${DOT_CONFIGS_UU_SYNC_FD}>&-" 2>/dev/null || true ;;
+      *)
+        sync_fd="${sync_fd#"${sync_fd%%[!0]*}"}"
+        [ -n "$sync_fd" ] && [ "$sync_fd" -ge 3 ] 2>/dev/null && eval "exec ${sync_fd}<&-" 2>/dev/null || true ;;
     esac
-    unset DOT_CONFIGS_UU_SYNC_FD DOT_CONFIGS_UU_SYNC_TOKEN
+    unset DOT_CONFIGS_UU_RENDER DOT_CONFIGS_UU_SYNC_FD DOT_CONFIGS_UU_SYNC_TOKEN
     cd "$local_root" && DOT_CONFIGS_LOCAL="$local_root" bash ./install.sh
   ) ||
     echo "Warning: local install hook failed (exit $?); continuing"
@@ -2414,7 +2431,7 @@ if [ -f "${local_root}/install.sh" ]; then
   if uu_sync local-hook; then
     run_local_install_hook
   else
-    echo "Warning: local install hook skipped: terminal sync timed out; rerun ./install.sh directly" >&2
+    echo "Warning: local install hook skipped: terminal sync did not complete; rerun ./install.sh directly" >&2
   fi
 fi
 install_step "done"

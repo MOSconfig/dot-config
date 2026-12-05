@@ -154,7 +154,7 @@ function uu {
   if [[ "$OSTYPE" == darwin* ]] && ! whence -p brew >/dev/null \
       && [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
     # First run: Homebrew's installer may prompt on stdout, so show it all.
-    (cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="" DOT_CONFIGS_UU_SYNC_TOKEN="" ./install.sh "$@")
+    (cd "$repo" && DOT_CONFIGS_UU_RENDER=0 DOT_CONFIGS_UU_SYNC_FD="" DOT_CONFIGS_UU_SYNC_TOKEN="" ./install.sh "$@")
     rc=$?
     logged=0
   else
@@ -186,12 +186,24 @@ function uu {
     fi
     (
       [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
-      cd "$repo" && DOT_CONFIGS_UU_SYNC_FD="$sync_r" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@"
-    ) 2>&1 | _dot_configs_uu_render
+      cd "$repo" && DOT_CONFIGS_UU_RENDER=1 DOT_CONFIGS_UU_SYNC_FD="$sync_r" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@"
+    ) 2>&1 | {
+      _dot_configs_uu_render
+      # Close sync_w as soon as the renderer exits so install.sh gets EOF
+      # immediately instead of waiting out the sync timeout.
+      if [[ -n "$sync_w" ]]; then
+        { exec {sync_w}>&-; } 2>/dev/null
+        sync_w=""
+      fi
+    }
     rc=${pipestatus[1]}
     if [[ -n "$sync_r" ]]; then
-      { exec {sync_r}<&-; exec {sync_w}>&-; } 2>/dev/null
-      sync_r="" sync_w=""
+      { exec {sync_r}<&-; } 2>/dev/null
+      sync_r=""
+    fi
+    if [[ -n "$sync_w" ]]; then
+      { exec {sync_w}>&-; } 2>/dev/null
+      sync_w=""
     fi
   fi
 

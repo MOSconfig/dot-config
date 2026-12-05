@@ -3284,7 +3284,7 @@ try:
         f.write(
             "#!/bin/bash\n"
             "set -euo pipefail\n"
-            f'DOT_CONFIGS_INSTALL_LOG="{log_path}"\n'
+            f'DOT_CONFIGS_INSTALL_LOG="${{DOT_CONFIGS_INSTALL_LOG:-{log_path}}}"\n'
             f'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"\n'
             "setup_logging\n"
             'install_step "Links and themes"\n'
@@ -3298,7 +3298,7 @@ try:
             'if uu_sync local-hook; then\n'
             '  run_local_install_hook\n'
             'else\n'
-            '  echo "Warning: local install hook skipped: terminal sync timed out; rerun ./install.sh directly" >&2\n'
+            '  echo "Warning: local install hook skipped: terminal sync did not complete; rerun ./install.sh directly" >&2\n'
             'fi\n'
             'install_step "done"\n'
         )
@@ -3455,11 +3455,115 @@ try:
     tout = tbuf.decode("utf-8", "replace")
     assert "WakaTime API key:" not in tout, f"prompted despite sync timeout: {tout!r}"
     assert "Hook confirm:" not in tout, f"ran hook despite sync timeout: {tout!r}"
-    assert "WakaTime API key prompt skipped: terminal sync timed out." in tout, tout
-    assert "Warning: local install hook skipped: terminal sync timed out" in tout, tout
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in tout, tout
+    assert "Warning: local install hook skipped: terminal sync did not complete" in tout, tout
 
-    # Immediate EOF: closing the write end unblocks uu_sync immediately instead
-    # of waiting for the 30s timeout.
+    # Fail-closed when mkfifo fails: rendered path still suppresses /dev/tty prompts.
+    bad_bin = os.path.join(tmp, "bad-bin")
+    os.makedirs(bad_bin, exist_ok=True)
+    bad_mkfifo = os.path.join(bad_bin, "mkfifo")
+    with open(bad_mkfifo, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\nexit 1\n")
+    os.chmod(bad_mkfifo, 0o755)
+    mkfifo_harness = os.path.join(tmp, "mkfifo-fail.zsh")
+    mkfifo_log = os.path.join(tmp, "mkfifo-fail.log")
+    with open(mkfifo_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'export PATH="{bad_bin}:$PATH"\n'
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            'functions[_orig_render]=$functions[_dot_configs_uu_render]\n'
+            '_dot_configs_uu_render() { sleep 1; _orig_render; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{mkfifo_log}" NO_COLOR=1 uu\n'
+        )
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", mkfifo_harness])
+    mbuf = b""
+    mstatus = None
+    mdeadline = time.time() + 15
+    while time.time() < mdeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            mbuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                mstatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, mstatus = os.waitpid(pid, 0)
+        raise SystemExit("uu mkfifo-fail test hung")
+    if mstatus is None:
+        _, mstatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    mout = mbuf.decode("utf-8", "replace")
+    assert "WakaTime API key:" not in mout, f"prompted despite mkfifo failure: {mout!r}"
+    assert "Hook confirm:" not in mout, f"ran hook despite mkfifo failure: {mout!r}"
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in mout, mout
+    assert "local install hook skipped: terminal sync did not complete" in mout, mout
+
+    # Immediate EOF on early renderer return through real uu pipeline:
+    # uu closes sync_w when _dot_configs_uu_render returns so install.sh does
+    # not wait out DOT_CONFIGS_UU_SYNC_TIMEOUT=10.
+    early_harness = os.path.join(tmp, "early-exit.zsh")
+    early_log = os.path.join(tmp, "early-exit.log")
+    with open(early_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            '_dot_configs_uu_render() { local l; while IFS= read -r l; do [[ "$l" == *"Step: sync "* ]] && return 0; done; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{early_log}" '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=10 NO_COLOR=1 uu\n'
+        )
+    t0 = time.time()
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", early_harness])
+    ebuf = b""
+    estatus = None
+    edeadline = time.time() + 15
+    while time.time() < edeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            ebuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                estatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, estatus = os.waitpid(pid, 0)
+        raise SystemExit("uu early-exit EOF test hung")
+    if estatus is None:
+        _, estatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    dt = time.time() - t0
+    assert dt < 4, f"uu waited {dt:.2f}s instead of closing sync_w on renderer exit"
+    early_text = open(early_log, encoding="utf-8").read()
+    assert "WakaTime API key:" not in ebuf.decode("utf-8", "replace"), ebuf
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in early_text, early_text
+
+    # Leading-zero timeout (e.g. 08) must not trigger Bash 3.2 octal errors
+    # under set -euo pipefail.
     r_fd, w_fd = os.pipe()
     os.set_inheritable(r_fd, True)
     os.close(w_fd)
@@ -3469,7 +3573,9 @@ try:
             "/bin/bash",
             "-c",
             f'set -euo pipefail; DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"; '
-            f'DOT_CONFIGS_UU_SYNC_FD={r_fd} DOT_CONFIGS_UU_SYNC_TOKEN=tok DOT_CONFIGS_UU_SYNC_TIMEOUT=30 uu_sync eof',
+            f'if DOT_CONFIGS_UU_RENDER=1 DOT_CONFIGS_UU_SYNC_FD={r_fd} DOT_CONFIGS_UU_SYNC_TOKEN=tok '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=08 uu_sync local-hook; then echo unexpected; else echo branch_ok; fi; '
+            'echo reached_done',
         ],
         pass_fds=(r_fd,),
         capture_output=True,
@@ -3477,7 +3583,8 @@ try:
         timeout=10,
     )
     os.close(r_fd)
-    assert eof_res.returncode == 1, eof_res
+    assert eof_res.returncode == 0, eof_res
+    assert "branch_ok" in eof_res.stdout and "reached_done" in eof_res.stdout, eof_res.stdout
     assert time.time() - t0 < 5, "uu_sync did not exit promptly on EOF"
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
