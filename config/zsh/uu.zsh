@@ -180,12 +180,19 @@ function uu {
   fi
 }
 
-# End the open step row with its time; $1 is the time now and $2 an optional
-# mark. A row an alert broke gets the time on its own line. Uses the
-# renderer's step_name, step_at and step_row.
+# End the open step row with its time; $1 is the step's end epoch (empty when
+# unknown) and $2 an optional mark. Both ends use one clock: the epochs when
+# both are known, else the renderer's SECONDS. A row an alert broke, or a whole
+# row (Local hook), gets the time on its own line. Uses the renderer's step_at,
+# step_seen and step_row.
 function _dot_configs_uu_step_end {
   emulate -L zsh
-  local secs=$(( $1 - step_at ))
+  local secs
+  if [[ -n "$1" && -n "$step_at" ]]; then
+    secs=$(( $1 - step_at ))
+  else
+    secs=$(( SECONDS - step_seen ))
+  fi
   (( secs < 0 )) && secs=0
   if (( step_row == 1 )); then
     print -r -- " ${D}${secs}s${R}${2:+ $2}"
@@ -202,7 +209,7 @@ function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
   local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
-  local step_name="" step_at=0 step_row=0 step_seen=0 now
+  local step_at="" step_row=0 step_seen=0 now
   local -a notes words kinds ids olds vers clis uptodate
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
@@ -221,17 +228,26 @@ function _dot_configs_uu_render {
       (( ${#tail_lines} > 20 )) && shift tail_lines
     fi
     case "$text" in
-      "Step: "*)
-        # "Step: <name> @<epoch>": close the open row, then open the next.
+      "Step: "*" @"|"Step: "*" @"[0-9]*)
+        # install.sh's "Step: <name> @<epoch>" (the epoch is empty if date
+        # failed). Close the open row; "pause" and "done" open none.
         rest="${text#Step: }"
         now="${rest##* @}"
-        [[ "$rest" == *" @"* && -n "$now" && "$now" != *[!0-9]* ]] || now=$SECONDS
+        # Not install.sh's marker (hook output that only looks like one).
+        [[ "$now" == *[!0-9]* ]] && continue
         rest="${rest% @*}"
         (( step_row )) && _dot_configs_uu_step_end "$now"
-        if [[ "$rest" != done ]]; then
-          printf '    %s·%s %-19s' "$D" "$R" "$rest"
-          step_name="$rest" step_at=$now step_row=1 step_seen=$SECONDS
-        fi ;;
+        case "$rest" in
+          done|pause) ;;
+          "Local hook")
+            # The hook is user code and may prompt on the terminal: never
+            # leave its row open.
+            printf '    %s·%s %s\n' "$D" "$R" "$rest"
+            step_at=$now step_seen=$SECONDS step_row=2 ;;
+          *)
+            printf '    %s·%s %-19s' "$D" "$R" "$rest"
+            step_at=$now step_seen=$SECONDS step_row=1 ;;
+        esac ;;
       *"ACTION REQUIRED:"*)
         (( step_row == 1 )) && { print; step_row=2; }
         print -r -- "${B}${YELLOW}!! ACTION REQUIRED:${R} ${B}${text#*ACTION REQUIRED: }${R}" ;;
@@ -263,7 +279,7 @@ function _dot_configs_uu_render {
     esac
   done
   # Input ended inside a step: install.sh stopped there.
-  (( step_row )) && _dot_configs_uu_step_end "$(( step_at + SECONDS - step_seen ))" "${RED}✘${R}"
+  (( step_row )) && _dot_configs_uu_step_end "" "${RED}✘${R}"
   warnings=${#notes}
   for (( i = 1; i <= ${#ids}; i++ )); do
     if [[ "${kinds[i]}" == current ]]; then

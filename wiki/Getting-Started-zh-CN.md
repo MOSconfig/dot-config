@@ -92,7 +92,7 @@ uu
 
 `uu` 把本检出 fast-forward 到它的 upstream 分支，然后运行 `./install.sh`。它可在任意目录运行，支持 Apple silicon 和 Intel Mac。参数会传给 `install.sh`。`uu --firefox` 还会配置 Firefox，普通的 `uu` 会跳过它；见 [Firefox](Firefox-zh-CN.md)。环境变量同样可用，例如 `SKIP_BREW=1 uu`。检出有未提交修改、处于 detached HEAD、没有 upstream，或本地提交无法 fast-forward 时，它不做任何修改并停止。设置 `DOT_CONFIGS_DIR` 可以使用其他检出。当 `main` 跟踪上游且 `origin` 是你的 fork 时，`uu` 还会以非强制方式把更新 push 到 fork，让两者保持一致。完成后打开新的终端标签页，以加载更新后的 shell 文件。
 
-屏幕输出很简短。`install.sh` 运行时，`uu` 会列出它的步骤：Homebrew packages、npm CLIs and shell、Links and themes、Plugins、Background services，以及存在时的 Local hook。每个步骤开始时显示一行，结束时在行尾补上耗时，慢的步骤一眼就能看出。如果有消息打断了某个步骤，它的耗时会显示在消息下方的 `↳` 行。导致安装中止的步骤以 `✘` 结尾。步骤之后，每个已更新（`旧版本 → 新版本`）或新安装（`new`）的 plugin 占一行并注明所属 CLI，另有一行统计已是最新的 plugin 数量，接着是汇总警告的 **Needs attention** 区块，最后一行是结果。`ACTION REQUIRED` 行会立即显示。其他内容，包括 Homebrew、npm 和链接步骤，只写入安装日志。在终端中会使用颜色、粗体和斜体；设置了 `NO_COLOR`、`TERM=dumb` 或输出到管道时只打印纯文本。`install.sh` 失败时，`uu` 显示本次运行的最后几行并返回非零状态。尚未安装 Homebrew 的 Mac 会显示完整输出，确保首次安装的提示可见。
+屏幕输出很简短。`install.sh` 运行时，`uu` 会列出它的步骤：Homebrew packages、npm CLIs and shell、Links and themes、Plugins、Background services，以及存在时的 Local hook。每个步骤开始时显示一行，结束时在行尾补上耗时，慢的步骤一眼就能看出。如果有消息打断了某个步骤，它的耗时会显示在消息下方的 `↳` 行。Local hook 一行总是立即结束，耗时显示在 `↳` 行，因为 hook 可能会向你提问。缺少 WakaTime key 时，会在 Links and themes 和 Plugins 之间询问，所以提示不会和步骤挤在同一行。导致安装中止的步骤以 `✘` 结尾。步骤之后，每个已更新（`旧版本 → 新版本`）或新安装（`new`）的 plugin 占一行并注明所属 CLI，另有一行统计已是最新的 plugin 数量，接着是汇总警告的 **Needs attention** 区块，最后一行是结果。`ACTION REQUIRED` 行会立即显示。其他内容，包括 Homebrew、npm 和链接步骤，只写入安装日志。在终端中会使用颜色、粗体和斜体；设置了 `NO_COLOR`、`TERM=dumb` 或输出到管道时只打印纯文本。`install.sh` 失败时，`uu` 显示本次运行的最后几行并返回非零状态。尚未安装 Homebrew 的 Mac 会显示完整输出，确保首次安装的提示可见。
 
 要添加自己的文件且不产生合并冲突，请看 [自定义](Customization-zh-CN.md)。
 

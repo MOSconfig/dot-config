@@ -440,18 +440,25 @@ prompt_wakatime_api_key() {
   return 1
 }
 
+# Print the api_key from a WakaTime cfg, or nothing.
+wakatime_cfg_key() {
+  [ -f "$1" ] || return 0
+  awk -F'= *' '/^api_key[[:space:]]*=/{print $2; exit}' "$1" | tr -d ' \r'
+}
+
+# The key from the cfg, or ask for one. WAKATIME_NO_PROMPT=1 only reads it:
+# the WakaTime step before Plugins already asked once.
 ensure_wakatime_cfg_api_key() {
   local cfg="$1"
   local key=""
   local tmp_cfg=""
 
-  if [ -f "$cfg" ]; then
-    key="$(awk -F'= *' '/^api_key[[:space:]]*=/{print $2; exit}' "$cfg" | tr -d ' \r')"
-    if [ -n "$key" ]; then
-      printf '%s' "$key"
-      return 0
-    fi
+  key="$(wakatime_cfg_key "$cfg")"
+  if [ -n "$key" ]; then
+    printf '%s' "$key"
+    return 0
   fi
+  [ "${WAKATIME_NO_PROMPT:-0}" = 1 ] && return 1
 
   key="$(prompt_wakatime_api_key || true)"
   if [ -z "$key" ]; then
@@ -2231,12 +2238,6 @@ if [ "${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}" = "1" ]; then
   return 0 2>/dev/null || exit 0
 fi
 
-# Ask for a missing WakaTime key before any step row is open, so the prompt
-# never shares a line with uu's step list. The Copilot plugin step reuses it.
-if have_cmd copilot; then
-  ensure_wakatime_cfg_api_key "${HOME}/.wakatime.cfg" >/dev/null || true
-fi
-
 if is_macos; then
   if [ "${SKIP_BREW:-0}" = "1" ]; then
     echo "Skipping Homebrew step (SKIP_BREW=1)."
@@ -2304,6 +2305,14 @@ merge_shared_mcp "$(manifest_source_for_destination merge .config/github-copilot
 # The official Copilot plugin supersedes the old vendored WakaTime MCP.
 cleanup_legacy_wakatime_mcp
 
+# A missing WakaTime key is asked for here, after the links (an overlay may
+# provide the cfg) and the CLI installs, with no step row open, so the prompt
+# never shares a line with uu's list. The Plugins step then only reads it.
+if have_cmd copilot && [ -z "$(wakatime_cfg_key "${HOME}/.wakatime.cfg")" ]; then
+  install_step pause
+  ensure_wakatime_cfg_api_key "${HOME}/.wakatime.cfg" >/dev/null || true
+fi
+WAKATIME_NO_PROMPT=1
 install_step "Plugins"
 # Plugin versions before and after the updates feed one result line per plugin.
 plugins_before="$(plugin_versions claude; plugin_versions copilot)"

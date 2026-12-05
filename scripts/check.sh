@@ -2645,7 +2645,7 @@ BOUNDS
 
 run_shell_update_smoke() {
   (
-    local test_root origin seed work custom capture out fake_bin fake_brew test_home claude_dir mine order loc
+    local test_root origin seed work custom capture out fake_bin fake_brew test_home claude_dir mine order loc live_pid
     test_root="$(mktemp -d)"
     trap 'rm -rf "$test_root"' EXIT
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -2704,6 +2704,7 @@ st 'Homebrew packages' 1000
 ts "Homebrew formula 'git' is already installed."
 st 'npm CLIs and shell' 1002
 st 'Links and themes' 1005
+st 'pause' 1006
 ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
 ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
 ts 'Herdr config: kept your live keys.json'
@@ -2724,6 +2725,7 @@ ts "$(printf 'Warning: claude lsp-x plugin \033[38:2::240:40:40mupdate\033[0m fa
 # The real helper styles ACTION REQUIRED with red and bold.
 RED="$(printf '\033[31m')" BOLD="$(printf '\033[1m')" RESET="$(printf '\033[0m')"
 ts "$(printf '%s%sACTION REQUIRED:%s %s' "$RED" "$BOLD" "$RESET" 'add the WakaTime key')"
+ts 'Error: a plugin step said no'
 if [ "${UU_EXIT:-0}" != 0 ]; then
   for n in $(seq 1 25); do ts "tail line $n"; done
   ts 'last line before failure'
@@ -2731,6 +2733,8 @@ if [ "${UU_EXIT:-0}" != 0 ]; then
 fi
 st 'Background services' 1047
 st 'Local hook' 1057
+ts 'Step: install tools'
+ts 'Step: done'
 printf '[2026-12-04 10:00:00] hook says hi with no newline'
 st 'done' 1058
 ts 'last line before failure'
@@ -2784,9 +2788,16 @@ SH
     printf '%s\n' "$out" | grep -Eq '^    · Plugins *$'
     printf '%s\n' "$out" | grep -Eq '^      ↳ 41s$'
     printf '%s\n' "$out" | grep -Eq '^    · Background services +10s$'
-    printf '%s\n' "$out" | grep -Eq '^    · Local hook +1s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Local hook$'
+    printf '%s\n' "$out" | grep -A1 -E '^    · Local hook$' | tail -n 1 | grep -Eq '^      ↳ 1s$'
+    printf '%s\n' "$out" | grep -Eq '^✘ a plugin step said no$'
+    [ "$(printf '%s\n' "$out" | grep -c '· Links and themes')" -eq 1 ]
+    if printf '%s\n' "$out" | grep -Fq -e 'pause' -e 'install tools'; then
+      echo "uu showed a pause marker or a hook's look-alike marker: $out" >&2
+      return 1
+    fi
     [ "$(printf '%s\n' "$out" | grep -c '· Plugins')" -eq 1 ]
-    if printf '%s\n' "$out" | grep -Fq -e 'Step:' -e '@10' -e 'hook says hi' -e '✘'; then
+    if printf '%s\n' "$out" | grep -Eq -e 'Step:' -e '@10' -e 'hook says hi' -e '[0-9]s ✘$'; then
       echo "uu showed a raw step marker or a failure mark: $out" >&2
       return 1
     fi
@@ -2794,7 +2805,7 @@ SH
     [ "$order" = '==> Install|· Homebrew packages|· Local hook|==> Plugins' ] || { echo "uu step order: $order" >&2; return 1; }
     # Times line up in one column (characters, not bytes).
     # Each name is padded to one width, so every time starts in the same column.
-    [ "$(printf '%s\n' "$out" | python3 -I -c 'import sys,re; L=[re.match(r"    · .{19} ([0-9]+s)$", l) for l in sys.stdin.buffer.read().decode().splitlines()]; print(len({m.start(1) for m in L if m}), sum(1 for m in L if m))')" = "1 5" ]
+    [ "$(printf '%s\n' "$out" | python3 -I -c 'import sys,re; L=[re.match(r"    · .{19} ([0-9]+s)$", l) for l in sys.stdin.buffer.read().decode().splitlines()]; print(len({m.start(1) for m in L if m}), sum(1 for m in L if m))')" = "1 4" ]
     # The result comes last.
     printf '%s\n' "$out" | tail -n 2 | head -n 1 | grep -Fq 'uu: done'
     # Without a writable log, routine lines are still hidden.
@@ -2873,6 +2884,19 @@ SH
     fi
     git -C "$work" update-index --no-assume-unchanged install.sh
     git -C "$work" checkout -q -- install.sh
+    # A marker without an epoch times its step by uu's clock at both ends, never
+    # by mixing clocks; text that only looks like a marker is not a step.
+    printf '%s\n' '[2026-12-04 10:00:00] Install log: x' '[2026-12-04 10:00:00] Step: A @1700000000' \
+      '[2026-12-04 10:00:00] Step: B @' '[2026-12-04 10:00:00] Step: C @12x' '[2026-12-04 10:00:00] Step: done @1700000001' >"$test_root/feed2"
+    out="$(zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render <"$2"' _ "$custom/uu.zsh" "$test_root/feed2")"
+    [ "$out" = "$(printf '    · %-19s 0s\n    · %-19s 0s' A B)" ] || { echo "uu step clocks or markers: $out" >&2; return 1; }
+    # A step row shows while its step runs, before install.sh says anything else.
+    ( printf '[2026-12-04 10:00:00] Install log: x\n[2026-12-04 10:00:00] Step: Plugins @1\n'; sleep 3 ) \
+      | zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render' _ "$custom/uu.zsh" >"$test_root/live.out" &
+    live_pid=$!
+    sleep 1
+    grep -Fq '· Plugins' "$test_root/live.out" || { kill "$live_pid" 2>/dev/null; echo "uu buffered the step row" >&2; return 1; }
+    wait "$live_pid"
     # Columns line up in the C locale too: the CLI column starts at one offset.
     printf '%s\n' '[2026-12-04 10:00:00] Install log: x' \
       '[2026-12-04 10:00:00] Plugin updated: a@m 1.0 -> 2.0 (claude)' \
@@ -3222,14 +3246,20 @@ run_install_steps_smoke() {
   local main got
   # The main sequence follows the library-only return.
   main="$(awk 'index($0, "if [ \"${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}\" = \"1\" ]; then") == 1 { n++ } n == 1' install.sh)"
-  got="$(printf '%s\n' "$main" | grep -Eo 'install_step "[^"]+"|ensure_wakatime_cfg_api_key' | sed 's/install_step //; s/"//g' | paste -sd'|' -)"
-  [ "$got" = 'ensure_wakatime_cfg_api_key|Homebrew packages|npm CLIs and shell|Links and themes|Plugins|Background services|Local hook|done' ] \
+  got="$(printf '%s\n' "$main" | grep -Eo 'install_step ("[^"]+"|[a-z]+)|ensure_wakatime_cfg_api_key' | sed 's/install_step //; s/"//g' | paste -sd'|' -)"
+  [ "$got" = 'Homebrew packages|npm CLIs and shell|Links and themes|pause|ensure_wakatime_cfg_api_key|Plugins|Background services|Local hook|done' ] \
     || { echo "install.sh step order: $got" >&2; return 1; }
   (
     DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
-    out="$(install_step Plugins)"
-    [ "$(printf '%s' "$out" | head -n 1)" = "" ]
-    printf '%s\n' "$out" | tail -n 1 | grep -Eq '^Step: Plugins @[0-9]{9,}$'
+    # Exact bytes: a leading and a trailing newline around the marker.
+    install_step Plugins | od -An -c | tr -d ' \n' | grep -Eq '^\\nStep:Plugins@[0-9]{9,}\\n$'
+    # The Plugins step only reads the key the WakaTime step asked for once.
+    prompt_wakatime_api_key() { echo asked >>"$PROMPTS"; return 1; }
+    PROMPTS="$(mktemp)"
+    ensure_wakatime_cfg_api_key /nonexistent/wakatime.cfg >/dev/null || true
+    WAKATIME_NO_PROMPT=1 ensure_wakatime_cfg_api_key /nonexistent/wakatime.cfg >/dev/null || true
+    [ "$(wc -l <"$PROMPTS" | tr -d ' ')" = 1 ]
+    rm -f "$PROMPTS"
   )
   echo "install.sh steps ok: named in order after the WakaTime key check"
 }
