@@ -81,7 +81,7 @@ RMUX 配置会明确保留条件式鼠标 bindings。Copilot 等支持鼠标的�
 | `copilot.zsh` | allow-all Copilot alias、真彩色 wrapper 和清理 |
 | `gg.zsh` | 带标题、allow-all 的 Copilot 启动器 |
 | `nv.zsh` | `nv`：在同一个 Neovide 窗口中打开文件；见[编辑器](Editors-zh-CN.md) |
-| `uu.zsh` | `uu`：fast-forward 本检出，push 到 fork 镜像，然后运行 `install.sh`；它也会更新各个 CLI 及其 plugin；屏幕只显示同步、成功的 plugin、警告和结果，并带颜色；`uu --firefox` 还会配置 Firefox |
+| `uu.zsh` | `uu`：fast-forward 本检出，push 到 fork 镜像，然后运行 `install.sh`；它也会更新各个 CLI 及其 plugin；显示实时安装步骤、每个软件包和插件的状态、警告及结果；`uu --firefox` 还会配置 Firefox |
 | `zz-rmux.zsh` | RMUX 助手和共享安全分离分派器；较晚加载 |
 | `zz-tmux.zsh` | 原生 tmux 会话助手和交互式 `tr` 分派 |
 | `zzz-local-*.zsh` | 你自己的 `local/zsh/*.zsh` 文件；最后加载。请看 [自定义](Customization-zh-CN.md) |
@@ -198,7 +198,7 @@ ts            # 保存此 socket 的全部会话，确认后重启并恢复
 
 原生路径不会修改 `PATH`，也不会替换全局 `tmux` 命令。RMUX 的私有 teammate shim 保持独立。CLI 运行时会设置 `DISABLE_AUTO_TITLE`，所以 oh-my-zsh 不会覆盖标题。
 
-`claude` 和 `cc` 默认使用 `gemini-4-neon[1m]` 与 `--effort xhigh`；relay 按精确 ID 将其路由到 `gemini-4-neon`。`gg` 保留独立的 Astra/`xhigh` 默认值。安装后打开新 shell，或按 [Claude Code](Claude-Code-zh-CN.md) 中的步骤重载。
+`claude` 和 `cc` 默认使用 `gpt-6.2-astra[1m]` 与 `--effort xhigh`；relay 按精确 ID 将其路由到 `gpt-6.2-astra`。`gg` 保留独立的 Astra/`xhigh` 默认值。安装后打开新 shell，或按 [Claude Code](Claude-Code-zh-CN.md) 中的步骤重载。
 
 原生 tmux 3.7 使用 `status-keys vi` 时，Esc 切换提示框模式，`C-g` 才是取消。这不修复 RMUX 独立的[提示框问题 #60](https://github.com/MOSconfig/dot-config/issues/60)。请看[原生按键表](Tmux-Keymap-zh-CN.md)。
 

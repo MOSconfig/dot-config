@@ -27,34 +27,34 @@ Claude Code 第一次启动时会问是否允许自定义 `dummy` API key。请�
 受管默认值：
 
 ```text
-Claude 端名称： gemini-4-neon[1m]
-保存的选择：   gemini-4-neon[1m]
+Claude 端名称： gpt-6.2-astra[1m]
+保存的选择：   gpt-6.2-astra[1m]
 Opus 保存偏好： high
 启动器 effort： xhigh
-Relay 匹配：    精确 ID gemini-4-neon
-上游模型：      gemini-4-neon
+Relay 匹配：    精确 ID gpt-6.2-astra
+上游模型：      gpt-6.2-astra
 ```
 
-启动时 `ANTHROPIC_MODEL` 优先于保存的 `model` 设置，所以直接启动 `claude`、`claude` wrapper 和 `cc` 都打开 Gemini 4 Neon（`gemini-4-neon[1m]`）。保存的 `model` 保持在四个选择器行之一（本机为 `gemini-4-neon[1m]`；`copilot-relay setup` 会写入第一行，在 `/model` 中选择也会替换它）。对于 Opus 5.5，客户端拼写使用连字符（`claude-opus-5-5[1m]`），Copilot 上游 ID 使用小数点（`claude-opus-5.5`），两者不要混用。
+启动时 `ANTHROPIC_MODEL` 优先于保存的 `model` 设置，所以直接启动 `claude`、`claude` wrapper 和 `cc` 都打开 GPT-6.2 Astra（`gpt-6.2-astra[1m]`）。保存的 `model` 保持在四个选择器行之一（本机为 `gpt-6.2-astra[1m]`；`copilot-relay setup` 会写入第一行，在 `/model` 中选择也会替换它）。对于 Opus 5.5，客户端拼写使用连字符（`claude-opus-5-5[1m]`），Copilot 上游 ID 使用小数点（`claude-opus-5.5`），两者不要混用。
 
 copilot-relay 0.9.1 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
 
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|
-| 1（默认） | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`；也用于 Fable |
+| 1（默认） | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`；启动默认值和 Fable |
 | 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`、`claude-opus-5-5[1m]`；也用于 Opus |
 | 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7`；也用于 Haiku、small-fast |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；也用于默认值（`ANTHROPIC_MODEL`）和 Sonnet |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；也用于 Sonnet |
 
 Relay 先按完整 ID 匹配（忽略 `[1m]` 和大小写），再按 Claude 家族名（如 `opus`）匹配。0.9.1 用这个列表取代旧的 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，启动时会自动迁移。它的 Codex provider 块标记为由 `copilot-relay setup` 写入；本机没有 `~/.codex`。
 
-`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（未单独保存 `gemini-4-neon` 条目，也不设置顶层 `effortLevel`）；启动器传入 `--effort xhigh`，状态栏回退值使用 `xhigh`，仅依赖设置启动且未传 effort 时由 relay 的 `thinkEffort: xhigh` 回退生效。
+`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6.2 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort xhigh`，状态栏回退值使用 `xhigh`，只有请求不带 effort 时，relay 才使用 `thinkEffort: xhigh` 回退值。
 
-Claude Code 支持在 `ANTHROPIC_MODEL` 和 `--model` 中使用 `gemini-4-neon[1m]` 并按 1M context 计数，同时仍识别原生 Opus 5.5 身份（自 2.1.281 起）用于 Opus 别名。修改模型和 effort 默认值时应同时更新 `config/claude/settings.json`、`config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；wrapper 的 `--model` 和 `--effort` flags 优先于保存的设置。Relay 的 `thinkEffort`（`xhigh`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
+Claude Code 支持在 `ANTHROPIC_MODEL` 和 `--model` 中使用 `gpt-6.2-astra[1m]` 并按 1M context 计数，同时仍识别原生 Opus 5.5 身份（自 2.1.281 起）用于 Opus 别名。修改模型和 effort 默认值时应同时更新 `config/claude/settings.json`、`config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；wrapper 的 `--model` 和 `--effort` flags 优先于保存的设置。Relay 的 `thinkEffort`（`xhigh`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
 
 切换模型前，运行 `copilot` 并输入 `/model`，检查账号可用性和 effort 选项。这是 Copilot 的选择器，不是 Claude Code 的选择器，也不是 relay 本地的 `/v1/models`。要修改列表，运行 `copilot-relay setup`，再提交它写入两个链接文件的内容。`scripts/check.sh all` 通过后，运行两次 `./install.sh` 应用配置，再启动新的 shell 和 Claude Code 会话。安装器会保留健康的 relay 进程；恢复不健康的 relay 时可能中断请求。
 
-`ANTHROPIC_MODEL` 和两个启动器都指向 `gemini-4-neon[1m]`。`ANTHROPIC_DEFAULT_OPUS_MODEL` 保持 Opus 原生（`claude-opus-5-5[1m]`）；Fable 直接调用 GPT-6.2 Astra，Sonnet 直接调用 Gemini 4 Neon，Haiku 和 small-fast 直接调用 Grok 4.7；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
+`ANTHROPIC_MODEL` 和两个启动器都指向 `gpt-6.2-astra[1m]`。`ANTHROPIC_DEFAULT_OPUS_MODEL` 保持 Opus 原生（`claude-opus-5-5[1m]`）；Fable 直接调用 GPT-6.2 Astra，Sonnet 直接调用 Gemini 4 Neon，Haiku 和 small-fast 直接调用 Grok 4.7；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
 
 [上游 Opus 5.5 验证](https://github.com/D0n9X1n/copilot-relay/issues/81)确认自动工具调用可用，但强制指定 `tool_choice` 为 `tool` 或 `any` 会返回 HTTP 400。Relay 保留该错误，不会静默改成自动选择。
 
@@ -66,13 +66,13 @@ Claude Code 支持在 `ANTHROPIC_MODEL` 和 `--model` 中使用 `gemini-4-neon[1
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | 本机占位符 `dummy` |
-| `ANTHROPIC_MODEL` | `gemini-4-neon[1m]` |
+| `ANTHROPIC_MODEL` | `gpt-6.2-astra[1m]` |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5-5[1m]`；解析原生 Opus 别名 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.2-astra[1m]`；解析 Fable 别名 |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `grok-4.7`；解析 Haiku 别名 |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `grok-4.7`；与 Haiku 别名一致 |
-| `model` | 四个选择器行之一（本机为 `gemini-4-neon[1m]`，`copilot-relay setup` 会写入第一行）；启动时 `ANTHROPIC_MODEL` 优先 |
+| `model` | 四个选择器行之一（本机为 `gpt-6.2-astra[1m]`，`copilot-relay setup` 会写入第一行）；启动时 `ANTHROPIC_MODEL` 优先 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`；GPT-6.2 Astra 保存的 effort 偏好 |
@@ -108,7 +108,7 @@ Claude Code 支持在 `ANTHROPIC_MODEL` 和 `--model` 中使用 `gemini-4-neon[1
 | Grok 4.7 (500K context) | `grok-4.7` | Via Copilot Relay · $2 input / $6 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 总会加上 **Default** 行；它跟随 `ANTHROPIC_MODEL`，所以解析为 Gemini 4 Neon，不能隐藏。没有任何行设置 `behavesAs`。
+`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 总会加上 **Default** 行；它跟随 `ANTHROPIC_MODEL`，所以解析为 GPT-6.2 Astra，不能隐藏。没有任何行设置 `behavesAs`。
 
 Relay 会把自己写入的每条说明记录到 `COPILOT_RELAY_MANAGED_DESCRIPTIONS`。之后再运行 `setup` 会刷新带标记的行，保留你改过的说明。这只改变选择器，不是硬性禁止。没有设置 `availableModels`。`modelPicker` 需要 Claude Code 2.1.242 或更高版本。
 
@@ -145,7 +145,7 @@ PR 合并后，全局规则要求先完成本机清理，再宣布任务完成�
 
 ```text
 --permission-mode bypassPermissions
---model gemini-4-neon[1m]
+--model gpt-6.2-astra[1m]
 --effort xhigh
 ```
 
@@ -211,7 +211,7 @@ mermaid-tty marketplace 指向 GitHub 仓库 `D0n9X1n/mermaid-tty`。这个 plug
 
 mux-agents marketplace 指向 GitHub 仓库 `D0n9X1n/mux-agents`。这个 plugin 会在 tmux 或 RMUX pane 中启动 Claude Code 和 Copilot CLI 辅助 agent，在侧边栏显示每个 agent 正在做什么，并通过邮箱文件传递消息。要使用它，请在 tmux 3.2+ 或 RMUX 0.10+ 中启动 Claude；`cc` 不会替你启动它们。`install.sh` 会像 Feature-Crew 一样，在 PATH 上的每个 CLI 中安装或更新它。
 
-每次运行 `install.sh`（因此也包括每次 `uu`）都会刷新所有 Claude Code marketplace，并更新每个已启用的 user plugin，包括官方 LSP 和 WakaTime plugin。Project 和 local plugin 交给各自的仓库管理。Claude Code 内置的 `@builtin` plugin 随 Claude Code 发布，会被跳过。每次成功安装或更新 plugin 都会记录一行 `Plugin updated|installed|current:`，`uu` 把更新或安装显示为一行，已是最新的只计入数量。Plugin 更新在 Claude Code 重启后生效。
+每次运行 `install.sh`（因此也包括每次 `uu`）都会刷新所有 Claude Code marketplace，并更新每个已启用的 user plugin，包括官方 LSP 和 WakaTime plugin。Project 和 local plugin 交给各自的仓库管理。Claude Code 内置的 `@builtin` plugin 随 Claude Code 发布，会被跳过。在 Plugins 步骤中，`uu` 显示正在处理的 CLI 和插件，并列出未变化插件的已安装版本。最后汇总成功的变更，并统计未变化的插件。Plugin 更新在 Claude Code 重启后生效。
 
 ## 常见问题
 

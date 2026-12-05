@@ -209,14 +209,13 @@ run_statusline_plugin_smoke() {
 }
 
 run_shellcheck() {
-  local files
   command -v shellcheck >/dev/null 2>&1 || {
     echo "shellcheck not found" >&2
     return 1
   }
 
   # config/herdr is the herdr-config submodule; it has its own CI and shellcheck.
-  files="$(find . \( -path './.git' -o -path './local' -o -path './config/herdr' \) -prune -o -type f \( \
+  find . \( -path './.git' -o -path './.claude/worktrees' -o -path './local' -o -path './config/herdr' \) -prune -o -type f \( \
     -name '*.bash' \
     -o -name '.bashrc' \
     -o -name 'bashrc' \
@@ -245,10 +244,10 @@ run_shellcheck() {
     -o -path '*/profile' \
     -o -name '*.shlib' \
     -o -name '*install.sh' \
-  \) -print)"
-
-  # shellcheck disable=SC2086
-  shellcheck -S error -e SC1090 -e SC1091 -e SC2155 -e SC2148 $files
+  \) -print0 | while IFS= read -r -d '' file; do
+    # Separate invocations keep whole-program dataflow from exhausting the CI runner.
+    shellcheck -S error -e SC1090 -e SC1091 -e SC2155 -e SC2148 "$file" || return 1
+  done || return 1
   shellcheck -S error scripts/rmux/rmux-store scripts/tmux/tmux-store
   shellcheck -S error "scripts/launchd/Copilot Relay" "scripts/launchd/Copilot Relay Health Check" "scripts/launchd/Weekly npm Cache Cleanup"
 }
@@ -365,7 +364,7 @@ SH
 
 run_model_default_smoke() {
   jq -e '
-    .env.ANTHROPIC_MODEL == "gemini-4-neon[1m]" and
+    .env.ANTHROPIC_MODEL == "gpt-6.2-astra[1m]" and
     (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "xhigh" and
@@ -461,8 +460,8 @@ run_model_default_smoke() {
 
   # Launcher wrappers inject the same defaults (settings.json can be rewritten
   # at runtime, so the flags are the authoritative per-launch pin).
-  grep -Fq -- "--model 'gemini-4-neon[1m]'" config/zsh/claude.zsh
-  grep -Fq -- "--model 'gemini-4-neon[1m]' --effort xhigh" config/zsh/cc.zsh
+  grep -Fq -- "--model 'gpt-6.2-astra[1m]'" config/zsh/claude.zsh
+  grep -Fq -- "--model 'gpt-6.2-astra[1m]' --effort xhigh" config/zsh/cc.zsh
   grep -Fq -- "--model gpt-6-astra --context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
   grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
@@ -470,7 +469,7 @@ run_model_default_smoke() {
   grep -Eq '^Opus 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
   grep -Eq '^启动器 effort： +xhigh$' wiki/Claude-Code-zh-CN.md
   if grep -Fq 'gpt-6-astra' config/zsh/claude.zsh config/zsh/cc.zsh; then
-    echo "Claude launchers must not pin a GPT model id" >&2
+    echo "Claude launchers must not pin the Copilot CLI model id" >&2
     return 1
   fi
 
@@ -492,8 +491,8 @@ SH
       zsh -c 'source config/zsh/claude.zsh; claude'
     args="$(sed -n '1p' "$capture")"
     case "$args" in
-      *"--model gemini-4-neon[1m]"*) : ;;
-      *) echo "claude wrapper default lost the gemini-4-neon[1m] pin: $args" >&2; exit 1 ;;
+      *"--model gpt-6.2-astra[1m]"*) : ;;
+      *) echo "claude wrapper default lost the gpt-6.2-astra[1m] pin: $args" >&2; exit 1 ;;
     esac
     case "$args" in
       *'--effort xhigh'*) : ;;
@@ -534,7 +533,7 @@ SH
       *) echo "explicit --effort was not forwarded: $args" >&2; exit 1 ;;
     esac
     case "$args" in
-      *"--model gemini-4-neon[1m]"*) : ;;
+      *"--model gpt-6.2-astra[1m]"*) : ;;
       *) echo "explicit --effort dropped the model default: $args" >&2; exit 1 ;;
     esac
 
@@ -542,7 +541,7 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'source config/zsh/claude.zsh; claude --effort=medium'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model gemini-4-neon[1m] --effort=medium" ]; then
+    if [ "$args" != "--permission-mode bypassPermissions --model gpt-6.2-astra[1m] --effort=medium" ]; then
       echo "explicit --effort= was overridden or dropped other defaults: $args" >&2
       exit 1
     fi
@@ -560,13 +559,13 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'unset RMUX TMUX; source config/zsh/cc.zsh; cc model-smoke >/dev/null'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model gemini-4-neon[1m] --effort xhigh" ]; then
+    if [ "$args" != "--permission-mode bypassPermissions --model gpt-6.2-astra[1m] --effort xhigh" ]; then
       echo "cc launcher lost the default model, xhigh effort, or permission default: $args" >&2
       exit 1
     fi
   )
 
-  echo "model defaults ok: launchers and ANTHROPIC_MODEL start Gemini 4 Neon 1M at xhigh; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
+  echo "model defaults ok: launchers and ANTHROPIC_MODEL start GPT-6.2 Astra 1M at xhigh; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
 }
 
 run_mcp_default_smoke() {
@@ -715,7 +714,7 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5-5[1m]' "$file"
-    grep -Fq '`gemini-4-neon[1m]` at `xhigh`' "$file"
+    grep -Fq '`gpt-6.2-astra[1m]` at `xhigh`' "$file"
     grep -Fq 'GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon' "$file"
     grep -Fq 'gpt-6.2-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
@@ -2644,8 +2643,10 @@ BOUNDS
 }
 
 run_shell_update_smoke() {
+  python3 -IB scripts/test-uu-progress.py
+  bash scripts/test-uu-items.sh
   (
-    local test_root origin seed work custom capture out fake_bin fake_brew test_home claude_dir mine order loc live_pid
+    local test_root origin seed work custom capture out step_rows row summary fake_bin fake_brew test_home claude_dir mine order loc mode live_pid
     test_root="$(mktemp -d)"
     trap 'rm -rf "$test_root"' EXIT
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -2685,9 +2686,9 @@ run_shell_update_smoke() {
     printf '%s\n' "$out" | grep -Fq 'already at'
     [ -f "$capture" ]
 
-    # uu shows only its sync lines, successful plugins, what needs attention, and
-    # the result. Noise stays in the log; lines from before logging starts pass
-    # through; no escape codes when stdout is not a terminal.
+    # Steps and items stream first; the plugin summary still aggregates only
+    # successful results. Log noise stays hidden, including from the failure tail
+    # when it is a progress marker. Before logging, ordinary lines pass through.
     cat >"$work/install.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"$UU_CAPTURE"
@@ -2708,9 +2709,12 @@ st 'pause' 1006
 ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
 ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
 ts 'Herdr config: kept your live keys.json'
-if [ "${UU_MODE:-}" = stepfail ]; then st 'Plugins' 1006; exit 3; fi
 st 'Plugins' 1006
+ts 'Item: checking | plugin inventory cache'
+ts 'Item: current | plugin inventory cache'
+[ "${UU_MODE:-}" != stepfail ] || exit 3
 ts '+ claude plugin update feature-crew@feature-crew --scope user'
+ts 'Item: ok | claude plugin feature-crew@feature-crew'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (copilot)'
 ts 'Plugin current: mermaid-tty@mermaid-tty 1.4.5 (claude)'
@@ -2728,6 +2732,7 @@ ts "$(printf '%s%sACTION REQUIRED:%s %s' "$RED" "$BOLD" "$RESET" 'add the WakaTi
 ts 'Error: a plugin step said no'
 if [ "${UU_EXIT:-0}" != 0 ]; then
   for n in $(seq 1 25); do ts "tail line $n"; done
+  ts 'Item: failed | feature-crew (copilot)'
   ts 'last line before failure'
   exit "$UU_EXIT"
 fi
@@ -2747,23 +2752,30 @@ SH
     git -C "$seed" push -q "$origin" main
     out="$(UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" 2>&1)"
     printf '%s\n' "$out" | grep -Fq 'red subject link'
-    case "$out" in *$'\033'*|*$'\007'*) echo "uu printed control codes to a non-terminal: $out" >&2; return 1 ;; esac
+    case "$out" in *$'\033'*|*$'\007'*|*$'\r'*) echo "uu printed control codes to a non-terminal: $out" >&2; return 1 ;; esac
     printf '%s\n' "$out" | grep -Fq 'Usage-like line before logging'
-    [ "$(printf '%s\n' "$out" | grep -c 'feature-crew')" -eq 1 ]
-    printf '%s\n' "$out" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
+    step_rows="$(printf '%s\n' "$out" | sed -n '/^    · Plugins$/,/^    ! Plugins /p')"
+    for row in 'checking  plugin inventory cache' \
+      'updated  claude plugin feature-crew@feature-crew 6.4.0 → 6.5.0' \
+      'installed  copilot plugin mux-agents@mux-agents 0.5.3' 'ok  copilot plugin wk' \
+      'current  claude plugin swift-lsp@claude-plugins-official 1.0.0'; do
+      printf '%s\n' "$step_rows" | grep -Fxq "      $row" || { echo "Missing Plugins step row: $row" >&2; return 1; }
+    done
+    summary="$(printf '%s\n' "$out" | sed -n '/^==> Plugins$/,/^==> Needs attention$/p')"
+    [ "$(printf '%s\n' "$summary" | grep -c 'feature-crew')" -eq 1 ]
+    printf '%s\n' "$summary" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
     # Different results for one plugin stay on separate rows.
-    printf '%s\n' "$out" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
-    printf '%s\n' "$out" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
-    # Plugins already up to date collapse into one count line.
-    printf '%s\n' "$out" | grep -Eq '^ +ok +wk +copilot$'
+    printf '%s\n' "$summary" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
+    printf '%s\n' "$summary" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
+    printf '%s\n' "$summary" | grep -Eq '^ +ok +wk +copilot$'
     # Up to date counts plugins, not results: mermaid-tty (claude), swift-lsp, twin.
-    printf '%s\n' "$out" | grep -Eq '^ +3 plugins are up to date$'
+    printf '%s\n' "$summary" | grep -Eq '^ +3 plugins are up to date$'
     if printf '%s\n' "$out" | grep -Fq 'kept your live keys.json'; then
       echo "uu showed a Herdr success as a warning: $out" >&2
       return 1
     fi
-    if printf '%s\n' "$out" | grep -Eq 'swift-lsp|current'; then
-      echo "uu listed an unchanged plugin: $out" >&2
+    if printf '%s\n' "$summary" | grep -Eq 'swift-lsp|current'; then
+      echo "uu listed an unchanged plugin in the bottom summary: $summary" >&2
       return 1
     fi
     printf '%s\n' "$out" | grep -Fq 'Needs attention'
@@ -2780,32 +2792,25 @@ SH
         return 1
       fi
     done
-    # Install steps: one row each, with the time each step took. A step an alert
-    # interrupted gets its time on its own line; hook output never hides "done".
-    printf '%s\n' "$out" | grep -Eq '^    · Homebrew packages +2s$'
-    printf '%s\n' "$out" | grep -Eq '^    · npm CLIs and shell +3s$'
-    printf '%s\n' "$out" | grep -Eq '^    · Links and themes +1s$'
-    printf '%s\n' "$out" | grep -Eq '^    · Plugins *$'
-    printf '%s\n' "$out" | grep -Eq '^      ↳ 41s$'
-    printf '%s\n' "$out" | grep -Eq '^    · Background services +10s$'
-    printf '%s\n' "$out" | grep -Eq '^    · Local hook$'
-    printf '%s\n' "$out" | grep -A1 -E '^    · Local hook$' | tail -n 1 | grep -Eq '^      ↳ 1s$'
+    # Each step leaves a static title followed by its aligned result, even if an
+    # alert interrupts it. Compare in order to catch duplicates or stray rows.
+    order="$(printf '%s\n' "$out" | grep -E '^    (· |[✔!✘] .* [0-9]+s$)')"
+    [ "$order" = "$(printf '    · %s\n    %s %-19s %ss\n' \
+      'Homebrew packages' ✔ 'Homebrew packages' 2 'npm CLIs and shell' ✔ 'npm CLIs and shell' 3 \
+      'Links and themes' ✔ 'Links and themes' 1 Plugins '!' Plugins 41 \
+      'Background services' ✔ 'Background services' 10 'Local hook' ✔ 'Local hook' 1)" ] \
+      || { echo "uu step titles/results: $order" >&2; return 1; }
     printf '%s\n' "$out" | grep -Eq '^✘ a plugin step said no$'
-    [ "$(printf '%s\n' "$out" | grep -c '· Links and themes')" -eq 1 ]
     if printf '%s\n' "$out" | grep -Fq -e 'pause' -e 'install tools'; then
       echo "uu showed a pause marker or a hook's look-alike marker: $out" >&2
       return 1
     fi
-    [ "$(printf '%s\n' "$out" | grep -c '· Plugins')" -eq 1 ]
-    if printf '%s\n' "$out" | grep -Eq -e 'Step:' -e '@10' -e 'hook says hi' -e '[0-9]s ✘$'; then
+    if printf '%s\n' "$out" | grep -Eq -e 'Step:|Item:' -e '@10' -e 'hook says hi' -e '^    ✘ '; then
       echo "uu showed a raw step marker or a failure mark: $out" >&2
       return 1
     fi
     order="$(printf '%s\n' "$out" | grep -o -e '==> Install' -e '· Homebrew packages' -e '· Local hook' -e '==> Plugins' | paste -sd'|' -)"
     [ "$order" = '==> Install|· Homebrew packages|· Local hook|==> Plugins' ] || { echo "uu step order: $order" >&2; return 1; }
-    # Times line up in one column (characters, not bytes).
-    # Each name is padded to one width, so every time starts in the same column.
-    [ "$(printf '%s\n' "$out" | python3 -I -c 'import sys,re; L=[re.match(r"    · .{19} ([0-9]+s)$", l) for l in sys.stdin.buffer.read().decode().splitlines()]; print(len({m.start(1) for m in L if m}), sum(1 for m in L if m))')" = "1 4" ]
     # The result comes last.
     printf '%s\n' "$out" | tail -n 2 | head -n 1 | grep -Fq 'uu: done'
     # Without a writable log, routine lines are still hidden.
@@ -2820,22 +2825,31 @@ SH
       echo "uu named a log that was not written: $out" >&2
       return 1
     fi
-    # On a terminal: color, bold and italic; NO_COLOR and TERM=dumb keep it plain.
-    if command -v script >/dev/null 2>&1; then
-      out="$(env -u NO_COLOR TERM=xterm-256color UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
-      case "$out" in *$'\033[1m'*) ;; *) echo "uu did not use bold on a terminal: $out" >&2; return 1 ;; esac
-      case "$out" in *$'\033[3m'*) ;; *) echo "uu did not use italic on a terminal" >&2; return 1 ;; esac
-      case "$out" in *$'\033[32m'*) ;; *) echo "uu did not use color on a terminal" >&2; return 1 ;; esac
-      # Step rows never move the cursor: no bare carriage return, no cursor codes.
-      # The pty turns each newline into CR LF; $(...) drops the last LF.
-      printf '%s' "$out" | python3 -I -c 'import sys,re; b=sys.stdin.buffer.read(); sys.exit(1 if re.search(rb"\r(?![\n]|$)|\x1b\[[0-9;]*[ABCDEFGHJK]", b) else 0)' \
-        || { echo "uu moved the cursor on a terminal" >&2; return 1; }
-      out="$(NO_COLOR=1 UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
-      case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with NO_COLOR set: $out" >&2; return 1 ;; esac
-      printf '%s\n' "$out" | grep -Fq 'uu: done'
-      out="$(env -u NO_COLOR TERM=dumb UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
-      case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with TERM=dumb: $out" >&2; return 1 ;; esac
-    fi
+    # Check uu's outer style as well as the renderer. The fixture commit subject
+    # and warning supply controls that must not reach the user's terminal.
+    git -C "$seed" commit -q --allow-empty -m "$(printf 'tty \033]0;untrusted\007subject')"
+    git -C "$seed" push -q "$origin" main
+    for mode in color NO_COLOR=1 TERM=dumb CI=false; do
+      (
+        unset CI NO_COLOR
+        export TERM=xterm-256color UU_CAPTURE="$capture"
+        [ "$mode" = color ] || export "$mode"
+        python3 -I -c 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' \
+          zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null
+      ) >"$test_root/tty.out"
+      python3 -I - "$mode" "$test_root/tty.out" <<'PY'
+import re, sys
+from pathlib import Path
+b = Path(sys.argv[2]).read_bytes().replace(b"\r\n", b"\n")
+assert b"uu: done" in b and b"\x07" not in b, b
+if sys.argv[1] == "color":
+    assert all(s in b for s in (b"\x1b[1m", b"\x1b[3m", b"\x1b[32m", b"tty subject")), b
+    assert b"\x1b" not in re.sub(rb"\x1b\[(?:[0-9;]*m|[02]?K)", b"", b), b
+else:
+    assert b"\r" not in b and b"\x1b" not in b, (sys.argv[1], b)
+    assert b"\n      checking  plugin inventory cache\n" in b, (sys.argv[1], b)
+PY
+    done
     # A failed install.sh makes uu fail and shows only this run's last lines, never
     # an earlier run's log.
     printf 'line from an earlier run\n' >"$test_root/old-install.log"
@@ -2844,20 +2858,20 @@ SH
       return 1
     fi
     grep -Fq 'install.sh failed (exit 3)' "$test_root/uu-fail.out"
-    grep -Eq '^      ↳ [0-9]+s ✘$' "$test_root/uu-fail.out"
-    # The failure tail holds real lines only: no step markers or blank lines.
-    if grep -Eq '^(Step: |$)' "$test_root/uu-fail.out"; then
-      echo "uu failure tail shows step markers or blank lines" >&2
+    grep -Eq "^    ✘ $(printf '%-19s' Plugins) [0-9]+s$" "$test_root/uu-fail.out"
+    # The failure tail holds real lines only; markers do not displace log lines.
+    if grep -Eq '^(Step: |Item: |$)' "$test_root/uu-fail.out"; then
+      echo "uu failure tail shows progress markers or blank lines" >&2
       return 1
     fi
     if UU_MODE=stepfail UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-stepfail.out" 2>&1; then
       echo "uu succeeded after install.sh failed mid-step" >&2
       return 1
     fi
-    grep -Eq '^    · Plugins +[0-9]+s ✘$' "$test_root/uu-stepfail.out"
-    # A short failure tail still holds real lines only: no step markers or blanks.
-    if grep -Eq '^(Step: |$)' "$test_root/uu-stepfail.out"; then
-      echo "uu failure tail shows step markers or blank lines" >&2
+    grep -Eq "^    ✘ $(printf '%-19s' Plugins) [0-9]+s$" "$test_root/uu-stepfail.out"
+    # A short tail still excludes both marker types.
+    if grep -Eq '^(Step: |Item: |$)' "$test_root/uu-stepfail.out"; then
+      echo "uu failure tail shows progress markers or blank lines" >&2
       return 1
     fi
     grep -Fq "Homebrew formula 'git' is already installed." "$test_root/uu-stepfail.out"
@@ -2889,7 +2903,7 @@ SH
     printf '%s\n' '[2026-12-04 10:00:00] Install log: x' '[2026-12-04 10:00:00] Step: A @1700000000' \
       '[2026-12-04 10:00:00] Step: B @' '[2026-12-04 10:00:00] Step: C @12x' '[2026-12-04 10:00:00] Step: done @1700000001' >"$test_root/feed2"
     out="$(zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render <"$2"' _ "$custom/uu.zsh" "$test_root/feed2")"
-    [ "$out" = "$(printf '    · %-19s 0s\n    · %-19s 0s' A B)" ] || { echo "uu step clocks or markers: $out" >&2; return 1; }
+    [ "$out" = "$(printf '    · %s\n    ✔ %-19s 0s\n' A A B B)" ] || { echo "uu step clocks or markers: $out" >&2; return 1; }
     # A step row shows while its step runs, before install.sh says anything else.
     ( printf '[2026-12-04 10:00:00] Install log: x\n[2026-12-04 10:00:00] Step: Plugins @1\n'; sleep 3 ) \
       | zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render' _ "$custom/uu.zsh" >"$test_root/live.out" &
@@ -3165,7 +3179,9 @@ claude plugin update claude-code-wakatime@wakatime --scope user" ]
       CHECK_FAIL='plugin list --json' update_claude_plugins >/dev/null
       [ "$(cat "$plugin_log")" = "claude plugin marketplace update" ]
 
-      # A failed marketplace refresh or plugin update only warns; the rest still update.
+      # A separate install: don't carry the preceding fixture's successful
+      # Claude commands into the failure/retry cases.
+      plugin_ok=""
       : >"$plugin_log"
       CHECK_FAIL='plugin update swift-lsp@claude-plugins-official --scope user' \
         CHECK_PLUGINS='[{"id":"swift-lsp@claude-plugins-official","enabled":true,"scope":"user"},
@@ -3261,12 +3277,10 @@ run_install_steps_smoke() {
     [ "$(wc -l <"$PROMPTS" | tr -d ' ')" = 1 ]
     rm -f "$PROMPTS"
   )
-  # PTY ordering: uu_sync waits for uu to close the previous step row and print
-  # ACTION REQUIRED before /dev/tty prompts appear (including retries), hides
-  # the sync fd from the Local hook, and fails closed on timeout or EOF instead
-  # of prompting out of order.
+  # Real /dev/tty prompts must own the screen while the user is thinking. Test
+  # cask install, WakaTime retry and Local hook, then the fail-closed barriers.
   python3 -I - "$PWD" <<'PY'
-import os, pty, select, shutil, subprocess, sys, tempfile, time
+import os, pty, re, select, shutil, subprocess, sys, tempfile, time
 
 repo = sys.argv[1]
 tmp = tempfile.mkdtemp()
@@ -3287,9 +3301,20 @@ try:
             f'DOT_CONFIGS_INSTALL_LOG="${{DOT_CONFIGS_INSTALL_LOG:-{log_path}}}"\n'
             f'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"\n'
             "setup_logging\n"
+            'if [ "${CHECK_CASK:-0}" = 1 ]; then\n'
+            '  install_step "Homebrew packages"\n'
+            '  echo "Item: installing | brew cask demo"\n'
+            '  if uu_sync brew-tty; then\n'
+            '    echo "cask install output after sync"\n'
+            '    printf "Password: " >/dev/tty\n'
+            '    IFS= read -rs answer </dev/tty; printf "\\n" >/dev/tty\n'
+            '    echo "Item: installed | brew cask demo"\n'
+            '  fi\n'
+            'fi\n'
             'install_step "Links and themes"\n'
             'for i in $(seq 1 40); do echo "noise $i"; done\n'
             "install_step pause\n"
+            'echo "Item: checking | paused look-alike"\n'
             'key="$(prompt_wakatime_api_key || true)"\n'
             'echo "captured_len=${#key}"\n'
             'install_step "Plugins"\n'
@@ -3308,6 +3333,8 @@ try:
     with open(hook, "w", encoding="utf-8") as f:
         f.write(
             "#!/bin/bash\n"
+            "echo 'hook output after sync'\n"
+            "echo 'Item: checking | hook look-alike'\n"
             "printf 'Hook confirm: ' >/dev/tty\n"
             "IFS= read -r ans </dev/tty\n"
             'printf \'hook_env=%s:%s\\n\' "${DOT_CONFIGS_UU_SYNC_FD:-unset}" "${DOT_CONFIGS_UU_SYNC_TOKEN:-unset}"\n'
@@ -3331,7 +3358,8 @@ try:
     with open(harness, "w", encoding="utf-8") as f:
         f.write(
             f'source "{repo}/config/zsh/uu.zsh"\n'
-            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{log_path}" NO_COLOR=1 uu\n'
+            'unset CI NO_COLOR; export TERM=xterm-256color COLUMNS=80 CHECK_CASK=1\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{log_path}" uu\n'
         )
 
     pid, fd = pty.fork()
@@ -3339,10 +3367,14 @@ try:
         os.execvp("zsh", ["zsh", "-f", harness])
 
     buf = b""
-    before_key1 = None
-    before_key2 = None
-    before_hook = None
-    stage = 0
+    # Hold the reply while the producer is silent for several ticks. The actual
+    # WakaTime prompt includes SGR; strip only that for matching (not redraws).
+    prompts = [(b"Password:", b"p"), (b"WakaTime API key:", b"k1"),
+               (b"WakaTime API key again:", b"k2"), (b"WakaTime API key:", b"k2"),
+               (b"WakaTime API key again:", b"k2"), (b"Hook confirm:", b"y")]
+    snapshots = []
+    start = 0
+    answer_at = None
     status = None
     deadline = time.time() + 25
     while time.time() < deadline:
@@ -3355,34 +3387,25 @@ try:
             if not chunk:
                 break
             buf += chunk
-            if stage == 0 and buf.count(b"WakaTime API key:") == 1:
-                before_key1 = buf.decode("utf-8", "replace")
-                os.write(fd, b"k1\n")
-                stage = 1
-            elif stage == 1 and buf.count(b"WakaTime API key again:") == 1:
-                # Mismatch on purpose to verify the retry alert renders before attempt 2.
-                os.write(fd, b"k2\n")
-                stage = 2
-            elif stage == 2 and buf.count(b"WakaTime API key:") == 2:
-                before_key2 = buf.decode("utf-8", "replace")
-                os.write(fd, b"k2\n")
-                stage = 3
-            elif stage == 3 and buf.count(b"WakaTime API key again:") == 2:
-                os.write(fd, b"k2\n")
-                stage = 4
-            elif stage == 4 and b"Hook confirm:" in buf:
-                before_hook = buf.decode("utf-8", "replace")
-                os.write(fd, b"y\n")
-                stage = 5
         else:
             wpid, st = os.waitpid(pid, os.WNOHANG)
             if wpid != 0:
                 status = st
                 break
+        if len(snapshots) < len(prompts):
+            prompt, reply = prompts[len(snapshots)]
+            if prompt in buf[start:]:
+                if answer_at is None:
+                    answer_at = time.monotonic() + 1.1
+                elif time.monotonic() >= answer_at:
+                    snapshots.append(re.sub(rb"\x1b\[[0-9;]*m", b"", buf).decode())
+                    os.write(fd, reply + b"\n")
+                    start = len(buf)
+                    answer_at = None
     else:
         os.kill(pid, 9)
         _, status = os.waitpid(pid, 0)
-        raise SystemExit("uu PTY sync test timed out")
+        raise SystemExit(f"uu PTY sync test timed out: {buf!r}")
 
     if status is None:
         _, status = os.waitpid(pid, 0)
@@ -3393,19 +3416,23 @@ try:
 
     rc = os.waitstatus_to_exitcode(status)
     assert rc == 0, f"uu exited {rc}: {buf!r}"
-    assert before_key1 is not None, f"missing WakaTime prompt 1: {buf!r}"
-    assert before_key2 is not None, f"missing WakaTime prompt 2: {buf!r}"
-    assert before_hook is not None, f"missing Local hook prompt: {buf!r}"
-    lines_key1 = before_key1.replace("\r\n", "\n").splitlines()
-    assert any(l.startswith("    · Links and themes") and l.rstrip().endswith("s") for l in lines_key1), before_key1
-    assert any("ACTION REQUIRED: WakaTime API key missing." in l for l in lines_key1), before_key1
-    assert "WakaTime API key:" in lines_key1[-1] and "Links and themes" not in lines_key1[-1], lines_key1[-1]
-    lines_key2 = before_key2.replace("\r\n", "\n").splitlines()
-    assert any("ACTION REQUIRED: WakaTime API key entries did not match; try again." in l for l in lines_key2), before_key2
-    assert "WakaTime API key:" in lines_key2[-1], lines_key2[-1]
-    lines_hook = before_hook.replace("\r\n", "\n").splitlines()
-    assert any(l.strip() == "· Local hook" for l in lines_hook), before_hook
-    assert lines_hook[-1].strip() == "Hook confirm:", lines_hook[-1]
+    assert len(snapshots) == len(prompts), f"missing terminal prompt: {buf!r}"
+    for (prompt, _), snapshot in zip(prompts, snapshots):
+        # Start on an empty row; no erase or redraw after the prompt while the
+        # user is waiting. The WakaTime helper itself colors its prompt.
+        assert snapshot.rsplit(prompt.decode(), 1)[1] == " ", snapshot
+        assert re.sub(r"\x1b\[[02]?K", "", snapshot).splitlines()[-1] == prompt.decode() + " ", snapshot
+    before_password, before_key1, _, before_key2, _, before_hook = snapshots
+    assert "    · Homebrew packages\r\n" in before_password, before_password
+    assert re.search(r"\d+s +[^\r\n]*installing +brew cask demo", before_password), before_password
+    assert "      installed  brew cask demo\r\n" in before_key1, before_key1
+    closed = re.search(rf"    ✔ {'Links and themes':19} \d+s\r\n", before_key1)
+    assert closed, before_key1
+    assert "\r" not in before_key1[closed.end():].replace("\r\n", "\n"), before_key1
+    assert "ACTION REQUIRED: WakaTime API key missing." in before_key1, before_key1
+    assert "ACTION REQUIRED: WakaTime API key entries did not match; try again." in before_key2, before_key2
+    assert before_hook.endswith("    · Local hook\r\nHook confirm: "), before_hook
+    assert b"look-alike" not in buf, buf
     log_text = open(log_path, encoding="utf-8").read()
     assert "hook_env=unset:unset" in log_text, log_text
     assert "captured_len=2" in log_text, log_text

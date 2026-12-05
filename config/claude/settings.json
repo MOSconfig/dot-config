@@ -3,7 +3,7 @@
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
     "ANTHROPIC_AUTH_TOKEN": "dummy",
-    "ANTHROPIC_MODEL": "gemini-4-neon[1m]",
+    "ANTHROPIC_MODEL": "gpt-6.2-astra[1m]",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.2-astra[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "gemini-4-neon[1m]",
@@ -23,7 +23,7 @@
     "allow": [],
     "defaultMode": "auto"
   },
-  "model": "gemini-4-neon[1m]",
+  "model": "gpt-6.2-astra[1m]",
   "modelPicker": {
     "options": [
       {

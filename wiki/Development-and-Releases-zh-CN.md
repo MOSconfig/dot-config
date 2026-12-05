@@ -75,9 +75,11 @@ scripts/check.sh local
 scripts/check.sh firefox
 ```
 
-`models` 断言受管模型选择器：`ANTHROPIC_MODEL` 和启动器 wrapper 中的 `gemini-4-neon[1m]`、位于选择器行内的 `model`、用于 Opus 的原生 `claude-opus-5-5[1m]`、用于 Fable 的 `gpt-6.2-astra[1m]`、用于 Sonnet 的 `gemini-4-neon[1m]`、用于 Haiku 和 small-fast 的 `grok-4.7`、四个 relay 选择器行及其标记、Copilot 自己的 GPT-6 Astra 设置，以及不含 0.9.1 之前旧键的有序 relay `models:` 列表。`mcp` 检查共享 MCP 默认值：保留 Playwright 且以无头模式运行，不配置重复的 GitHub 条目或 PAT 模板。
+`models` 断言受管模型选择器：`ANTHROPIC_MODEL` 和启动器 wrapper 中的 `gpt-6.2-astra[1m]`、位于选择器行内的 `model`、用于 Opus 的原生 `claude-opus-5-5[1m]`、用于 Fable 的 `gpt-6.2-astra[1m]`、用于 Sonnet 的 `gemini-4-neon[1m]`、用于 Haiku 和 small-fast 的 `grok-4.7`、四个 relay 选择器行及其标记、Copilot 自己的 GPT-6 Astra 设置，以及不含 0.9.1 之前旧键的有序 relay `models:` 列表。`mcp` 检查共享 MCP 默认值：保留 Playwright 且以无头模式运行，不配置重复的 GitHub 条目或 PAT 模板。
 
 状态栏布局、缓存和生成的 palette 由两个 provider 共享，所以修改任一脚本或生成器时，由 `apollo` 和 `smoke` 一起检查。provider 各自的强调仍然不同：Copilot 使用亮前景角色并保留实时 subagent 行，Claude 两者都不用。修改共享生成器时，保持 Claude 输出不变。
+
+ShellCheck 逐个检查 shell 文件，以限制内存占用。`.claude/worktrees/` 下的独立检出在各自目录中运行检查。
 
 CI 使用同一个脚本：
 

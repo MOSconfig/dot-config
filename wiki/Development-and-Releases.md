@@ -75,9 +75,11 @@ scripts/check.sh local
 scripts/check.sh firefox
 ```
 
-`models` asserts the tracked model selectors: `gemini-4-neon[1m]` in `ANTHROPIC_MODEL` and the launcher wrappers, a picker-row model in `model`, native `claude-opus-5-5[1m]` for Opus, `gpt-6.2-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `grok-4.7` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, and the relay's ordered `models:` list with no pre-0.9.1 keys. `mcp` checks shared MCP defaults: Playwright remains configured and headless, with no duplicate GitHub entry or PAT template.
+`models` asserts the tracked model selectors: `gpt-6.2-astra[1m]` in `ANTHROPIC_MODEL` and the launcher wrappers, a picker-row model in `model`, native `claude-opus-5-5[1m]` for Opus, `gpt-6.2-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `grok-4.7` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, and the relay's ordered `models:` list with no pre-0.9.1 keys. `mcp` checks shared MCP defaults: Playwright remains configured and headless, with no duplicate GitHub entry or PAT template.
 
 The status-line layout, cache, and generated palette are shared by both providers, so a change to either script or to the generator is checked by `apollo` and `smoke` together. Provider-specific emphasis still differs: Copilot uses the bright foreground role and keeps the live-subagent rows, Claude does neither. Keep Claude's output unchanged when editing the shared generator.
+
+ShellCheck checks each shell file separately to bound memory use. Nested `.claude/worktrees/` checkouts run their own checks.
 
 CI uses the same script:
 

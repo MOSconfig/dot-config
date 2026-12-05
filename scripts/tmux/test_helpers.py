@@ -130,7 +130,7 @@ class HelperTests(Harness, unittest.TestCase):
         self.assertTrue(calls[0][1][1].endswith(title))
         self.assertTrue(calls[2][1][1].endswith(title))
         self.assertEqual(calls[1][1], ['--permission-mode', 'bypassPermissions', '--model',
-                                     'gemini-4-neon[1m]', '--effort', 'xhigh'])
+                                     'gpt-6.2-astra[1m]', '--effort', 'xhigh'])
         self.assertEqual(calls[3][1], ['--yolo', '--model', 'gpt-6-astra',
                                      '--context', 'long_context', '--effort', 'xhigh'])
 
