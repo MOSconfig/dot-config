@@ -27,7 +27,8 @@
 typeset -g _DOT_CONFIGS_UU_ROOT="${0:A:h:h:h}"
 
 unfunction _dot_configs_uu_ready _dot_configs_uu_pull _dot_configs_uu_sync_fork \
-  _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render 2>/dev/null
+  _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render \
+  _dot_configs_uu_step_end 2>/dev/null
 
 # Set the style codes in the caller's locals: empty unless stdout is a terminal,
 # NO_COLOR is unset or empty, and TERM is not dumb.
@@ -148,7 +149,7 @@ function uu {
     _dot_configs_uu_pull "$overlay" || return 1
   fi
 
-  print -r -- "${B}${BLUE}==>${R} ${B}Install${R} ${D}${I}applying settings…${R}"
+  print -r -- "${B}${BLUE}==>${R} ${B}Install${R}"
   if [[ "$OSTYPE" == darwin* ]] && ! whence -p brew >/dev/null \
       && [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
     # First run: Homebrew's installer may prompt on stdout, so show it all.
@@ -179,6 +180,21 @@ function uu {
   fi
 }
 
+# End the open step row with its time; $1 is the time now and $2 an optional
+# mark. A row an alert broke gets the time on its own line. Uses the
+# renderer's step_name, step_at and step_row.
+function _dot_configs_uu_step_end {
+  emulate -L zsh
+  local secs=$(( $1 - step_at ))
+  (( secs < 0 )) && secs=0
+  if (( step_row == 1 )); then
+    print -r -- " ${D}${secs}s${R}${2:+ $2}"
+  elif (( step_row == 2 )); then
+    print -r -- "      ${D}↳ ${secs}s${R}${2:+ $2}"
+  fi
+  step_row=0
+}
+
 # Read install.sh output: show lines from before logging starts, plugin results,
 # ACTION REQUIRED and Error lines; collect warnings; drop the rest (it is in the
 # log). Sets the caller's warnings, logged and tail_lines.
@@ -186,6 +202,7 @@ function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
   local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
+  local step_name="" step_at=0 step_row=0 step_seen=0 now
   local -a notes words kinds ids olds vers clis uptodate
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
@@ -201,9 +218,22 @@ function _dot_configs_uu_render {
     tail_lines+=("$text")
     (( ${#tail_lines} > 20 )) && shift tail_lines
     case "$text" in
+      "Step: "*)
+        # "Step: <name> @<epoch>": close the open row, then open the next.
+        rest="${text#Step: }"
+        now="${rest##* @}"
+        [[ "$rest" == *" @"* && -n "$now" && "$now" != *[!0-9]* ]] || now=$SECONDS
+        rest="${rest% @*}"
+        (( step_row )) && _dot_configs_uu_step_end "$now"
+        if [[ "$rest" != done ]]; then
+          printf '    %s·%s %-19s' "$D" "$R" "$rest"
+          step_name="$rest" step_at=$now step_row=1 step_seen=$SECONDS
+        fi ;;
       *"ACTION REQUIRED:"*)
+        (( step_row == 1 )) && { print; step_row=2; }
         print -r -- "${B}${YELLOW}!! ACTION REQUIRED:${R} ${B}${text#*ACTION REQUIRED: }${R}" ;;
       "Error: "*)
+        (( step_row == 1 )) && { print; step_row=2; }
         print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
       "Warning: "*)
         notes+=("${text#Warning: }") ;;
@@ -229,6 +259,8 @@ function _dot_configs_uu_render {
         fi ;;
     esac
   done
+  # Input ended inside a step: install.sh stopped there.
+  (( step_row )) && _dot_configs_uu_step_end "$(( step_at + SECONDS - step_seen ))" "${RED}✘${R}"
   warnings=${#notes}
   for (( i = 1; i <= ${#ids}; i++ )); do
     if [[ "${kinds[i]}" == current ]]; then

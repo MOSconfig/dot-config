@@ -2699,7 +2699,16 @@ if [ "${UU_MODE:-}" = nolog ]; then
 else
   ts 'Install log: /tmp/check-install.log'
 fi
+st() { printf '\n'; ts "Step: $1 @$2"; }
+st 'Homebrew packages' 1000
 ts "Homebrew formula 'git' is already installed."
+st 'npm CLIs and shell' 1002
+st 'Links and themes' 1005
+ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
+ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
+ts 'Herdr config: kept your live keys.json'
+if [ "${UU_MODE:-}" = stepfail ]; then st 'Plugins' 1006; exit 3; fi
+st 'Plugins' 1006
 ts '+ claude plugin update feature-crew@feature-crew --scope user'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (copilot)'
@@ -2710,19 +2719,21 @@ ts 'Plugin installed: mux-agents@mux-agents 0.5.3 (copilot)'
 ts 'Plugin ok: wk (copilot)'
 ts 'Plugin current: twin@m 1.0 (claude)'
 ts 'Plugin current: twin@m 1.1 (copilot)'
-ts 'Herdr config: kept your live keys.json'
 ts "$(printf 'Warning: stray \007bell')"
 ts "$(printf 'Warning: claude lsp-x plugin \033[38:2::240:40:40mupdate\033[0m failed')"
 # The real helper styles ACTION REQUIRED with red and bold.
 RED="$(printf '\033[31m')" BOLD="$(printf '\033[1m')" RESET="$(printf '\033[0m')"
 ts "$(printf '%s%sACTION REQUIRED:%s %s' "$RED" "$BOLD" "$RESET" 'add the WakaTime key')"
-ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
-ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
 if [ "${UU_EXIT:-0}" != 0 ]; then
   for n in $(seq 1 25); do ts "tail line $n"; done
+  ts 'last line before failure'
+  exit "$UU_EXIT"
 fi
+st 'Background services' 1047
+st 'Local hook' 1057
+printf '[2026-12-04 10:00:00] hook says hi with no newline'
+st 'done' 1058
 ts 'last line before failure'
-exit "${UU_EXIT:-0}"
 SH
     chmod +x "$work/install.sh"
     git -C "$work" update-index --assume-unchanged install.sh
@@ -2765,6 +2776,25 @@ SH
         return 1
       fi
     done
+    # Install steps: one row each, with the time each step took. A step an alert
+    # interrupted gets its time on its own line; hook output never hides "done".
+    printf '%s\n' "$out" | grep -Eq '^    · Homebrew packages +2s$'
+    printf '%s\n' "$out" | grep -Eq '^    · npm CLIs and shell +3s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Links and themes +1s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Plugins *$'
+    printf '%s\n' "$out" | grep -Eq '^      ↳ 41s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Background services +10s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Local hook +1s$'
+    [ "$(printf '%s\n' "$out" | grep -c '· Plugins')" -eq 1 ]
+    if printf '%s\n' "$out" | grep -Fq -e 'Step:' -e '@10' -e 'hook says hi' -e '✘'; then
+      echo "uu showed a raw step marker or a failure mark: $out" >&2
+      return 1
+    fi
+    order="$(printf '%s\n' "$out" | grep -o -e '==> Install' -e '· Homebrew packages' -e '· Local hook' -e '==> Plugins' | paste -sd'|' -)"
+    [ "$order" = '==> Install|· Homebrew packages|· Local hook|==> Plugins' ] || { echo "uu step order: $order" >&2; return 1; }
+    # Times line up in one column (characters, not bytes).
+    # Each name is padded to one width, so every time starts in the same column.
+    [ "$(printf '%s\n' "$out" | python3 -I -c 'import sys,re; L=[re.match(r"    · .{19} ([0-9]+s)$", l) for l in sys.stdin.buffer.read().decode().splitlines()]; print(len({m.start(1) for m in L if m}), sum(1 for m in L if m))')" = "1 5" ]
     # The result comes last.
     printf '%s\n' "$out" | tail -n 2 | head -n 1 | grep -Fq 'uu: done'
     # Without a writable log, routine lines are still hidden.
@@ -2785,6 +2815,10 @@ SH
       case "$out" in *$'\033[1m'*) ;; *) echo "uu did not use bold on a terminal: $out" >&2; return 1 ;; esac
       case "$out" in *$'\033[3m'*) ;; *) echo "uu did not use italic on a terminal" >&2; return 1 ;; esac
       case "$out" in *$'\033[32m'*) ;; *) echo "uu did not use color on a terminal" >&2; return 1 ;; esac
+      # Step rows never move the cursor: no bare carriage return, no cursor codes.
+      # The pty turns each newline into CR LF; $(...) drops the last LF.
+      printf '%s' "$out" | python3 -I -c 'import sys,re; b=sys.stdin.buffer.read(); sys.exit(1 if re.search(rb"\r(?![\n]|$)|\x1b\[[0-9;]*[ABCDEFGHJK]", b) else 0)' \
+        || { echo "uu moved the cursor on a terminal" >&2; return 1; }
       out="$(NO_COLOR=1 UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
       case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with NO_COLOR set: $out" >&2; return 1 ;; esac
       printf '%s\n' "$out" | grep -Fq 'uu: done'
@@ -2799,6 +2833,12 @@ SH
       return 1
     fi
     grep -Fq 'install.sh failed (exit 3)' "$test_root/uu-fail.out"
+    grep -Eq '^      ↳ [0-9]+s ✘$' "$test_root/uu-fail.out"
+    if UU_MODE=stepfail UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-stepfail.out" 2>&1; then
+      echo "uu succeeded after install.sh failed mid-step" >&2
+      return 1
+    fi
+    grep -Eq '^    · Plugins +[0-9]+s ✘$' "$test_root/uu-stepfail.out"
     if grep -Fq 'line from an earlier run' "$test_root/uu-fail.out"; then
       echo "uu replayed an earlier run's log" >&2
       return 1
@@ -3163,6 +3203,24 @@ Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
       [ "$(CHECK_PLUGINS='[{"id":"e@m","version":"","scope":"user"}]' plugin_versions claude)" = "$(printf 'claude\te@m\t?')" ]
     )
   )
+}
+
+# install.sh names its steps for uu in run order, after the WakaTime key check,
+# so a key prompt never meets an open step row.
+run_install_steps_smoke() {
+  local main got
+  # The main sequence follows the library-only return.
+  main="$(awk 'index($0, "if [ \"${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}\" = \"1\" ]; then") == 1 { n++ } n == 1' install.sh)"
+  got="$(printf '%s\n' "$main" | grep -Eo 'install_step "[^"]+"|ensure_wakatime_cfg_api_key' | sed 's/install_step //; s/"//g' | paste -sd'|' -)"
+  [ "$got" = 'ensure_wakatime_cfg_api_key|Homebrew packages|npm CLIs and shell|Links and themes|Plugins|Background services|Local hook|done' ] \
+    || { echo "install.sh step order: $got" >&2; return 1; }
+  (
+    DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
+    out="$(install_step Plugins)"
+    [ "$(printf '%s' "$out" | head -n 1)" = "" ]
+    printf '%s\n' "$out" | tail -n 1 | grep -Eq '^Step: Plugins @[0-9]{9,}$'
+  )
+  echo "install.sh steps ok: named in order after the WakaTime key check"
 }
 
 # A fork or private overlay validates its local/manifest.tsv here and may add
@@ -4960,6 +5018,7 @@ run_smoke() {
   run_rmux_smoke
   run_tmux_smoke
   run_shell_update_smoke
+  run_install_steps_smoke
   run_local_overlay_smoke
   run_mux_local_override_smoke
   run_relay_completion_smoke
@@ -4989,7 +5048,7 @@ case "${1:-all}" in
   wiki) run_wiki_smoke; run_pipeline_scripts_smoke; run_rmux_keymap_docs_smoke ;;
   rmux) run_rmux_helpers_smoke; run_rmux_store_tests; run_rmux_keymap_docs_smoke; run_retired_config_migration_smoke; run_rmux_smoke ;;
   tmux) run_tmux_smoke; run_mux_local_override_smoke ;;
-  shell) run_shell_update_smoke; run_local_overlay_smoke; run_relay_completion_smoke ;;
+  shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke ;;
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
   editors) run_editors_smoke; run_zed_defaults_smoke ;;

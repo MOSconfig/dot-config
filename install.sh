@@ -74,6 +74,13 @@ log_command() {
   "$@"
 }
 
+# Name the install step that starts now, for uu's step list. The leading newline
+# keeps the marker on its own line after output that ended without one; the
+# epoch times the step from here, not from when the log catches up.
+install_step() {
+  printf '\nStep: %s @%s\n' "$1" "$(date +%s)"
+}
+
 action_required() {
   printf '%s%sACTION REQUIRED:%s %s\n' "$RED" "$BOLD" "$RESET" "$*" >&2
 }
@@ -2224,12 +2231,20 @@ if [ "${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}" = "1" ]; then
   return 0 2>/dev/null || exit 0
 fi
 
+# Ask for a missing WakaTime key before any step row is open, so the prompt
+# never shares a line with uu's step list. The Copilot plugin step reuses it.
+if have_cmd copilot; then
+  ensure_wakatime_cfg_api_key "${HOME}/.wakatime.cfg" >/dev/null || true
+fi
+
 if is_macos; then
   if [ "${SKIP_BREW:-0}" = "1" ]; then
     echo "Skipping Homebrew step (SKIP_BREW=1)."
   else
+    install_step "Homebrew packages"
     install_macos_deps
   fi
+  install_step "npm CLIs and shell"
   if [ "${SKIP_NPM_GLOBALS:-0}" = "1" ]; then
     echo "Skipping npm global CLI step (SKIP_NPM_GLOBALS=1)."
   else
@@ -2245,6 +2260,7 @@ else
   echo "Auto-install only supports macOS + Homebrew. Install apps/fonts/CLIs manually."
 fi
 
+install_step "Links and themes"
 herdr_step herdr_install_prepare
 validate_manifest
 validate_local_overlay
@@ -2288,6 +2304,7 @@ merge_shared_mcp "$(manifest_source_for_destination merge .config/github-copilot
 # The official Copilot plugin supersedes the old vendored WakaTime MCP.
 cleanup_legacy_wakatime_mcp
 
+install_step "Plugins"
 # Plugin versions before and after the updates feed one result line per plugin.
 plugins_before="$(plugin_versions claude; plugin_versions copilot)"
 
@@ -2319,6 +2336,7 @@ import_copilot_mcp_into_claude
 # bootout+bootstrap is a no-op restart; if content differs, the new
 # version replaces the old.
 if is_macos; then
+  install_step "Background services"
   uid="$(id -u)"
 
   for legacy_label in com.d0n9x1n.copilot-api com.d0n9x1n.copilot-bridge; do
@@ -2347,4 +2365,8 @@ if is_macos; then
 fi
 
 # Last: the overlay's own install hook, for private work upstream cannot know.
+if [ -f "${local_root}/install.sh" ]; then
+  install_step "Local hook"
+fi
 run_local_install_hook
+install_step "done"
