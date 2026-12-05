@@ -41,10 +41,10 @@ copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/co
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
-| 1 (default) | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`; also Sonnet, Haiku, small-fast |
-| 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]` |
-| 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7` |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` |
+| 1 (default) | `gpt-6.2-astra` | GPT-6.2 Astra (1M context) | `gpt-6.2-astra[1m]`; also Fable |
+| 2 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]`; also Opus |
+| 3 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7`; also Haiku, small-fast |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also Sonnet |
 
 The relay matches the exact id first (ignoring `[1m]` and case), then a Claude family name such as `opus`. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
@@ -54,7 +54,7 @@ The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model 
 
 Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers agree on native Opus 5.5. Sonnet, Haiku, and small-fast call GPT-6.2 Astra directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
+`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers agree on native Opus 5.5. Fable calls GPT-6.2 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call Grok 4.7 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
 
 [Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
 
@@ -68,9 +68,10 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5[1m]` |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5-5[1m]`; resolves the native Opus alias |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gpt-6.2-astra[1m]` |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `gpt-6.2-astra[1m]` |
-| `ANTHROPIC_SMALL_FAST_MODEL` | `gpt-6.2-astra[1m]` |
+| `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.2-astra[1m]`; resolves the Fable alias |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `grok-4.7`; resolves the Haiku alias |
+| `ANTHROPIC_SMALL_FAST_MODEL` | `grok-4.7`; aligned with the Haiku alias |
 | `model` | `gpt-6.2-astra[1m]`; the first picker row, written by `copilot-relay setup` or a `/model` pick. `ANTHROPIC_MODEL` wins at startup |
 | `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
@@ -230,7 +231,7 @@ The first prompt was answered no. In local `~/.claude.json`, move `dummy` from `
 
 ### Small jobs get `model_not_supported`
 
-Keep the Haiku and small-fast aliases set to `gpt-6.2-astra[1m]`, the same model as the GPT picker row. Check that `gpt-6.2-astra` is still first in the relay's `models:` list and that the relay base URL is right.
+Keep the Haiku and small-fast aliases set to `grok-4.7`, the same model as the Grok picker row. Check that `grok-4.7` is still in the relay's `models:` list and that the relay base URL is right.
 
 ### Relay rewrites settings
 
