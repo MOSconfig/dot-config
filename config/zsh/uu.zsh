@@ -27,7 +27,8 @@
 typeset -g _DOT_CONFIGS_UU_ROOT="${0:A:h:h:h}"
 
 unfunction _dot_configs_uu_ready _dot_configs_uu_pull _dot_configs_uu_sync_fork \
-  _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render 2>/dev/null
+  _dot_configs_uu_style _dot_configs_uu_plain _dot_configs_uu_render \
+  _dot_configs_uu_step_end 2>/dev/null
 
 # Set the style codes in the caller's locals: empty unless stdout is a terminal,
 # NO_COLOR is unset or empty, and TERM is not dumb.
@@ -127,6 +128,7 @@ function uu {
   emulate -L zsh
   local repo="${DOT_CONFIGS_DIR:-$_DOT_CONFIGS_UU_ROOT}"
   local overlay="" B D I R BLUE GREEN YELLOW RED rc=0 warnings=0 logged=0 logfile=0
+  local sync_dir="" sync_rw="" sync_r="" sync_w="" sync_token=""
   local -a tail_lines
   _dot_configs_uu_style
 
@@ -148,16 +150,61 @@ function uu {
     _dot_configs_uu_pull "$overlay" || return 1
   fi
 
-  print -r -- "${B}${BLUE}==>${R} ${B}Install${R} ${D}${I}applying settings…${R}"
+  print -r -- "${B}${BLUE}==>${R} ${B}Install${R}"
   if [[ "$OSTYPE" == darwin* ]] && ! whence -p brew >/dev/null \
       && [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
     # First run: Homebrew's installer may prompt on stdout, so show it all.
-    (cd "$repo" && ./install.sh "$@")
+    (cd "$repo" && DOT_CONFIGS_UU_RENDER=0 DOT_CONFIGS_UU_SYNC_FD="" DOT_CONFIGS_UU_SYNC_TOKEN="" ./install.sh "$@")
     rc=$?
     logged=0
   else
-    (cd "$repo" && ./install.sh "$@") 2>&1 | _dot_configs_uu_render
+    # Private unlinked FIFO for install.sh's uu_sync barrier before /dev/tty
+    # prompts; split read/write fds so closing sync_w in the child subshell
+    # gives install.sh immediate EOF if the renderer exits, while keeping
+    # sync_r open here prevents SIGPIPE on late acks. Wrap exec in { ... }
+    # 2>/dev/null so caller stderr is never permanently redirected.
+    if sync_dir="$(command mktemp -d 2>/dev/null)" && command mkfifo "$sync_dir/ack" 2>/dev/null; then
+      if { exec {sync_rw}<>"$sync_dir/ack" && exec {sync_r}<"$sync_dir/ack" && exec {sync_w}>"$sync_dir/ack"; } 2>/dev/null; then
+        sync_token="$$-$RANDOM-$SECONDS"
+      else
+        [[ -n "$sync_r" ]] && { exec {sync_r}<&-; } 2>/dev/null
+        [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+        sync_r="" sync_w=""
+      fi
+      [[ -n "$sync_rw" ]] && { exec {sync_rw}>&-; } 2>/dev/null
+      sync_rw=""
+      command unlink "$sync_dir/ack" 2>/dev/null
+      command rmdir "$sync_dir" 2>/dev/null
+    elif [[ -n "$sync_dir" ]]; then
+      command rmdir "$sync_dir" 2>/dev/null
+    fi
+    if [[ -n "$sync_r" ]]; then
+      function TRAPEXIT {
+        [[ -n "$sync_r" ]] && { exec {sync_r}<&-; } 2>/dev/null
+        [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+      }
+    fi
+    (
+      [[ -n "$sync_w" ]] && { exec {sync_w}>&-; } 2>/dev/null
+      cd "$repo" && DOT_CONFIGS_UU_RENDER=1 DOT_CONFIGS_UU_SYNC_FD="$sync_r" DOT_CONFIGS_UU_SYNC_TOKEN="$sync_token" ./install.sh "$@"
+    ) 2>&1 | {
+      _dot_configs_uu_render
+      # Close sync_w as soon as the renderer exits so install.sh gets EOF
+      # immediately instead of waiting out the sync timeout.
+      if [[ -n "$sync_w" ]]; then
+        { exec {sync_w}>&-; } 2>/dev/null
+        sync_w=""
+      fi
+    }
     rc=${pipestatus[1]}
+    if [[ -n "$sync_r" ]]; then
+      { exec {sync_r}<&-; } 2>/dev/null
+      sync_r=""
+    fi
+    if [[ -n "$sync_w" ]]; then
+      { exec {sync_w}>&-; } 2>/dev/null
+      sync_w=""
+    fi
   fi
 
   local log="${DOT_CONFIGS_INSTALL_LOG:-$HOME/Library/Logs/dot-configs-install.log}" home="$HOME" tilde="~"
@@ -179,6 +226,28 @@ function uu {
   fi
 }
 
+# End the open step row with its time; $1 is the step's end epoch (empty when
+# unknown) and $2 an optional mark. Both ends use one clock: the epochs when
+# both are known, else the renderer's SECONDS. A row an alert broke, or a whole
+# row (Local hook), gets the time on its own line. Uses the renderer's step_at,
+# step_seen and step_row.
+function _dot_configs_uu_step_end {
+  emulate -L zsh
+  local secs
+  if [[ -n "$1" && -n "$step_at" ]]; then
+    secs=$(( $1 - step_at ))
+  else
+    secs=$(( SECONDS - step_seen ))
+  fi
+  (( secs < 0 )) && secs=0
+  if (( step_row == 1 )); then
+    print -r -- " ${D}${secs}s${R}${2:+ $2}"
+  elif (( step_row == 2 )); then
+    print -r -- "      ${D}↳ ${secs}s${R}${2:+ $2}"
+  fi
+  step_row=0
+}
+
 # Read install.sh output: show lines from before logging starts, plugin results,
 # ACTION REQUIRED and Error lines; collect warnings; drop the rest (it is in the
 # log). Sets the caller's warnings, logged and tail_lines.
@@ -186,10 +255,15 @@ function _dot_configs_uu_render {
   emulate -L zsh
   setopt extended_glob
   local line text kind rest cli id ver old n i pad current=0 wname=0 wver=0
+  local step_at="" step_row=0 step_seen=0 now
   local -a notes words kinds ids olds vers clis uptodate
   while IFS= read -r line || [[ -n "$line" ]]; do
     _dot_configs_uu_plain "$line"; text="$REPLY"
     text="${text#\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] }"
+    if [[ -n "${sync_w:-}" && -n "${sync_token:-}" && "$text" == "Step: sync $sync_token "* ]]; then
+      print -u "$sync_w" -r -- "${text#Step: sync $sync_token }"
+      continue
+    fi
     if (( ! logged )); then
       case "$text" in
         "Install log: "*) logged=1 logfile=1; continue ;;
@@ -198,12 +272,37 @@ function _dot_configs_uu_render {
       print -r -- "$text"
       continue
     fi
-    tail_lines+=("$text")
-    (( ${#tail_lines} > 20 )) && shift tail_lines
+    # Blank lines and step markers say nothing about a failure; the step rows do.
+    if [[ -n "$text" && "$text" != "Step: "* ]]; then
+      tail_lines+=("$text")
+      (( ${#tail_lines} > 20 )) && shift tail_lines
+    fi
     case "$text" in
+      "Step: "*" @"|"Step: "*" @"[0-9]*)
+        # install.sh's "Step: <name> @<epoch>" (the epoch is empty if date
+        # failed). Close the open row; "pause" and "done" open none.
+        rest="${text#Step: }"
+        now="${rest##* @}"
+        # Not install.sh's marker (hook output that only looks like one).
+        [[ "$now" == *[!0-9]* ]] && continue
+        rest="${rest% @*}"
+        (( step_row )) && _dot_configs_uu_step_end "$now"
+        case "$rest" in
+          done|pause) ;;
+          "Local hook")
+            # The hook is user code and may prompt on the terminal: never
+            # leave its row open.
+            printf '    %s·%s %s\n' "$D" "$R" "$rest"
+            step_at=$now step_seen=$SECONDS step_row=2 ;;
+          *)
+            printf '    %s·%s %-19s' "$D" "$R" "$rest"
+            step_at=$now step_seen=$SECONDS step_row=1 ;;
+        esac ;;
       *"ACTION REQUIRED:"*)
+        (( step_row == 1 )) && { print; step_row=2; }
         print -r -- "${B}${YELLOW}!! ACTION REQUIRED:${R} ${B}${text#*ACTION REQUIRED: }${R}" ;;
       "Error: "*)
+        (( step_row == 1 )) && { print; step_row=2; }
         print -r -- "${B}${RED}✘${R} ${text#Error: }" ;;
       "Warning: "*)
         notes+=("${text#Warning: }") ;;
@@ -229,6 +328,8 @@ function _dot_configs_uu_render {
         fi ;;
     esac
   done
+  # Input ended inside a step: install.sh stopped there.
+  (( step_row )) && _dot_configs_uu_step_end "" "${RED}✘${R}"
   warnings=${#notes}
   for (( i = 1; i <= ${#ids}; i++ )); do
     if [[ "${kinds[i]}" == current ]]; then

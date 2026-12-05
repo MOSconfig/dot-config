@@ -2645,7 +2645,7 @@ BOUNDS
 
 run_shell_update_smoke() {
   (
-    local test_root origin seed work custom capture out fake_bin fake_brew test_home claude_dir mine order loc
+    local test_root origin seed work custom capture out fake_bin fake_brew test_home claude_dir mine order loc live_pid
     test_root="$(mktemp -d)"
     trap 'rm -rf "$test_root"' EXIT
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -2699,7 +2699,17 @@ if [ "${UU_MODE:-}" = nolog ]; then
 else
   ts 'Install log: /tmp/check-install.log'
 fi
+st() { printf '\n'; ts "Step: $1 @$2"; }
+st 'Homebrew packages' 1000
 ts "Homebrew formula 'git' is already installed."
+st 'npm CLIs and shell' 1002
+st 'Links and themes' 1005
+st 'pause' 1006
+ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
+ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
+ts 'Herdr config: kept your live keys.json'
+if [ "${UU_MODE:-}" = stepfail ]; then st 'Plugins' 1006; exit 3; fi
+st 'Plugins' 1006
 ts '+ claude plugin update feature-crew@feature-crew --scope user'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)'
 ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (copilot)'
@@ -2710,19 +2720,24 @@ ts 'Plugin installed: mux-agents@mux-agents 0.5.3 (copilot)'
 ts 'Plugin ok: wk (copilot)'
 ts 'Plugin current: twin@m 1.0 (claude)'
 ts 'Plugin current: twin@m 1.1 (copilot)'
-ts 'Herdr config: kept your live keys.json'
 ts "$(printf 'Warning: stray \007bell')"
 ts "$(printf 'Warning: claude lsp-x plugin \033[38:2::240:40:40mupdate\033[0m failed')"
 # The real helper styles ACTION REQUIRED with red and bold.
 RED="$(printf '\033[31m')" BOLD="$(printf '\033[1m')" RESET="$(printf '\033[0m')"
 ts "$(printf '%s%sACTION REQUIRED:%s %s' "$RED" "$BOLD" "$RESET" 'add the WakaTime key')"
-ts 'Firefox: skipped; run uu --firefox or ./install.sh --firefox to set it up.'
-ts 'Herdr config: commit or discard local edits in config/herdr, then rerun ./install.sh'
+ts 'Error: a plugin step said no'
 if [ "${UU_EXIT:-0}" != 0 ]; then
   for n in $(seq 1 25); do ts "tail line $n"; done
+  ts 'last line before failure'
+  exit "$UU_EXIT"
 fi
+st 'Background services' 1047
+st 'Local hook' 1057
+ts 'Step: install tools'
+ts 'Step: done'
+printf '[2026-12-04 10:00:00] hook says hi with no newline'
+st 'done' 1058
 ts 'last line before failure'
-exit "${UU_EXIT:-0}"
 SH
     chmod +x "$work/install.sh"
     git -C "$work" update-index --assume-unchanged install.sh
@@ -2765,6 +2780,32 @@ SH
         return 1
       fi
     done
+    # Install steps: one row each, with the time each step took. A step an alert
+    # interrupted gets its time on its own line; hook output never hides "done".
+    printf '%s\n' "$out" | grep -Eq '^    · Homebrew packages +2s$'
+    printf '%s\n' "$out" | grep -Eq '^    · npm CLIs and shell +3s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Links and themes +1s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Plugins *$'
+    printf '%s\n' "$out" | grep -Eq '^      ↳ 41s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Background services +10s$'
+    printf '%s\n' "$out" | grep -Eq '^    · Local hook$'
+    printf '%s\n' "$out" | grep -A1 -E '^    · Local hook$' | tail -n 1 | grep -Eq '^      ↳ 1s$'
+    printf '%s\n' "$out" | grep -Eq '^✘ a plugin step said no$'
+    [ "$(printf '%s\n' "$out" | grep -c '· Links and themes')" -eq 1 ]
+    if printf '%s\n' "$out" | grep -Fq -e 'pause' -e 'install tools'; then
+      echo "uu showed a pause marker or a hook's look-alike marker: $out" >&2
+      return 1
+    fi
+    [ "$(printf '%s\n' "$out" | grep -c '· Plugins')" -eq 1 ]
+    if printf '%s\n' "$out" | grep -Eq -e 'Step:' -e '@10' -e 'hook says hi' -e '[0-9]s ✘$'; then
+      echo "uu showed a raw step marker or a failure mark: $out" >&2
+      return 1
+    fi
+    order="$(printf '%s\n' "$out" | grep -o -e '==> Install' -e '· Homebrew packages' -e '· Local hook' -e '==> Plugins' | paste -sd'|' -)"
+    [ "$order" = '==> Install|· Homebrew packages|· Local hook|==> Plugins' ] || { echo "uu step order: $order" >&2; return 1; }
+    # Times line up in one column (characters, not bytes).
+    # Each name is padded to one width, so every time starts in the same column.
+    [ "$(printf '%s\n' "$out" | python3 -I -c 'import sys,re; L=[re.match(r"    · .{19} ([0-9]+s)$", l) for l in sys.stdin.buffer.read().decode().splitlines()]; print(len({m.start(1) for m in L if m}), sum(1 for m in L if m))')" = "1 4" ]
     # The result comes last.
     printf '%s\n' "$out" | tail -n 2 | head -n 1 | grep -Fq 'uu: done'
     # Without a writable log, routine lines are still hidden.
@@ -2785,6 +2826,10 @@ SH
       case "$out" in *$'\033[1m'*) ;; *) echo "uu did not use bold on a terminal: $out" >&2; return 1 ;; esac
       case "$out" in *$'\033[3m'*) ;; *) echo "uu did not use italic on a terminal" >&2; return 1 ;; esac
       case "$out" in *$'\033[32m'*) ;; *) echo "uu did not use color on a terminal" >&2; return 1 ;; esac
+      # Step rows never move the cursor: no bare carriage return, no cursor codes.
+      # The pty turns each newline into CR LF; $(...) drops the last LF.
+      printf '%s' "$out" | python3 -I -c 'import sys,re; b=sys.stdin.buffer.read(); sys.exit(1 if re.search(rb"\r(?![\n]|$)|\x1b\[[0-9;]*[ABCDEFGHJK]", b) else 0)' \
+        || { echo "uu moved the cursor on a terminal" >&2; return 1; }
       out="$(NO_COLOR=1 UU_CAPTURE="$capture" script -q /dev/null zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" </dev/null 2>&1)"
       case "$out" in *$'\033['[0-9]*m*) echo "uu styled output with NO_COLOR set: $out" >&2; return 1 ;; esac
       printf '%s\n' "$out" | grep -Fq 'uu: done'
@@ -2799,6 +2844,23 @@ SH
       return 1
     fi
     grep -Fq 'install.sh failed (exit 3)' "$test_root/uu-fail.out"
+    grep -Eq '^      ↳ [0-9]+s ✘$' "$test_root/uu-fail.out"
+    # The failure tail holds real lines only: no step markers or blank lines.
+    if grep -Eq '^(Step: |$)' "$test_root/uu-fail.out"; then
+      echo "uu failure tail shows step markers or blank lines" >&2
+      return 1
+    fi
+    if UU_MODE=stepfail UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-stepfail.out" 2>&1; then
+      echo "uu succeeded after install.sh failed mid-step" >&2
+      return 1
+    fi
+    grep -Eq '^    · Plugins +[0-9]+s ✘$' "$test_root/uu-stepfail.out"
+    # A short failure tail still holds real lines only: no step markers or blanks.
+    if grep -Eq '^(Step: |$)' "$test_root/uu-stepfail.out"; then
+      echo "uu failure tail shows step markers or blank lines" >&2
+      return 1
+    fi
+    grep -Fq "Homebrew formula 'git' is already installed." "$test_root/uu-stepfail.out"
     if grep -Fq 'line from an earlier run' "$test_root/uu-fail.out"; then
       echo "uu replayed an earlier run's log" >&2
       return 1
@@ -2822,6 +2884,19 @@ SH
     fi
     git -C "$work" update-index --no-assume-unchanged install.sh
     git -C "$work" checkout -q -- install.sh
+    # A marker without an epoch times its step by uu's clock at both ends, never
+    # by mixing clocks; text that only looks like a marker is not a step.
+    printf '%s\n' '[2026-12-04 10:00:00] Install log: x' '[2026-12-04 10:00:00] Step: A @1700000000' \
+      '[2026-12-04 10:00:00] Step: B @' '[2026-12-04 10:00:00] Step: C @12x' '[2026-12-04 10:00:00] Step: done @1700000001' >"$test_root/feed2"
+    out="$(zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render <"$2"' _ "$custom/uu.zsh" "$test_root/feed2")"
+    [ "$out" = "$(printf '    · %-19s 0s\n    · %-19s 0s' A B)" ] || { echo "uu step clocks or markers: $out" >&2; return 1; }
+    # A step row shows while its step runs, before install.sh says anything else.
+    ( printf '[2026-12-04 10:00:00] Install log: x\n[2026-12-04 10:00:00] Step: Plugins @1\n'; sleep 3 ) \
+      | zsh -f -c 'source "$1"; local B D I R BLUE GREEN YELLOW RED warnings=0 logged=0 logfile=0; local -a tail_lines; _dot_configs_uu_render' _ "$custom/uu.zsh" >"$test_root/live.out" &
+    live_pid=$!
+    sleep 1
+    grep -Fq '· Plugins' "$test_root/live.out" || { kill "$live_pid" 2>/dev/null; echo "uu buffered the step row" >&2; return 1; }
+    wait "$live_pid"
     # Columns line up in the C locale too: the CLI column starts at one offset.
     printf '%s\n' '[2026-12-04 10:00:00] Install log: x' \
       '[2026-12-04 10:00:00] Plugin updated: a@m 1.0 -> 2.0 (claude)' \
@@ -3163,6 +3238,358 @@ Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
       [ "$(CHECK_PLUGINS='[{"id":"e@m","version":"","scope":"user"}]' plugin_versions claude)" = "$(printf 'claude\te@m\t?')" ]
     )
   )
+}
+
+# install.sh names its steps for uu in run order, after the WakaTime key check,
+# so a key prompt never meets an open step row.
+run_install_steps_smoke() {
+  local main got
+  # The main sequence follows the library-only return.
+  main="$(awk 'index($0, "if [ \"${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}\" = \"1\" ]; then") == 1 { n++ } n == 1' install.sh)"
+  got="$(printf '%s\n' "$main" | grep -Eo 'install_step ("[^"]+"|[a-z]+)|ensure_wakatime_cfg_api_key' | sed 's/install_step //; s/"//g' | paste -sd'|' -)"
+  [ "$got" = 'Homebrew packages|npm CLIs and shell|Links and themes|pause|ensure_wakatime_cfg_api_key|Plugins|Background services|Local hook|done' ] \
+    || { echo "install.sh step order: $got" >&2; return 1; }
+  (
+    DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
+    # Exact bytes: a leading and a trailing newline around the marker.
+    install_step Plugins | od -An -c | tr -d ' \n' | grep -Eq '^\\nStep:Plugins@[0-9]{9,}\\n$'
+    # The Plugins step only reads the key the WakaTime step asked for once.
+    prompt_wakatime_api_key() { echo asked >>"$PROMPTS"; return 1; }
+    PROMPTS="$(mktemp)"
+    ensure_wakatime_cfg_api_key /nonexistent/wakatime.cfg >/dev/null || true
+    WAKATIME_NO_PROMPT=1 ensure_wakatime_cfg_api_key /nonexistent/wakatime.cfg >/dev/null || true
+    [ "$(wc -l <"$PROMPTS" | tr -d ' ')" = 1 ]
+    rm -f "$PROMPTS"
+  )
+  # PTY ordering: uu_sync waits for uu to close the previous step row and print
+  # ACTION REQUIRED before /dev/tty prompts appear (including retries), hides
+  # the sync fd from the Local hook, and fails closed on timeout or EOF instead
+  # of prompting out of order.
+  python3 -I - "$PWD" <<'PY'
+import os, pty, select, shutil, subprocess, sys, tempfile, time
+
+repo = sys.argv[1]
+tmp = tempfile.mkdtemp()
+try:
+    work = os.path.join(tmp, "work")
+    bare = os.path.join(tmp, "origin.git")
+    log_path = os.path.join(tmp, "install.log")
+    harness = os.path.join(tmp, "run.zsh")
+    os.makedirs(os.path.join(work, "local"), exist_ok=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", work], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare], check=True)
+
+    inst = os.path.join(work, "install.sh")
+    with open(inst, "w", encoding="utf-8") as f:
+        f.write(
+            "#!/bin/bash\n"
+            "set -euo pipefail\n"
+            f'DOT_CONFIGS_INSTALL_LOG="${{DOT_CONFIGS_INSTALL_LOG:-{log_path}}}"\n'
+            f'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"\n'
+            "setup_logging\n"
+            'install_step "Links and themes"\n'
+            'for i in $(seq 1 40); do echo "noise $i"; done\n'
+            "install_step pause\n"
+            'key="$(prompt_wakatime_api_key || true)"\n'
+            'echo "captured_len=${#key}"\n'
+            'install_step "Plugins"\n'
+            'install_step "Local hook"\n'
+            f'local_root="{work}/local"\n'
+            'if uu_sync local-hook; then\n'
+            '  run_local_install_hook\n'
+            'else\n'
+            '  echo "Warning: local install hook skipped: terminal sync did not complete; rerun ./install.sh directly" >&2\n'
+            'fi\n'
+            'install_step "done"\n'
+        )
+    os.chmod(inst, 0o755)
+
+    hook = os.path.join(work, "local", "install.sh")
+    with open(hook, "w", encoding="utf-8") as f:
+        f.write(
+            "#!/bin/bash\n"
+            "printf 'Hook confirm: ' >/dev/tty\n"
+            "IFS= read -r ans </dev/tty\n"
+            'printf \'hook_env=%s:%s\\n\' "${DOT_CONFIGS_UU_SYNC_FD:-unset}" "${DOT_CONFIGS_UU_SYNC_TOKEN:-unset}"\n'
+        )
+    os.chmod(hook, 0o755)
+
+    git_env = dict(
+        os.environ,
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_AUTHOR_NAME="check",
+        GIT_AUTHOR_EMAIL="check@example.com",
+        GIT_COMMITTER_NAME="check",
+        GIT_COMMITTER_EMAIL="check@example.com",
+    )
+    subprocess.run(["git", "-C", work, "add", "install.sh"], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "commit", "-q", "-m", "init"], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "remote", "add", "origin", bare], check=True, env=git_env)
+    subprocess.run(["git", "-C", work, "push", "-q", "-u", "origin", "main"], check=True, env=git_env)
+
+    with open(harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{log_path}" NO_COLOR=1 uu\n'
+        )
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", harness])
+
+    buf = b""
+    before_key1 = None
+    before_key2 = None
+    before_hook = None
+    stage = 0
+    status = None
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            if stage == 0 and buf.count(b"WakaTime API key:") == 1:
+                before_key1 = buf.decode("utf-8", "replace")
+                os.write(fd, b"k1\n")
+                stage = 1
+            elif stage == 1 and buf.count(b"WakaTime API key again:") == 1:
+                # Mismatch on purpose to verify the retry alert renders before attempt 2.
+                os.write(fd, b"k2\n")
+                stage = 2
+            elif stage == 2 and buf.count(b"WakaTime API key:") == 2:
+                before_key2 = buf.decode("utf-8", "replace")
+                os.write(fd, b"k2\n")
+                stage = 3
+            elif stage == 3 and buf.count(b"WakaTime API key again:") == 2:
+                os.write(fd, b"k2\n")
+                stage = 4
+            elif stage == 4 and b"Hook confirm:" in buf:
+                before_hook = buf.decode("utf-8", "replace")
+                os.write(fd, b"y\n")
+                stage = 5
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                status = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, status = os.waitpid(pid, 0)
+        raise SystemExit("uu PTY sync test timed out")
+
+    if status is None:
+        _, status = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+    rc = os.waitstatus_to_exitcode(status)
+    assert rc == 0, f"uu exited {rc}: {buf!r}"
+    assert before_key1 is not None, f"missing WakaTime prompt 1: {buf!r}"
+    assert before_key2 is not None, f"missing WakaTime prompt 2: {buf!r}"
+    assert before_hook is not None, f"missing Local hook prompt: {buf!r}"
+    lines_key1 = before_key1.replace("\r\n", "\n").splitlines()
+    assert any(l.startswith("    · Links and themes") and l.rstrip().endswith("s") for l in lines_key1), before_key1
+    assert any("ACTION REQUIRED: WakaTime API key missing." in l for l in lines_key1), before_key1
+    assert "WakaTime API key:" in lines_key1[-1] and "Links and themes" not in lines_key1[-1], lines_key1[-1]
+    lines_key2 = before_key2.replace("\r\n", "\n").splitlines()
+    assert any("ACTION REQUIRED: WakaTime API key entries did not match; try again." in l for l in lines_key2), before_key2
+    assert "WakaTime API key:" in lines_key2[-1], lines_key2[-1]
+    lines_hook = before_hook.replace("\r\n", "\n").splitlines()
+    assert any(l.strip() == "· Local hook" for l in lines_hook), before_hook
+    assert lines_hook[-1].strip() == "Hook confirm:", lines_hook[-1]
+    log_text = open(log_path, encoding="utf-8").read()
+    assert "hook_env=unset:unset" in log_text, log_text
+    assert "captured_len=2" in log_text, log_text
+
+    # Fail-closed timeout: when the renderer never acks, uu_sync returns 1 and
+    # neither WakaTime nor Local hook prompts out of order on /dev/tty.
+    timeout_harness = os.path.join(tmp, "timeout.zsh")
+    timeout_log = os.path.join(tmp, "timeout.log")
+    with open(timeout_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            '_dot_configs_uu_render() { while IFS= read -r _l || [[ -n "$_l" ]]; do print -r -- "$_l"; done; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{timeout_log}" '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=1 NO_COLOR=1 uu\n'
+        )
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", timeout_harness])
+    tbuf = b""
+    tstatus = None
+    tdeadline = time.time() + 15
+    while time.time() < tdeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            tbuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                tstatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, tstatus = os.waitpid(pid, 0)
+        raise SystemExit("uu PTY timeout test hung")
+    if tstatus is None:
+        _, tstatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    tout = tbuf.decode("utf-8", "replace")
+    assert "WakaTime API key:" not in tout, f"prompted despite sync timeout: {tout!r}"
+    assert "Hook confirm:" not in tout, f"ran hook despite sync timeout: {tout!r}"
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in tout, tout
+    assert "Warning: local install hook skipped: terminal sync did not complete" in tout, tout
+
+    # Fail-closed when mkfifo fails: rendered path still suppresses /dev/tty prompts.
+    bad_bin = os.path.join(tmp, "bad-bin")
+    os.makedirs(bad_bin, exist_ok=True)
+    bad_mkfifo = os.path.join(bad_bin, "mkfifo")
+    with open(bad_mkfifo, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\nexit 1\n")
+    os.chmod(bad_mkfifo, 0o755)
+    mkfifo_harness = os.path.join(tmp, "mkfifo-fail.zsh")
+    mkfifo_log = os.path.join(tmp, "mkfifo-fail.log")
+    with open(mkfifo_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'export PATH="{bad_bin}:$PATH"\n'
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            'functions[_orig_render]=$functions[_dot_configs_uu_render]\n'
+            '_dot_configs_uu_render() { sleep 1; _orig_render; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{mkfifo_log}" NO_COLOR=1 uu\n'
+        )
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", mkfifo_harness])
+    mbuf = b""
+    mstatus = None
+    mdeadline = time.time() + 15
+    while time.time() < mdeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            mbuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                mstatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, mstatus = os.waitpid(pid, 0)
+        raise SystemExit("uu mkfifo-fail test hung")
+    if mstatus is None:
+        _, mstatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    mout = mbuf.decode("utf-8", "replace")
+    assert "WakaTime API key:" not in mout, f"prompted despite mkfifo failure: {mout!r}"
+    assert "Hook confirm:" not in mout, f"ran hook despite mkfifo failure: {mout!r}"
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in mout, mout
+    assert "local install hook skipped: terminal sync did not complete" in mout, mout
+
+    # Immediate EOF on early renderer return through real uu pipeline:
+    # uu closes sync_w when _dot_configs_uu_render returns so install.sh does
+    # not wait out DOT_CONFIGS_UU_SYNC_TIMEOUT=10.
+    early_harness = os.path.join(tmp, "early-exit.zsh")
+    early_log = os.path.join(tmp, "early-exit.log")
+    with open(early_harness, "w", encoding="utf-8") as f:
+        f.write(
+            f'source "{repo}/config/zsh/uu.zsh"\n'
+            '_dot_configs_uu_render() { local l; while IFS= read -r l; do [[ "$l" == *"Step: sync "* ]] && return 0; done; }\n'
+            f'DOT_CONFIGS_DIR="{work}" DOT_CONFIGS_INSTALL_LOG="{early_log}" '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=10 NO_COLOR=1 uu\n'
+        )
+    t0 = time.time()
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("zsh", ["zsh", "-f", early_harness])
+    ebuf = b""
+    estatus = None
+    edeadline = time.time() + 15
+    while time.time() < edeadline:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            ebuf += chunk
+        else:
+            wpid, st = os.waitpid(pid, os.WNOHANG)
+            if wpid != 0:
+                estatus = st
+                break
+    else:
+        os.kill(pid, 9)
+        _, estatus = os.waitpid(pid, 0)
+        raise SystemExit("uu early-exit EOF test hung")
+    if estatus is None:
+        _, estatus = os.waitpid(pid, 0)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    dt = time.time() - t0
+    assert dt < 4, f"uu waited {dt:.2f}s instead of closing sync_w on renderer exit"
+    early_text = open(early_log, encoding="utf-8").read()
+    assert "WakaTime API key:" not in ebuf.decode("utf-8", "replace"), ebuf
+    assert "WakaTime API key prompt skipped: terminal sync did not complete." in early_text, early_text
+
+    # Leading-zero timeout (e.g. 08) must not trigger Bash 3.2 octal errors
+    # under set -euo pipefail.
+    r_fd, w_fd = os.pipe()
+    os.set_inheritable(r_fd, True)
+    os.close(w_fd)
+    t0 = time.time()
+    eof_res = subprocess.run(
+        [
+            "/bin/bash",
+            "-c",
+            f'set -euo pipefail; DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "{repo}/install.sh"; '
+            f'if DOT_CONFIGS_UU_RENDER=1 DOT_CONFIGS_UU_SYNC_FD={r_fd} DOT_CONFIGS_UU_SYNC_TOKEN=tok '
+            'DOT_CONFIGS_UU_SYNC_TIMEOUT=08 uu_sync local-hook; then echo unexpected; else echo branch_ok; fi; '
+            'echo reached_done',
+        ],
+        pass_fds=(r_fd,),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    os.close(r_fd)
+    assert eof_res.returncode == 0, eof_res
+    assert "branch_ok" in eof_res.stdout and "reached_done" in eof_res.stdout, eof_res.stdout
+    assert time.time() - t0 < 5, "uu_sync did not exit promptly on EOF"
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+PY
+  echo "install.sh steps ok: named in order with PTY sync before prompts"
 }
 
 # A fork or private overlay validates its local/manifest.tsv here and may add
@@ -4960,6 +5387,7 @@ run_smoke() {
   run_rmux_smoke
   run_tmux_smoke
   run_shell_update_smoke
+  run_install_steps_smoke
   run_local_overlay_smoke
   run_mux_local_override_smoke
   run_relay_completion_smoke
@@ -4989,7 +5417,7 @@ case "${1:-all}" in
   wiki) run_wiki_smoke; run_pipeline_scripts_smoke; run_rmux_keymap_docs_smoke ;;
   rmux) run_rmux_helpers_smoke; run_rmux_store_tests; run_rmux_keymap_docs_smoke; run_retired_config_migration_smoke; run_rmux_smoke ;;
   tmux) run_tmux_smoke; run_mux_local_override_smoke ;;
-  shell) run_shell_update_smoke; run_local_overlay_smoke; run_relay_completion_smoke ;;
+  shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke ;;
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
   editors) run_editors_smoke; run_zed_defaults_smoke ;;
