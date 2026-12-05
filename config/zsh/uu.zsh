@@ -215,8 +215,11 @@ function _dot_configs_uu_render {
       print -r -- "$text"
       continue
     fi
-    tail_lines+=("$text")
-    (( ${#tail_lines} > 20 )) && shift tail_lines
+    # Blank lines and step markers say nothing about a failure; the step rows do.
+    if [[ -n "$text" && "$text" != "Step: "* ]]; then
+      tail_lines+=("$text")
+      (( ${#tail_lines} > 20 )) && shift tail_lines
+    fi
     case "$text" in
       "Step: "*)
         # "Step: <name> @<epoch>": close the open row, then open the next.

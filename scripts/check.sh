@@ -2834,11 +2834,22 @@ SH
     fi
     grep -Fq 'install.sh failed (exit 3)' "$test_root/uu-fail.out"
     grep -Eq '^      ↳ [0-9]+s ✘$' "$test_root/uu-fail.out"
+    # The failure tail holds real lines only: no step markers or blank lines.
+    if grep -Eq '^(Step: |$)' "$test_root/uu-fail.out"; then
+      echo "uu failure tail shows step markers or blank lines" >&2
+      return 1
+    fi
     if UU_MODE=stepfail UU_CAPTURE="$capture" zsh -f -c 'source "$1"; uu' _ "$custom/uu.zsh" >"$test_root/uu-stepfail.out" 2>&1; then
       echo "uu succeeded after install.sh failed mid-step" >&2
       return 1
     fi
     grep -Eq '^    · Plugins +[0-9]+s ✘$' "$test_root/uu-stepfail.out"
+    # A short failure tail still holds real lines only: no step markers or blanks.
+    if grep -Eq '^(Step: |$)' "$test_root/uu-stepfail.out"; then
+      echo "uu failure tail shows step markers or blank lines" >&2
+      return 1
+    fi
+    grep -Fq "Homebrew formula 'git' is already installed." "$test_root/uu-stepfail.out"
     if grep -Fq 'line from an earlier run' "$test_root/uu-fail.out"; then
       echo "uu replayed an earlier run's log" >&2
       return 1
