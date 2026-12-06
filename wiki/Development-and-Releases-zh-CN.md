@@ -107,7 +107,7 @@ CI 使用同一个脚本：
 - 它发布为 `Home.md`。
 - 每个英文页面有一个 `-zh-CN.md` 页面。
 - 每对页面互相链接。
-- `_Sidebar.md` 在每种语言中只链接每个页面一次。
+- `_Sidebar.md` 在每种语言中只链接每个页面一次。它参照 SonicTerm：英文是展开的 `<details>` 区块，中文是折叠的区块，各自带加粗分组标题。
 - 源链接使用 `Page-Name.md`。
 - 不要使用跨页 `Page-Name.md#anchor` 链接。
 - 同一页面的 `#anchor` 链接可以使用。

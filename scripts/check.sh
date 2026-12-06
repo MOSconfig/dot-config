@@ -737,7 +737,54 @@ run_global_instructions_smoke() {
     }
   done
 
-  grep -Fq 'Do not use ASCII-art flowcharts' config/claude/CLAUDE.md
+  # Claude and Copilot share the issue/PR workflow and Documentation sections verbatim,
+  # from that heading through the line before "## Managed settings".
+  local shared_claude shared_copilot
+  shared_claude="$(sed -n '/^## Issue and pull request workflow$/,/^## Managed settings$/p' config/claude/CLAUDE.md)"
+  shared_copilot="$(sed -n '/^## Issue and pull request workflow$/,/^## Managed settings$/p' config/copilot/copilot-instructions.md)"
+  [ -n "$shared_claude" ] || {
+    echo "global instructions miss the shared issue and pull request workflow section" >&2
+    return 1
+  }
+  [ "$shared_claude" = "$shared_copilot" ] || {
+    echo "Claude and Copilot workflow and Documentation sections differ" >&2
+    return 1
+  }
+  for pattern in \
+    '## Documentation' \
+    'Every build or fix starts with a GitHub issue' \
+    'milestone' \
+    'Never commit to the default branch' \
+    'link the issue' \
+    'Merge only when the user or task asks' \
+    'exact reviewed head commit' \
+    'Never bypass' \
+    'Keep the issue updated' \
+    'only documentation source' \
+    'Chinese page' \
+    '_Sidebar.md' \
+    'current behavior' \
+    'Do not use ASCII-art flowcharts' \
+    'create the next release milestone' \
+    'Add labels when the repository uses them' \
+    'succeeded for the merge commit' \
+    'ssh.dev.azure.com' \
+    '--work-items' \
+    'AB#<id>' \
+    'set auto-complete only when asked' \
+    'Change both in the same commit' \
+    'link each to the other' \
+    'updates the docs in the same pull request' \
+    'dev.azure.com' \
+    'work item' \
+    'iteration' \
+    'branch policies' \
+    '.order'; do
+    grep -Fq -e "$pattern" <<<"$shared_claude" || {
+      echo "shared global instructions miss: $pattern" >&2
+      return 1
+    }
+  done
   for file in config/claude/CLAUDE.md config/copilot/copilot-instructions.md; do
     grep -Fq 'Keep conversational prose concise by default.' "$file"
     grep -Fq 'Lead with the answer.' "$file"
@@ -752,7 +799,6 @@ run_global_instructions_smoke() {
       'wiki/README.md' \
       'Development-and-Releases' \
       'scripts/check.sh' \
-      '-zh-CN' \
       'root README' \
       'MOSconfig/dot-config'; do
       if grep -Fq -e "$pattern" "$file"; then
@@ -765,7 +811,7 @@ run_global_instructions_smoke() {
       return 1
     fi
     lines="$(wc -l <"$file" | tr -d ' ')"
-    [ "$lines" -le 40 ] || {
+    [ "$lines" -le 70 ] || {
       echo "$file must stay a short global" >&2
       return 1
     }
@@ -989,6 +1035,36 @@ run_wiki_smoke() {
       return 1
     }
   done < <(find wiki -maxdepth 1 -type f -name '*.md' -print | sort)
+
+  # The sidebar matches SonicTerm: an open English section and a folded Chinese
+  # section, each with bold group headings.
+  # Exact shape: line 1 opens English, then one folded 简体中文 section; each
+  # section has its own bold group headings and English or Chinese page links only.
+  local sidebar_en sidebar_zh
+  [ "$(sed -n '1p' wiki/_Sidebar.md)" = '<details open>' ] &&
+    [ "$(sed -n '2p' wiki/_Sidebar.md)" = '<summary><b>English</b></summary>' ] &&
+    [ "$(grep -Fxc '<details open>' wiki/_Sidebar.md)" = "1" ] &&
+    [ "$(grep -Fxc '<details>' wiki/_Sidebar.md)" = "1" ] &&
+    [ "$(grep -Fxc '<summary><b>简体中文</b></summary>' wiki/_Sidebar.md)" = "1" ] &&
+    [ "$(grep -Fxc '</details>' wiki/_Sidebar.md)" = "2" ] &&
+    [ "$(grep -c 'details' wiki/_Sidebar.md)" = "4" ] || {
+    echo "wiki/_Sidebar.md must be an open English <details> then one folded 简体中文 <details>" >&2
+    return 1
+  }
+  sidebar_en="$(sed -n '1,/^<\/details>$/p' wiki/_Sidebar.md)"
+  sidebar_zh="$(sed -n '/^<details>$/,/^<\/details>$/p' wiki/_Sidebar.md)"
+  grep -Eq '^\*\*[^*]+\*\*$' <<<"$sidebar_en" && grep -Eq '^\*\*[^*]+\*\*$' <<<"$sidebar_zh" || {
+    echo "each wiki/_Sidebar.md language section needs bold group headings" >&2
+    return 1
+  }
+  if grep -Fq -- '-zh-CN.md)' <<<"$sidebar_en" || grep -Eq '\]\([A-Za-z0-9_-]+\.md\)' <<<"$(grep -Fv -- '-zh-CN.md)' <<<"$sidebar_zh")"; then
+    echo "wiki/_Sidebar.md mixes languages between sections" >&2
+    return 1
+  fi
+  if grep -Eq '^## ' wiki/_Sidebar.md; then
+    echo "wiki/_Sidebar.md must use <details> sections, not ## headings" >&2
+    return 1
+  fi
 
   if grep -REn '\]\([A-Za-z0-9_-]+\.md#[^)]+\)' wiki/*.md; then
     echo "cross-page Wiki links must not include .md anchors" >&2

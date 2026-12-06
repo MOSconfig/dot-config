@@ -131,13 +131,24 @@ Do not put the local state file in Git.
 
 `config/claude/CLAUDE.md` installs as `~/.claude/CLAUDE.md` and sets user-wide response style. Conversational prose is direct and concise by default. Requests for more detail still win, and code, commands, findings, evidence, caveats, safety information, and technical precision stay complete.
 
-Every PR Claude opens or updates links a verified issue in its body. Use `Refs #123` in the same repository or the full issue URL across repositories. If no relevant issue exists yet, resolve that before opening the PR.
-
-The global file holds only reusable behavior plus one conditional pointer: these settings are synced from `~/Public/dot-configs`, and a change to them starts by reading that folder's `.claude/CLAUDE.md`. Repo-only rules — the Wiki source of truth, the manifest, checks, bilingual pages — stay in this repo's own `.claude/CLAUDE.md`, so an unrelated project never loads them.
+The global file holds only reusable behavior plus one conditional pointer: these settings are synced from `~/Public/dot-configs`, and a change to them starts by reading that folder's `.claude/CLAUDE.md`. Repo-only rules — the manifest, checks, model policy, and this repo's page list — stay in this repo's own `.claude/CLAUDE.md`, so an unrelated project never loads them. The Wiki and bilingual page rules are global; see below.
 
 When a goal or task ends, the global rules require cleanup of every build and temporary file the work created, even without a PR, including files outside the repo. Task-owned background processes that are no longer needed stop too. Tracked files, user files, shared caches, and anything with an unclear owner stay; the agent reports what it removed and kept.
 
 After a PR merges, the global rules require local cleanup before the task is called complete: confirm the merge, remove clean inactive PR worktrees and local branches, prune stale references, remove task-created temporary files, and stop unneeded task-owned processes. Preserve uncommitted or unmerged work, stashes, active sessions and locks, unrelated files, and shared processes. Verify the final state and report anything kept. This is an agent instruction, not an unattended merge hook.
+
+Issues and pull requests follow one workflow, the same in Claude Code and Copilot CLI. `scripts/check.sh instructions` fails if the two files differ in it:
+
+- Every build or fix starts with an issue in the milestone it ships in. If no milestone is open, the agent creates the next release milestone. Labels are added when the repository uses them.
+- Work happens on a feature branch or worktree, never on the default branch.
+- Every change goes through a pull request that links its issue.
+- The agent updates the issue at milestones and blockers.
+- The agent merges only when asked, and only after every required check passes on the exact reviewed head commit. It never bypasses checks.
+- After a merge, it checks the post-merge jobs and then cleans up.
+
+The agent finds the host from the `origin` remote. On Azure DevOps, the same rules use work items, iterations, tags, branch policies, and `az repos pr create --work-items`. A GitHub repository tracked in Azure Boards links with `AB#<id>`.
+
+The documentation rules follow SonicTerm. In a repository with `wiki/`, the Wiki is the only documentation source. Each page has an English file and a `-zh-CN` file, changed together. The sidebar lists every page once per language; an Azure DevOps code wiki uses `.order`. Docs describe current behavior, checked against the code, and use Mermaid instead of ASCII art.
 
 ## Launch wrappers
 

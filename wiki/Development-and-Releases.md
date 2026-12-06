@@ -107,7 +107,7 @@ Rules:
 - It publishes as `Home.md`.
 - Every English page has one `-zh-CN.md` page.
 - Each pair links to each other.
-- `_Sidebar.md` links every page once in each language.
+- `_Sidebar.md` links every page once in each language. It follows SonicTerm: an open English `<details>` section and a folded Chinese one, with bold group headings.
 - Source links use `Page-Name.md`.
 - Do not use cross-page `Page-Name.md#anchor` links.
 - Same-page `#anchor` links are fine.

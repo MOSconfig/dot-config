@@ -40,6 +40,19 @@ When a goal or task ends, the global rules require cleanup of every build and te
 
 After a PR merges, the global rules require local cleanup before the task is called complete: confirm the merge, remove clean inactive PR worktrees and local branches, prune stale references, remove task-created temporary files, and stop unneeded task-owned processes. Preserve uncommitted or unmerged work, stashes, active sessions and locks, unrelated files, and shared processes. Verify the final state and report anything kept. This is an agent instruction, not an unattended merge hook.
 
+Issues and pull requests follow one workflow, the same in Claude Code and Copilot CLI. `scripts/check.sh instructions` fails if the two files differ in it:
+
+- Every build or fix starts with an issue in the milestone it ships in. If no milestone is open, the agent creates the next release milestone. Labels are added when the repository uses them.
+- Work happens on a feature branch or worktree, never on the default branch.
+- Every change goes through a pull request that links its issue.
+- The agent updates the issue at milestones and blockers.
+- The agent merges only when asked, and only after every required check passes on the exact reviewed head commit. It never bypasses checks.
+- After a merge, it checks the post-merge jobs and then cleans up.
+
+The agent finds the host from the `origin` remote. On Azure DevOps, the same rules use work items, iterations, tags, branch policies, and `az repos pr create --work-items`. A GitHub repository tracked in Azure Boards links with `AB#<id>`.
+
+The documentation rules follow SonicTerm. In a repository with `wiki/`, the Wiki is the only documentation source. Each page has an English file and a `-zh-CN` file, changed together. The sidebar lists every page once per language; an Azure DevOps code wiki uses `.order`. Docs describe current behavior, checked against the code, and use Mermaid instead of ASCII art.
+
 ## GitHub access
 
 Copilot's built-in `github-mcp-server` uses its existing GitHub login. No separate GitHub MCP entry or PAT is needed for this setup. Claude uses authenticated `gh`; see [Repository operations](Repository-Operations.md) for other MCP servers.
