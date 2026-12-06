@@ -40,6 +40,19 @@ Copilot 可能在运行时添加或删除 `staff` 字段。不要把它留在受
 
 PR 合并后，全局规则要求先完成本机清理，再宣布任务完成：确认合并，移除该 PR 干净且闲置的 worktree 和本地分支，清理失效引用，移除任务创建的临时文件，并停止不再需要的任务专属进程。保留未提交或未合并的工作、stash、活跃会话和锁、无关文件及共享进程。检查最终状态，并说明保留项。这是 agent 指令，不是无人值守的合并 hook。
 
+Issue 和 PR 遵循同一套流程，Claude Code 与 Copilot CLI 完全一致。两个文件在这部分不一致时，`scripts/check.sh instructions` 会失败：
+
+- 每次构建或修复都先有一个 issue，并放进它发布所在的里程碑。没有打开的里程碑时，agent 会创建下一个版本的里程碑。仓库使用标签时会加上标签。
+- 在功能分支或 worktree 上工作，从不直接提交到默认分支。
+- 每个改动都通过关联 issue 的 PR 提交。
+- agent 在里程碑节点和遇到阻碍时更新 issue。
+- 只有被要求时才合并，并且必须在被审核的确切 head 提交上所有必需检查都通过。从不绕过检查。
+- 合并后，先检查合并后的任务，再做清理。
+
+agent 根据 `origin` remote 判断托管平台。在 Azure DevOps 上，同样的规则改用工作项、迭代、标签（tags）、分支策略和 `az repos pr create --work-items`。由 Azure Boards 跟踪的 GitHub 仓库用 `AB#<id>` 关联。
+
+文档规则参照 SonicTerm。仓库有 `wiki/` 时，Wiki 是唯一的文档来源。每个页面有英文文件和 `-zh-CN` 文件，两者一起修改。侧边栏在每种语言中列出每个页面一次；Azure DevOps 代码 Wiki 使用 `.order`。文档描述当前行为，先对照代码核实，流程图用 Mermaid，不用 ASCII 图。
+
 ## GitHub 访问
 
 Copilot 内置的 `github-mcp-server` 使用已有 GitHub 登录。本设置不需要单独的 GitHub MCP 条目或 PAT。Claude 使用已认证的 `gh`；其他 MCP server 的设置见[仓库操作](Repository-Operations-zh-CN.md)。
