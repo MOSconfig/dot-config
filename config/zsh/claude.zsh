@@ -28,8 +28,8 @@ function claude {
   done
 
   defaults=(--permission-mode bypassPermissions)
-  (( has_model )) || defaults+=(--model 'gpt-6.2-astra[1m]')
-  (( has_effort )) || defaults+=(--effort xhigh)
+  (( has_model )) || defaults+=(--model 'claude-opus-5-5[1m]')
+  (( has_effort )) || defaults+=(--effort high)
 
   command claude "${defaults[@]}" "$@"
 }

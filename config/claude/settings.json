@@ -3,13 +3,13 @@
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
     "ANTHROPIC_AUTH_TOKEN": "dummy",
-    "ANTHROPIC_MODEL": "gpt-6.2-astra[1m]",
+    "ANTHROPIC_MODEL": "claude-opus-5-5[1m]",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.2-astra[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "gemini-4-neon[1m]",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "grok-4.7",
     "ANTHROPIC_SMALL_FAST_MODEL": "grok-4.7",
-    "MODEL_REASONING_EFFORT": "xhigh",
+    "MODEL_REASONING_EFFORT": "high",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "16",
     "CLAUDE_CODE_TMUX_TRUECOLOR": "1",
@@ -23,7 +23,7 @@
     "allow": [],
     "defaultMode": "auto"
   },
-  "model": "gpt-6.2-astra[1m]",
+  "model": "claude-opus-5.5[1m]",
   "modelPicker": {
     "options": [
       {
