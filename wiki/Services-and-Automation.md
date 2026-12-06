@@ -74,13 +74,13 @@ upstreamTimeoutSeconds: 900
 claudeUpstreamApi: chat-completions
 ```
 
-`models:` is copilot-relay 0.9.1's one ordered list of canonical upstream IDs without `[1m]`; the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude starts with `gpt-6.2-astra[1m]` and routes by exact ID to `gpt-6.2-astra`, while the Opus alias stays native on `claude-opus-5-5[1m]` (`claude-opus-5.5`). Fable calls `gpt-6.2-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `grok-4.7` directly, and the blank WebSearch backend uses the first compatible model, Astra. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
+`models:` is copilot-relay 0.9.1's one ordered list of canonical upstream IDs without `[1m]`; the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude starts with native `claude-opus-5-5[1m]` and routes to Opus 5.5. Fable calls `gpt-6.2-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `grok-4.7` directly, and the blank WebSearch backend uses the first compatible model, Astra. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
 
 `claudeUpstreamApi: chat-completions` keeps Claude requests on Copilot's chat-completions API. It is copilot-relay 0.4.0's default, written out so the tracked file matches the relay's own template. `auto` or `messages` would use Copilot's native Messages API instead.
 
 Tab completes copilot-relay commands, flags, and configured models in zsh; see [SonicTerm and shell](SonicTerm-and-Shell.md). `install.sh`, and so `uu`, keeps the relay at the latest npm version.
 
-Codex is not used; its provider block is marked as written by `copilot-relay setup`. `setup` also writes the linked Claude picker rows and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`, so commit what it writes. The relay's `thinkEffort` fallback is `xhigh`; Claude's launchers and status-line fallback also use `xhigh`, and its saved `modelSettings` use `high`. Explicit client effort still takes precedence. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults. Model routes and relay effort hot-reload without a restart; existing shells need their Claude launchers reloaded or a new shell. `upstreamTimeoutSeconds: 900` allows up to fifteen minutes for a single Claude request's upstream Copilot calls.
+Codex is not used; its provider block is marked as written by `copilot-relay setup`. `setup` also writes the linked Claude picker rows and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`, so commit what it writes. The relay's `thinkEffort` fallback is `xhigh`; Claude's launchers and status-line fallback use `high`, and its saved `modelSettings` use `high`. Explicit client effort still takes precedence. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults. Model routes and relay effort hot-reload without a restart; existing shells need their Claude launchers reloaded or a new shell. `upstreamTimeoutSeconds: 900` allows up to fifteen minutes for a single Claude request's upstream Copilot calls.
 
 Login once:
 
