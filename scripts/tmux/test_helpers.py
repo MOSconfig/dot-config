@@ -25,7 +25,8 @@ class Harness:
         self.capture = self.home / 'calls.jsonl'
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ('RMUX', 'RMUX_PANE', 'TMUX', 'TMUX_PANE', 'ZDOTDIR',
-                                 'CC_GG_INLINE', 'DISABLE_AUTO_TITLE')}
+                                 'CC_GG_INLINE', 'DISABLE_AUTO_TITLE',
+                                 'DOT_CONFIGS_CLAUDE_EFFORT')}
         self.env.update(HOME=str(self.home), PATH=f'{self.bin}:/usr/bin:/bin',
                         MUX_CAPTURE=str(self.capture))
         stub = f'''#!{sys.executable}

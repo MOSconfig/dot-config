@@ -69,6 +69,8 @@ set -g window-status-current-style 'bg=#89b4fa,fg=#1e1e2e,bold'
 
 每个 `local/zsh/NAME.zsh` 都会链接到 `~/.oh-my-zsh/custom/zzz-local-NAME.zsh`。Oh-my-zsh 按名称顺序加载文件，所以你的文件最后加载，可以替换上游的 alias 和函数。
 
+例如，内容为 `export DOT_CONFIGS_CLAUDE_EFFORT=medium` 的 `local/zsh/claude-effort.zsh` 会让 `claude` 和 `cc` 以 `medium` 启动；见 [Claude Code](Claude-Code-zh-CN.md)。
+
 删除或重命名 `local/zsh/` 中的文件后，下一次安装会删除它旧的 `zzz-local-*` 链接。它不会删除普通文件，也不会删除指向别处的链接。
 
 ### `check.sh`

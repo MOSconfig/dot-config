@@ -461,7 +461,8 @@ run_model_default_smoke() {
   # Launcher wrappers inject the same defaults (settings.json can be rewritten
   # at runtime, so the flags are the authoritative per-launch pin).
   grep -Fq -- "--model 'claude-opus-5-5[1m]'" config/zsh/claude.zsh
-  grep -Fq -- "--model 'claude-opus-5-5[1m]' --effort high" config/zsh/cc.zsh
+  grep -Fq -- "--model 'claude-opus-5-5[1m]' --effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/cc.zsh
+  grep -Fq -- "--effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/claude.zsh
   grep -Fq -- "--model gpt-6-astra --context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
   grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
@@ -476,6 +477,8 @@ run_model_default_smoke() {
   # The `claude` wrapper injects default flags but yields to explicit flags.
   (
     local test_root fake_bin capture args
+    # The tracked-default cases below must not see the caller's override.
+    unset DOT_CONFIGS_CLAUDE_EFFORT
     test_root="$(mktemp -d)"
     trap 'rm -rf "$test_root"' EXIT
     fake_bin="$test_root/bin"
@@ -563,6 +566,52 @@ SH
       echo "cc launcher lost the default model, high effort, or permission default: $args" >&2
       exit 1
     fi
+
+    # DOT_CONFIGS_CLAUDE_EFFORT replaces the default effort; explicit flags still win.
+    # Compare the argument vector one bracketed argument at a time, so a quoting
+    # bug that merges or splits arguments fails the check.
+    cat >"$fake_bin/claude" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CLAUDE_CAPTURE"
+printf '[%s]' "$@" >>"$CLAUDE_CAPTURE.argv"
+SH
+    expect_args() { # expect_args 'zsh command' want-arg...
+      local cmd="$1" want got
+      shift
+      want="$(printf '[%s]' "$@")"
+      : >"$capture.argv"
+      PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" zsh -c "unset RMUX TMUX; $cmd" >"$capture.out"
+      got="$(cat "$capture.argv")"
+      if [ "$got" != "$want" ]; then
+        echo "effort override: '$cmd' gave $got, want $want" >&2
+        exit 1
+      fi
+    }
+    local -a base=(--permission-mode bypassPermissions --model 'claude-opus-5-5[1m]')
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/claude.zsh; claude' \
+      "${base[@]}" --effort medium
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/cc.zsh; cc effort-smoke' \
+      "${base[@]}" --effort medium
+    # cc takes title words, not flags: `--effort low` is the title.
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/cc.zsh; cc --effort low' \
+      "${base[@]}" --effort medium
+    if ! grep -Fq -- $' --effort low\a' "$capture.out"; then
+      echo "effort override: cc did not use '--effort low' as the title" >&2
+      exit 1
+    fi
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=; source config/zsh/claude.zsh; claude' \
+      "${base[@]}" --effort high
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=; source config/zsh/cc.zsh; cc effort-smoke' \
+      "${base[@]}" --effort high
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/claude.zsh; claude --effort low' \
+      "${base[@]}" --effort low
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/claude.zsh; claude --effort=low' \
+      "${base[@]}" --effort=low
+    # The wrappers forward the value unchanged; Claude Code validates it.
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=bogus; source config/zsh/claude.zsh; claude' \
+      "${base[@]}" --effort bogus
+    expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=bogus; source config/zsh/cc.zsh; cc effort-smoke' \
+      "${base[@]}" --effort bogus
   )
 
   echo "model defaults ok: launchers and ANTHROPIC_MODEL start Opus 5.5 1M at high; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"

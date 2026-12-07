@@ -48,7 +48,7 @@ copilot-relay 0.9.1 读取 `config/copilot-relay/config.yaml` 中一个有序的
 
 Relay 先按完整 ID 匹配（忽略 `[1m]` 和大小写），再按 Claude 家族名（如 `opus`）匹配。0.9.1 用这个列表取代旧的 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，启动时会自动迁移。它的 Codex provider 块标记为由 `copilot-relay setup` 写入；本机没有 `~/.codex`。
 
-`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6.2 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: xhigh` 回退值。
+`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6.2 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: xhigh` 回退值。
 
 Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默认值时应同时更新 `config/claude/settings.json`、`config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；wrapper 的 `--model` 和 `--effort` flags 优先于保存的设置。Relay 的 `thinkEffort`（`xhigh`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
 
@@ -77,7 +77,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`；GPT-6.2 Astra 保存的 effort 偏好 |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`；Sonnet 5 保存的 effort 偏好 |
-| `MODEL_REASONING_EFFORT` | `high`；状态栏回退值与启动器的 `--effort high` 保持一致 |
+| `MODEL_REASONING_EFFORT` | `high`；状态栏回退值，与启动器的受管默认值 `--effort high` 保持一致 |
 | `COPILOT_RELAY_MANAGED_DESCRIPTIONS` | copilot-relay setup 用来识别自己写入的选择器说明的 sha256 标记；请保留 |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `16` |
 | `statusLine.refreshInterval` | `2`；单位为秒，使 mermaid-tty 的 `/btw` 项在回答期间显示。脚本约需 30 毫秒 |
@@ -95,7 +95,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默
 | `MERMAID_TTY_BTW_STATUS` | `"file"`；mermaid-tty 为状态栏的 btw 项标记正在回答的 `/btw`，而不是显示自己的状态行 |
 | `CLAUDE_CODE_AUTO_MODE_SERVER` | `"0"`；auto 模式使用 Claude Code 自己发出的 classifier 请求，而不是服务端审查。权限检查仍然开启 |
 
-`refreshInterval` 必须放在 `statusLine` 里面。保存的 Opus、Sonnet 和 GPT-6.2 Astra 偏好使用 `high`。`MODEL_REASONING_EFFORT` 是状态栏回退值，不控制 API effort。启动器传入 `--effort high`；`claude` 命令上显式指定的 effort 会覆盖它。不管理顶层 `effortLevel`。[Copilot CLI](Copilot-CLI-zh-CN.md) 保留独立的 Astra/`xhigh` 默认值。
+`refreshInterval` 必须放在 `statusLine` 里面。保存的 Opus、Sonnet 和 GPT-6.2 Astra 偏好使用 `high`。`MODEL_REASONING_EFFORT` 是状态栏回退值，不控制 API effort。启动器默认传入 `--effort high`；`DOT_CONFIGS_CLAUDE_EFFORT` 和 `claude` 命令上显式指定的 effort 会覆盖它。不管理顶层 `effortLevel`。[Copilot CLI](Copilot-CLI-zh-CN.md) 保留独立的 Astra/`xhigh` 默认值。
 
 ### 模型选择器
 
@@ -161,6 +161,23 @@ agent 根据 `origin` remote 判断托管平台。在 Azure DevOps 上，同样�
 ```
 
 命令行上显式给出 `--model`、`--model=`、`--effort` 或 `--effort=` 时，对应的默认值不再注入；另一个默认值仍然生效。
+
+### 你自己的 effort
+
+`high` 是受管默认值。要让本机的 `claude` 和 `cc` 以其他 effort 启动，请在你的 [overlay](Customization-zh-CN.md) 中设置 `DOT_CONFIGS_CLAUDE_EFFORT`：
+
+```zsh
+# local/zsh/claude-effort.zsh
+export DOT_CONFIGS_CLAUDE_EFFORT=medium
+```
+
+顺序如下：
+
+1. `claude` 上显式给出的 `--effort` 或 `--effort=` 优先。`cc` 接收的是标题文字，不是 flags。
+2. 其次是非空的 `DOT_CONFIGS_CLAUDE_EFFORT`。
+3. 否则启动器传入 `high`。
+
+Wrapper 原样传递该值，由 Claude Code 检查；遇到未知档位时它会给出警告并使用自己的默认值。保存的 `modelSettings` 和 `MODEL_REASONING_EFFORT` 仍为 `high`。状态栏显示 Claude Code 给出的实时 effort；Claude Code 未给出 effort 时，显示 `high` 回退值，可能与实时 effort 不同。首次添加该文件时，先运行 `./install.sh` 创建链接，再打开新 shell。修改已链接的文件后，打开新 shell 即可。
 
 安装后打开新 shell，或在空闲 shell 提示符中重新加载两个启动器，再启动新的 Claude 会话：
 

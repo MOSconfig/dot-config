@@ -10,6 +10,8 @@
 #
 # Model + effort defaults live in ~/.claude/settings.json, but are also
 # injected here because Claude Code may rewrite settings.json at runtime.
+# DOT_CONFIGS_CLAUDE_EFFORT, when set and non-empty, replaces the default
+# effort (high); set it in your local/zsh overlay. An explicit --effort wins.
 
 unalias claude 2>/dev/null
 unfunction claude 2>/dev/null
@@ -29,7 +31,7 @@ function claude {
 
   defaults=(--permission-mode bypassPermissions)
   (( has_model )) || defaults+=(--model 'claude-opus-5-5[1m]')
-  (( has_effort )) || defaults+=(--effort high)
+  (( has_effort )) || defaults+=(--effort "${DOT_CONFIGS_CLAUDE_EFFORT:-high}")
 
   command claude "${defaults[@]}" "$@"
 }
