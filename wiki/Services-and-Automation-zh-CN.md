@@ -76,6 +76,8 @@ claudeUpstreamApi: chat-completions
 
 `models:` 是 copilot-relay 0.9.1 唯一的有序列表，列出不加 `[1m]` 的规范上游 ID；第一个是默认值。它取代了 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，relay 启动时会自动迁移。Claude 以原生 `claude-opus-5-5[1m]` 启动，路由到 Opus 5.5。Fable 直接调用 `gpt-6.2-astra[1m]`，Sonnet 直接调用 `gemini-4-neon[1m]`，Haiku 和 small-fast 直接调用 `grok-4.7`，空白 WebSearch 后端使用第一个兼容的模型 Astra。Opus 工具选择限制见 [Claude Code](Claude-Code-zh-CN.md)。
 
+`youngGenerationMiB: 4` 设置 V8 两个新生代半空间各自的大小（MiB）。值越小，内存占用越少，垃圾回收略多；`0` 保留 Node 自己的大小。这是 relay 自己的默认值，由 copilot-relay 写入，重启后生效。
+
 `claudeUpstreamApi: chat-completions` 让 Claude 请求继续使用 Copilot 的 chat-completions API。这是 copilot-relay 0.4.0 的默认值；明确写出后，受管文件与 relay 自带模板一致。`auto` 或 `messages` 会改用 Copilot 原生 Messages API。
 
 在 zsh 中，Tab 可补全 copilot-relay 的命令、参数和已配置模型；请看 [SonicTerm 与 Shell](SonicTerm-and-Shell-zh-CN.md)。`install.sh`（以及 `uu`）会把 relay 保持在 npm 最新版本。

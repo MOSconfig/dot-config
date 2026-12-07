@@ -76,6 +76,8 @@ claudeUpstreamApi: chat-completions
 
 `models:` is copilot-relay 0.9.1's one ordered list of canonical upstream IDs without `[1m]`; the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude starts with native `claude-opus-5-5[1m]` and routes to Opus 5.5. Fable calls `gpt-6.2-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `grok-4.7` directly, and the blank WebSearch backend uses the first compatible model, Astra. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
 
+`youngGenerationMiB: 4` sets the size, in MiB, of each of V8's two young-generation semi-spaces. A smaller size uses less memory for slightly more garbage collection; `0` keeps Node's own size. It is the relay's own default, written by copilot-relay, and takes effect on restart.
+
 `claudeUpstreamApi: chat-completions` keeps Claude requests on Copilot's chat-completions API. It is copilot-relay 0.4.0's default, written out so the tracked file matches the relay's own template. `auto` or `messages` would use Copilot's native Messages API instead.
 
 Tab completes copilot-relay commands, flags, and configured models in zsh; see [SonicTerm and shell](SonicTerm-and-Shell.md). `install.sh`, and so `uu`, keeps the relay at the latest npm version.
