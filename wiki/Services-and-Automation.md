@@ -80,7 +80,7 @@ claudeUpstreamApi: chat-completions
 
 Tab completes copilot-relay commands, flags, and configured models in zsh; see [SonicTerm and shell](SonicTerm-and-Shell.md). `install.sh`, and so `uu`, keeps the relay at the latest npm version.
 
-Codex is not used; its provider block is marked as written by `copilot-relay setup`. `setup` also writes the linked Claude picker rows and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`, so commit what it writes. The relay's `thinkEffort` fallback is `xhigh`; Claude's launchers and status-line fallback use `high`, and its saved `modelSettings` use `high`. Explicit client effort still takes precedence. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults. Model routes and relay effort hot-reload without a restart; existing shells need their Claude launchers reloaded or a new shell. `upstreamTimeoutSeconds: 900` allows up to fifteen minutes for a single Claude request's upstream Copilot calls.
+Codex is not used; its provider block is marked as written by `copilot-relay setup`. `setup` also writes the linked Claude picker rows and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`, so commit what it writes. The relay's `thinkEffort` fallback is `xhigh`; Claude's launchers (by default; `DOT_CONFIGS_CLAUDE_EFFORT` overrides them) and status-line fallback use `high`, and its saved `modelSettings` use `high`. Explicit client effort still takes precedence. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults. Model routes and relay effort hot-reload without a restart; existing shells need their Claude launchers reloaded or a new shell. `upstreamTimeoutSeconds: 900` allows up to fifteen minutes for a single Claude request's upstream Copilot calls.
 
 Login once:
 

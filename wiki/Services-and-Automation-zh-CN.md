@@ -80,7 +80,7 @@ claudeUpstreamApi: chat-completions
 
 在 zsh 中，Tab 可补全 copilot-relay 的命令、参数和已配置模型；请看 [SonicTerm 与 Shell](SonicTerm-and-Shell-zh-CN.md)。`install.sh`（以及 `uu`）会把 relay 保持在 npm 最新版本。
 
-不再使用 Codex；它的 provider 块标记为由 `copilot-relay setup` 写入。`setup` 也会写入链接的 Claude 选择器行和 `COPILOT_RELAY_MANAGED_DESCRIPTIONS`，请提交它写入的内容。Relay 的 `thinkEffort` 回退值为 `xhigh`；Claude 的启动器和状态栏回退值使用 `high`，保存的 `modelSettings` 使用 `high`；客户端显式指定的 effort 仍优先。Copilot CLI 和 `gg` 保留独立的 Astra/`xhigh` 默认值。模型路由和 relay effort 会热重载，无需重启；已有 shell 需要重新加载 Claude 启动器或打开新 shell。`upstreamTimeoutSeconds: 900` 允许单个 Claude 请求的上游 Copilot 调用最多等待十五分钟。
+不再使用 Codex；它的 provider 块标记为由 `copilot-relay setup` 写入。`setup` 也会写入链接的 Claude 选择器行和 `COPILOT_RELAY_MANAGED_DESCRIPTIONS`，请提交它写入的内容。Relay 的 `thinkEffort` 回退值为 `xhigh`；Claude 的启动器（默认；`DOT_CONFIGS_CLAUDE_EFFORT` 可覆盖）和状态栏回退值使用 `high`，保存的 `modelSettings` 使用 `high`；客户端显式指定的 effort 仍优先。Copilot CLI 和 `gg` 保留独立的 Astra/`xhigh` 默认值。模型路由和 relay effort 会热重载，无需重启；已有 shell 需要重新加载 Claude 启动器或打开新 shell。`upstreamTimeoutSeconds: 900` 允许单个 Claude 请求的上游 Copilot 调用最多等待十五分钟。
 
 登录一次：
 

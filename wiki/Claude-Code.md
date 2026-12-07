@@ -48,7 +48,7 @@ copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/co
 
 The relay matches the exact id first (ignoring `[1m]` and case), then a Claude family name such as `opus`. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
-The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including GPT-6.2 Astra; no top-level `effortLevel` is set); the launchers pass `--effort high`, the status-line fallback uses `high`, and the relay uses `thinkEffort: xhigh` only for requests that carry no effort.
+The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including GPT-6.2 Astra; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: xhigh` only for requests that carry no effort.
 
 The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`xhigh`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
@@ -77,7 +77,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
 | `modelSettings.gpt-6.2-astra.effortLevel` | `high`; GPT-6.2 Astra's saved effort preference |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`; Sonnet 5's saved effort preference |
-| `MODEL_REASONING_EFFORT` | `high`; status-line fallback aligned with the launchers' `--effort high` |
+| `MODEL_REASONING_EFFORT` | `high`; status-line fallback, aligned with the launchers' tracked default `--effort high` |
 | `COPILOT_RELAY_MANAGED_DESCRIPTIONS` | sha256 stamps copilot-relay setup uses to know which picker descriptions it wrote; keep them |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `16` |
 | `statusLine.refreshInterval` | `2`; seconds, so mermaid-tty's `/btw` item shows while the answer runs. The script takes about 30 ms |
@@ -95,7 +95,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `MERMAID_TTY_BTW_STATUS` | `"file"`; mermaid-tty marks a `/btw` it is answering for the status line's btw item, not with its own row |
 | `CLAUDE_CODE_AUTO_MODE_SERVER` | `"0"`; auto mode uses classifier requests from Claude Code itself instead of server-side review. Permission checks stay on |
 
-`refreshInterval` belongs inside `statusLine`. The saved Opus, Sonnet, and GPT-6.2 Astra preferences use `high`. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort high`; an explicit effort on the `claude` command overrides it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
+`refreshInterval` belongs inside `statusLine`. The saved Opus, Sonnet, and GPT-6.2 Astra preferences use `high`. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort high` by default; `DOT_CONFIGS_CLAUDE_EFFORT` and an explicit effort on the `claude` command override it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
 
 ### Model picker
 
@@ -161,6 +161,23 @@ The documentation rules follow SonicTerm. In a repository with `wiki/`, the Wiki
 ```
 
 An explicit `--model`, `--model=`, `--effort`, or `--effort=` on the command line suppresses the matching default; the other default still applies.
+
+### Your own effort
+
+`high` is the tracked default. To start `claude` and `cc` at another effort on your machine, set `DOT_CONFIGS_CLAUDE_EFFORT` in your [overlay](Customization.md):
+
+```zsh
+# local/zsh/claude-effort.zsh
+export DOT_CONFIGS_CLAUDE_EFFORT=medium
+```
+
+The order is:
+
+1. An explicit `--effort` or `--effort=` on `claude` wins. `cc` takes title words, not flags.
+2. A non-empty `DOT_CONFIGS_CLAUDE_EFFORT` comes next.
+3. Otherwise the launchers pass `high`.
+
+The wrappers pass the value as it is. Claude Code checks it; it warns about an unknown level and uses its own default. The saved `modelSettings` and `MODEL_REASONING_EFFORT` stay `high`. The status line shows the live effort from Claude Code. When Claude Code sends no effort, it shows the `high` fallback, which may not match the live effort. When you first add the file, run `./install.sh` to link it, then open a new shell. After you edit a file that is already linked, open a new shell.
 
 Open a new shell after installation, or reload both launchers at an idle shell prompt before starting a new Claude session:
 

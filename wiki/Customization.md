@@ -69,6 +69,8 @@ New servers read it. To apply it to a running server, run `tmux source-file ~/.t
 
 Each `local/zsh/NAME.zsh` links to `~/.oh-my-zsh/custom/zzz-local-NAME.zsh`. Oh-my-zsh loads files in name order, so your files load last and can replace upstream aliases and functions.
 
+For example, `local/zsh/claude-effort.zsh` with `export DOT_CONFIGS_CLAUDE_EFFORT=medium` starts `claude` and `cc` at `medium`; see [Claude Code](Claude-Code.md).
+
 When you delete or rename a file in `local/zsh/`, the next install removes its old `zzz-local-*` link. It never removes a regular file or a link that points somewhere else.
 
 ### `check.sh`
