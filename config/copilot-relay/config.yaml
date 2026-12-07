@@ -50,3 +50,7 @@ apiKey:
 # Outbound proxy for Copilot and GitHub calls. Empty connects directly; env uses
 # HTTPS_PROXY, HTTP_PROXY and NO_PROXY; or a URL such as http://proxy.example:3128.
 upstreamProxy:
+
+# MiB for each of V8's two young generation semi-spaces, 0 to 64. Smaller uses less memory
+# for slightly more garbage collection. 0 keeps Node's own sizing. Takes effect on restart.
+youngGenerationMiB: 4
