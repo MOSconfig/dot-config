@@ -3963,6 +3963,32 @@ SH
   )
 }
 
+# custom.zsh reruns compinit to add Homebrew zsh-completions. Its dump goes to
+# the cache folder, never a stray ~/.zcompdump in the home folder.
+run_compdump_smoke() {
+  (
+    local test_root
+    test_root="$(mktemp -d)"
+    trap 'rm -rf "$test_root"' EXIT
+    mkdir -p "$test_root/bin" "$test_root/home" "$test_root/brew/share/zsh-completions"
+    printf '#!/bin/sh\n[ "$1" = --prefix ] && echo "%s"\n' "$test_root/brew" >"$test_root/bin/brew"
+    chmod +x "$test_root/bin/brew"
+    # Outside oh-my-zsh, the dump lands in ~/.cache/zsh.
+    HOME="$test_root/home" PATH="$test_root/bin:/usr/bin:/bin" zsh -f -c '
+      source config/zsh/custom.zsh >/dev/null 2>&1
+      [[ -f "$HOME/.cache/zsh/zcompdump-$ZSH_VERSION" ]]
+    ' || { echo "compinit dump missing from ~/.cache/zsh" >&2; return 1; }
+    # Under oh-my-zsh, it lands in $ZSH_CACHE_DIR.
+    mkdir -p "$test_root/omz-cache"
+    HOME="$test_root/home" PATH="$test_root/bin:/usr/bin:/bin" ZSH_CACHE_DIR="$test_root/omz-cache" zsh -f -c '
+      source config/zsh/custom.zsh >/dev/null 2>&1
+      [[ -f "$ZSH_CACHE_DIR/zcompdump-$ZSH_VERSION" ]]
+    ' || { echo "compinit dump missing from \$ZSH_CACHE_DIR" >&2; return 1; }
+    stray="$(find "$test_root/home" -maxdepth 1 -name '.zcompdump*')"
+    [ -z "$stray" ] || { echo "custom.zsh wrote a dump in HOME: $stray" >&2; return 1; }
+  )
+}
+
 # install.sh links the managed user.js into each Firefox install's default
 # profile and keeps oh-my-firefox current in chrome/ without touching local work.
 # Each profile below needs exactly one guard to be left alone.
@@ -5550,6 +5576,7 @@ run_smoke() {
   run_local_overlay_smoke
   run_mux_local_override_smoke
   run_relay_completion_smoke
+  run_compdump_smoke
   run_firefox_smoke
   run_editors_smoke
   run_zed_defaults_smoke
@@ -5576,7 +5603,7 @@ case "${1:-all}" in
   wiki) run_wiki_smoke; run_pipeline_scripts_smoke; run_rmux_keymap_docs_smoke ;;
   rmux) run_rmux_helpers_smoke; run_rmux_store_tests; run_rmux_keymap_docs_smoke; run_retired_config_migration_smoke; run_rmux_smoke ;;
   tmux) run_tmux_smoke; run_mux_local_override_smoke ;;
-  shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke ;;
+  shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke; run_compdump_smoke ;;
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
   editors) run_editors_smoke; run_zed_defaults_smoke ;;

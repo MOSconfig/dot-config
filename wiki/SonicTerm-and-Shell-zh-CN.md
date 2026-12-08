@@ -128,7 +128,15 @@ Proxy 地址是 `127.0.0.1:46971`。助手会修改 shell、Git 和 npm proxy �
 
 Homebrew 在 Apple silicon 上位于 `/opt/homebrew`，在 Intel 上位于 `/usr/local`。`custom.zsh` 和安装器依次查找 `$HOMEBREW_PREFIX`、`/opt/homebrew`、`/usr/local`，所以 autojump（`j`）和 fast-syntax-highlighting 在两种 Mac 上都会加载。
 
-安装 fast-syntax-highlighting 后，安装器会在独立本机工作目录中准备它自带的 Base16 主题。语法颜色随后使用 SonicTerm 的 Apollo ANSI slots。`custom.zsh` 也会加载 autojump、添加 Homebrew 补全、在 `compinit -i` 前修复 group-writable 补全文件夹，并添加本机 .NET 与 Android SDK 路径。`compinit` 之后，它按 relay 文档建议用 `eval "$(copilot-relay completion zsh)"` 加载 copilot-relay 自带的 Tab 补全。脚本来自已安装的 relay，所以 `uu` 后新开的 shell 会与升级后的版本一致。它会让 shell 启动多约 0.15 秒；未安装 copilot-relay 时跳过。
+安装 fast-syntax-highlighting 后，安装器会在独立本机工作目录中准备它自带的 Base16 主题。语法颜色随后使用 SonicTerm 的 Apollo ANSI slots。`custom.zsh` 也会加载 autojump、添加 Homebrew 补全、在 `compinit -i` 前修复 group-writable 补全文件夹，并添加本机 .NET 与 Android SDK 路径。 oh-my-zsh 在 `custom.zsh` 加载前已运行 `compinit`，所以 `custom.zsh` 会再运行一次以加入 Homebrew 补全。第二份 dump 写到 `$ZSH_CACHE_DIR/zcompdump-<zsh 版本>`（`~/.oh-my-zsh/cache`）；不在 oh-my-zsh 中时写到 `~/.cache/zsh`，不会写到 `~/.zcompdump`。
+
+oh-my-zsh 自己的 dump 位于 `~/.zcompdump-<主机名>-<zsh 版本>`，每个 zsh 程序一份。安装器不会编辑 `.zshrc`。若也想把它移出主目录，请在 `~/.zshrc` 中 `source $ZSH/oh-my-zsh.sh` 之前加入这一行：
+
+```sh
+ZSH_COMPDUMP="$ZSH/cache/.zcompdump-$ZSH_VERSION"
+```
+
+dump 文件只是缓存。可以用 `rm -rf ~/.zcompdump*` 删除旧文件，下一个 shell 会重新生成。`compinit` 之后，它按 relay 文档建议用 `eval "$(copilot-relay completion zsh)"` 加载 copilot-relay 自带的 Tab 补全。脚本来自已安装的 relay，所以 `uu` 后新开的 shell 会与升级后的版本一致。它会让 shell 启动多约 0.15 秒；未安装 copilot-relay 时跳过。
 
 ## rX 助手
 

@@ -116,8 +116,13 @@ if type brew &>/dev/null; then
   fix_compaudit_permissions
   unfunction fix_compaudit_permissions
 
+  # oh-my-zsh already ran compinit before the new FPATH entry existed, so run
+  # it again. Keep this dump in the cache folder, not as a stray ~/.zcompdump.
+  _dot_configs_compdump_dir="${ZSH_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zsh}"
+  [[ -d "$_dot_configs_compdump_dir" ]] || mkdir -p "$_dot_configs_compdump_dir"
   autoload -Uz compinit
-  compinit -i
+  compinit -i -d "$_dot_configs_compdump_dir/zcompdump-$ZSH_VERSION"
+  unset _dot_configs_compdump_dir
 fi
 
 # copilot-relay Tab completion, loaded after compinit as its docs require.
