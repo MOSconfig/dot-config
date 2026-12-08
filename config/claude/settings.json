@@ -17,7 +17,7 @@
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000",
     "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
     "MERMAID_TTY_BTW_STATUS": "file",
-    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "3a2995a3eceb9a657da9291d5e9b68c499e322f12f08cc803326c4b5263f4f65 8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1 7e0b04be771b5c14e690dce0b33ba5d742f34c48e64faed684cfa1416f27dc6b d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877"
+    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 c27974455ca2086f817b061046a43ae297d4e0cb3232272a8d6a737aac394e01"
   },
   "permissions": {
     "allow": [],
@@ -27,24 +27,19 @@
   "modelPicker": {
     "options": [
       {
-        "model": "gpt-6.2-astra[1m]",
-        "label": "GPT-6.2 Astra (1M context)",
-        "description": "Via Copilot Relay · $8 input / $40 output per 1M tokens"
-      },
-      {
         "model": "claude-opus-5.5[1m]",
         "label": "Claude Opus 5.5 (1M context)",
         "description": "Via Copilot Relay · $4 input / $20 output per 1M tokens"
       },
       {
-        "model": "grok-4.7",
-        "label": "Grok 4.7 (500K context)",
-        "description": "Via Copilot Relay · $2 input / $6 output per 1M tokens"
-      },
-      {
         "model": "gemini-4-neon[1m]",
         "label": "Gemini 4 Neon (1M context)",
         "description": "Via Copilot Relay · $3 input / $15 output per 1M tokens"
+      },
+      {
+        "model": "gpt-6-astra[1m]",
+        "label": "GPT-6 Astra (1M context)",
+        "description": "Via Copilot Relay · $10 input / $50 output per 1M tokens"
       }
     ],
     "replaceBuiltInOptions": true
