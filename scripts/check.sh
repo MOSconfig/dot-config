@@ -370,19 +370,19 @@ run_model_default_smoke() {
     .env.MODEL_REASONING_EFFORT == "high" and
     .modelSettings["claude-opus-5-5"].effortLevel == "high" and
     .modelSettings["claude-sonnet-5"].effortLevel == "high" and
-    .modelSettings["gpt-6.2-astra"].effortLevel == "high" and
+    .modelSettings["gpt-6-astra"].effortLevel == "high" and
     .modelPicker.replaceBuiltInOptions == true and
     ([.modelPicker.options[] | [.model, .label]]
-      == [["gpt-6.2-astra[1m]", "GPT-6.2 Astra (1M context)"],
-          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
-          ["grok-4.7", "Grok 4.7 (500K context)"],
-          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
+      == [["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
+          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
+          ["gpt-6-astra[1m]", "GPT-6 Astra (1M context)"],
+          ["grok-4.7", "Grok 4.7 (500K context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
     (has("availableModels") | not) and
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5-5[1m]" and
-    .env.ANTHROPIC_DEFAULT_FABLE_MODEL == "gpt-6.2-astra[1m]" and
+    .env.ANTHROPIC_DEFAULT_FABLE_MODEL == "gpt-6-astra[1m]" and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
     .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "grok-4.7" and
     .env.ANTHROPIC_SMALL_FAST_MODEL == "grok-4.7" and
@@ -411,7 +411,7 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
   ' config/claude/settings.json >/dev/null
 
-  # Opus stays native; Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7.
+  # Opus stays native; Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7.
   if jq -e '
       [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
        .model,
@@ -443,7 +443,7 @@ run_model_default_smoke() {
   # item indent (the relay rejects mixed indentation).
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {match($0, /^ */); print RLENGTH; next} {on=0}' config/copilot-relay/config.yaml | sort -u | paste -sd, -)" = 2 ]
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {sub(/^ *- +/, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
-    = "gpt-6.2-astra,claude-opus-5.5,grok-4.7,gemini-4-neon" ]
+    = "claude-opus-5.5,gemini-4-neon,gpt-6-astra,grok-4.7" ]
   if grep -Eiq '^[[:space:]]*(gpt_?model|opus_?model|claude_?setup|codex_?setup)[[:space:]]*:' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
     return 1
@@ -614,7 +614,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: launchers and ANTHROPIC_MODEL start Opus 5.5 1M at high; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6.2 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
+  echo "model defaults ok: launchers and ANTHROPIC_MODEL start Opus 5.5 1M at high; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
 }
 
 run_mcp_default_smoke() {
@@ -764,8 +764,8 @@ run_global_instructions_smoke() {
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5-5[1m]' "$file"
     grep -Fq '`claude-opus-5-5[1m]` at `high`' "$file"
-    grep -Fq 'GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon' "$file"
-    grep -Fq 'gpt-6.2-astra[1m]' "$file"
+    grep -Fq 'Claude Opus 5.5, Gemini 4 Neon, GPT-6 Astra, and Grok 4.7' "$file"
+    grep -Fq 'gpt-6-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
     grep -Fq 'grok-4.7' "$file"
     grep -Fq '`models:`' "$file"

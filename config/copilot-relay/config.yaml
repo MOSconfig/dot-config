@@ -18,6 +18,7 @@ models:
   - claude-opus-5.5
   - gemini-4-neon
   - gpt-6-astra
+  - grok-4.7
 
 # Log verbosity:
 #   error - startup/preflight/request failures only
