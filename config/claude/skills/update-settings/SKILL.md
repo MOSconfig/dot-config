@@ -55,13 +55,13 @@ Keep provider metrics different: Claude shows cost; Copilot shows premium reques
 
 ### Models
 
-The `/model` picker lists four relay models: GPT-6.2 Astra, Claude Opus 5.5, Grok 4.7, and Gemini 4 Neon.
+The `/model` picker lists four relay models: Claude Opus 5.5, Gemini 4 Neon, GPT-6 Astra, and Grok 4.7.
 
 - `ANTHROPIC_MODEL` and the `claude`/`cc` launch flags start `claude-opus-5-5[1m]` at `high`. Keep that tracked default and the status-line effort fallback aligned. A user's `DOT_CONFIGS_CLAUDE_EFFORT` (set in `local/zsh/`, never tracked) overrides only the launchers' effort.
 - The saved `model` stays on one of the picker rows (`claude-opus-5.5[1m]` in the tracked config; `copilot-relay setup` writes the first row, and `ANTHROPIC_MODEL` wins at startup); saved `modelSettings` efforts are `high`.
-- Aliases map Opus to native `claude-opus-5-5[1m]`, Fable to `gpt-6.2-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `grok-4.7`. No model selector (`env` model ids, `model`, picker rows) names a Claude Sonnet, Haiku, or Fable id; the saved `modelSettings.claude-sonnet-5` effort stays.
-- copilot-relay 0.9.1 reads one ordered `models:` list (`gpt-6.2-astra`, `claude-opus-5.5`, `grok-4.7`, `gemini-4-neon`); the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`.
-- Relay `thinkEffort` falls back to `xhigh`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.
+- Aliases map Opus to native `claude-opus-5-5[1m]`, Fable to `gpt-6-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `grok-4.7`. No model selector (`env` model ids, `model`, picker rows) names a Claude Sonnet, Haiku, or Fable id; the saved `modelSettings.claude-sonnet-5` effort stays.
+- copilot-relay 0.9.1 reads one ordered `models:` list (`claude-opus-5.5`, `gemini-4-neon`, `gpt-6-astra`, `grok-4.7`); the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`.
+- Relay `thinkEffort` falls back to `high`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.
 - `copilot-relay setup` writes the picker rows, their "Via Copilot Relay" price descriptions, and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. Local config wins: commit what it writes. Do not add `availableModels`.
 
 Keep Opus native. Never point Opus at GPT.

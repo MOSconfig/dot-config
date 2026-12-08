@@ -15,10 +15,10 @@ copilotBaseUrl: https://api.githubcopilot.com
 # an exact ID first, then a Claude family name (opus, sonnet, haiku).
 # copilot-relay setup writes the matching Claude picker rows.
 models:
-  - gpt-6.2-astra
   - claude-opus-5.5
-  - grok-4.7
   - gemini-4-neon
+  - gpt-6-astra
+  - grok-4.7
 
 # Log verbosity:
 #   error - startup/preflight/request failures only
@@ -31,7 +31,7 @@ logLevel: info
 logRetentionDays: 3
 
 # Fallback effort when the request omits it: low, medium, high, xhigh, max.
-thinkEffort: xhigh
+thinkEffort: high
 
 # Max seconds for one request's upstream calls; 0 disables the relay deadline.
 upstreamTimeoutSeconds: 900
@@ -41,7 +41,7 @@ upstreamTimeoutSeconds: 900
 webSearchBackend: 
 
 # Claude upstream protocol: auto, messages, or chat-completions.
-claudeUpstreamApi: chat-completions
+claudeUpstreamApi: auto
 
 # Key clients must send as x-api-key or Authorization: Bearer; empty disables it.
 # Set one before binding host beyond loopback.
