@@ -5377,6 +5377,13 @@ run_herdr_preflight_smoke() (
     before="$(tree "$HOME")"
     rc=0; out="$(env -u DOT_CONFIGS_LOCAL bash scripts/herdr-preflight.sh "$t/journal" 2>&1)" || rc=$?
     [ "$(tree "$HOME")" = "$before" ] || fail "$1: the preflight changed HOME"
+    # A local/ overlay in this checkout (wiki/Customization.md) is refused on its own line.
+    # Require that line, then drop it so each case tests only its HOME rule.
+    if [ -e "$root/local" ]; then
+      grep -qxF "REFUSE overlay: $root/local exists" <<<"$out" || fail "$1: local/ exists but was not refused"
+      out="$(grep -vxF "REFUSE overlay: $root/local exists" <<<"$out" || true)"
+      if [ "$rc" = 1 ] && ! grep -q '^REFUSE ' <<<"$out"; then rc=0; fi
+    fi
   }
   fresh() { rm -rf "$t/home"; mkdir -p "$t/home"; export HOME="$t/home"; }
 
