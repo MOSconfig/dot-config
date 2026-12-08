@@ -452,9 +452,9 @@ run_model_default_smoke() {
     echo "config/copilot-relay/config.yaml still has a comment for a removed key" >&2
     return 1
   fi
-  grep -Eq '^thinkEffort:[[:space:]]*xhigh$' config/copilot-relay/config.yaml
+  grep -Eq '^thinkEffort:[[:space:]]*high$' config/copilot-relay/config.yaml
   grep -Eq '^upstreamTimeoutSeconds:[[:space:]]*900$' config/copilot-relay/config.yaml
-  grep -Eq '^claudeUpstreamApi:[[:space:]]*chat-completions$' config/copilot-relay/config.yaml
+  grep -Eq '^claudeUpstreamApi:[[:space:]]*auto$' config/copilot-relay/config.yaml
 
   grep -Fq $'link\tconfig/copilot-relay/config.yaml\t.copilot-relay/config.yaml' config/manifest.tsv
 

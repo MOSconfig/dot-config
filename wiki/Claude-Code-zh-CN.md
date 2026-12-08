@@ -48,9 +48,9 @@ copilot-relay 0.9.1 读取 `config/copilot-relay/config.yaml` 中一个有序的
 
 Relay 先按完整 ID 匹配（忽略 `[1m]` 和大小写），再按 Claude 家族名（如 `opus`）匹配。0.9.1 用这个列表取代旧的 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，启动时会自动迁移。它的 Codex provider 块标记为由 `copilot-relay setup` 写入；本机没有 `~/.codex`。
 
-`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: xhigh` 回退值。
+`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: high` 回退值。
 
-Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默认值时应同时更新 `config/claude/settings.json`、`config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；wrapper 的 `--model` 和 `--effort` flags 优先于保存的设置。Relay 的 `thinkEffort`（`xhigh`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
+Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改模型和 effort 默认值时应同时更新 `config/claude/settings.json`、`config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；wrapper 的 `--model` 和 `--effort` flags 优先于保存的设置。Relay 的 `thinkEffort`（`high`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
 
 切换模型前，运行 `copilot` 并输入 `/model`，检查账号可用性和 effort 选项。这是 Copilot 的选择器，不是 Claude Code 的选择器，也不是 relay 本地的 `/v1/models`。要修改列表，运行 `copilot-relay setup`，再提交它写入两个链接文件的内容。`scripts/check.sh all` 通过后，运行两次 `./install.sh` 应用配置，再启动新的 shell 和 Claude Code 会话。安装器会保留健康的 relay 进程；恢复不健康的 relay 时可能中断请求。
 
