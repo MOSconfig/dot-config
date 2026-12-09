@@ -132,6 +132,7 @@ The manifest links `config/apollo/config.toml` to that default path. This is a s
 |---|---|
 | `p` | Command palette |
 | `Left` / `Right` | Previous / next tab |
+| `Up` / `Down` | Previous / next agent |
 | `a` | Rename agent |
 | `r` | Reload config |
 

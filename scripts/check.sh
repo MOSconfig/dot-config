@@ -5553,6 +5553,9 @@ ui = config['apollo']['ui']
 assert keys['prefix'] == 'ctrl+q'
 assert ui['command_palette_key'] == 'prefix+p'
 assert keys['previous_tab'] == ['prefix+left']
+assert keys['next_tab'] == 'prefix+right'
+assert keys['previous_agent'] == ['prefix+up']
+assert keys['next_agent'] == 'prefix+down'
 for name, value in list(keys.items()) + list(ui.items()):
     if name == 'command_palette_key':
         continue
