@@ -71,14 +71,14 @@ models:
   - grok-4.7
 thinkEffort: high
 upstreamTimeoutSeconds: 900
-claudeUpstreamApi: auto
+claudeUpstreamApi: chat-completions
 ```
 
 `models:` is copilot-relay 0.9.1's one ordered list of canonical upstream IDs without `[1m]`; the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude starts with native `claude-opus-5-5[1m]` and routes to Opus 5.5. Fable calls `gpt-6-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `grok-4.7` directly, and the blank WebSearch backend uses the first compatible model in `models:`. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
 
 `youngGenerationMiB: 4` sets the size, in MiB, of each of V8's two young-generation semi-spaces. A smaller size uses less memory for slightly more garbage collection; `0` keeps Node's own size. It is the relay's own default, written by copilot-relay, and takes effect on restart.
 
-`claudeUpstreamApi: auto` is the relay's own default. It uses Copilot's native Messages API when the model catalog lists it, and the catalog's translated route otherwise. `messages` or `chat-completions` would force one route.
+`claudeUpstreamApi: chat-completions` sends Claude requests through Copilot's Chat Completions route, even when the model catalog lists the native Messages API. The relay's own default, `auto`, uses the native Messages API when the catalog lists it, and the catalog's translated route otherwise; `messages` would force the native route.
 
 Tab completes copilot-relay commands, flags, and configured models in zsh; see [SonicTerm and shell](SonicTerm-and-Shell.md). `install.sh`, and so `uu`, keeps the relay at the latest npm version.
 
