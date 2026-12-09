@@ -131,8 +131,8 @@ Apollo TUI 0.2.0 与 Herdr TUI、Apollo.app 都分开。请手动安装同一版
 | 按 `ctrl+q` 后 | 操作 |
 |---|---|
 | `p` | 命令面板 |
-| `Left` / `Right` | 上一个 / 下一个智能体（`Up` / `Down` 也可用） |
-| `Shift+Left` / `Shift+Right` | 上一个 / 下一个标签页 |
+| `Left` / `Right` | 上一个 / 下一个标签页 |
+| `Up` / `Down` | 上一个 / 下一个智能体 |
 | `a` | 重命名智能体 |
 | `r` | 重新加载配置 |
 
