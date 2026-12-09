@@ -88,7 +88,7 @@ Herdr 0.9.5 cannot match two tmux keys:
 
 ### Apollo UX keys
 
-[apollo](https://github.com/ForYouzi/apollo-tui) is herdr with UX changes only: the same server, sessions, sockets and `--remote`, so it attaches to your herdr server locally and over SSH. Install it by hand from its releases. It reads this same `config.toml`, and `herdr_tui_generate` adds its new keys under one `[apollo.ui]` table:
+`herdr_tui_generate` retains the `[apollo.ui]` table for older Apollo clients that used Herdr's config. Standalone [Apollo TUI](https://github.com/ForYouzi/apollo-tui) 0.2.0 uses its own config and server; see [Standalone Apollo TUI](#standalone-apollo-tui). The generated compatibility table contains:
 
 - `host_hyperlinks = "always"`: links that programs print reach SonicTerm even with mouse capture on.
 - `host_cwd = "osc7"`: SonicTerm learns the focused pane's folder, so a new SonicTerm tab starts there. apollo sends nothing while `ssh`, `mosh` or `et` runs in the pane, or for `--remote`.
@@ -105,7 +105,7 @@ Herdr 0.9.5 cannot match two tmux keys:
 | Bell | `colors.chrome` | `colors.blocked` |
 | `PREFIX` and clock | `colors.muted` | `colors.chrome` |
 
-Stock herdr ignores the `[apollo]` table and keeps every other setting: `herdr config check` reports only `unknown config section [apollo]; ignoring section`. Install treats that one report as a pass, and anything else as a rejection. The stock server also sends the warning to every client, so the stock herdr TUI keeps a `config.toml; herdr config check` banner. apollo keeps it too, with a note that `[apollo]` is its section: the banner reads the same for `[apollo]` alone and for `[apollo]` plus a real warning, so hiding it could hide that warning. Nothing apollo adds goes inside herdr's own tables, where stock herdr would drop the whole file.
+Stock herdr ignores the `[apollo]` table and keeps every other setting: `herdr config check` reports only `unknown config section [apollo]; ignoring section`. Install treats that one report as a pass, and anything else as a rejection. The stock server also sends the warning to every client, so the stock herdr TUI keeps a `config.toml; herdr config check` banner. The compatibility keys stay outside Herdr's own tables. The standalone Apollo client recognizes `[apollo.ui]`. Its companion server still ignores this client-only table and can report the same diagnostic on reload; see below.
 
 ### Settings changes are kept
 
@@ -121,6 +121,37 @@ Install never replaces your own Herdr TUI config:
 When it makes the link or the generated file changes, install then runs `herdr server reload-config`. A failure only warns. If `HERDR_CONFIG_PATH` points to another file, it does not reload. An unchanged rerun does not call `herdr`.
 
 To change the look, edit `themes/apollo.json` in herdr-config, or the token map in `herdr_tui_generate`. To change a key, edit the `[keys]` block in `herdr_tui_generate`. Other edits to the generated file are lost on the next change.
+
+## Standalone Apollo TUI
+
+Apollo TUI 0.2.0 is separate from both Herdr TUI and Apollo.app. Install the matching `apollo` and `apollo-server` release binaries by hand. Its default config is `~/.config/apollo/config.toml`; its sessions and sockets are separate from Herdr.
+
+The manifest links `config/apollo/config.toml` to that default path. This is a static tracked config, not output from `herdr_tui_generate` or the Apollo theme downloader. It keeps Gruvbox colors, bottom tabs, the hidden sidebar and `ctrl+q` prefix. Herdr theme changes do not regenerate it. Edit the repository source and sync committed changes through `uu` on each machine.
+
+| After `ctrl+q` | Action |
+|---|---|
+| `p` | Command palette |
+| `Left` / `Right` | Previous / next tab |
+| `a` | Rename agent |
+| `r` | Reload config |
+
+`prefix+p` belongs only to the palette, not previous tab. Other bindings and tab styling are in the source file. Check it with `scripts/check.sh apollo-tui`; this check does not need Apollo installed.
+
+**Before the first install, keep a copy of any personal Apollo config outside the managed path**, for example under `~/.config/apollo/backups/`. Ordinary manifest linking replaces an existing file or link without a backup and removes sibling `.bak.<digits>` files. It does not merge personal values. To use a private config, set `APOLLO_CONFIG_PATH`, for example in `local/zsh/*.zsh`. `local/manifest.tsv` cannot replace the upstream-managed default destination; see [Customization](Customization.md).
+
+Apollo Settings writes through the link into tracked `config/apollo/config.toml`. Those edits make the checkout dirty and can cause `uu` to stop. Review and commit intended changes before syncing; do not assume Settings commits or uploads them. The file is public: never put secrets or private hosts in it.
+
+Install and `uu` only update the link and source; they do not call Apollo or reload a running session. After validation, reload a session explicitly without restarting it:
+
+```sh
+apollo config check
+apollo session list --json
+apollo --session default server reload-config
+```
+
+Apollo 0.2.0's companion can return `status: partial` with only `unknown config section [apollo]; ignoring section`: the server ignores client-only UI keys but still asks attached clients to reload their own config. Check any other diagnostic before treating reload as successful. `apollo config check` validates the client table too.
+
+Use the desired session name in place of `default`. `ctrl+q r` is the in-app reload binding. If `APOLLO_CONFIG_PATH` is set, Apollo reads that file instead of this managed default.
 
 ## Agent hooks
 

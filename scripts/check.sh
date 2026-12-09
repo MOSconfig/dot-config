@@ -5541,9 +5541,75 @@ run_herdr_smoke() {
   )
 }
 
+run_apollo_tui_smoke() {
+  (
+    python3 -B - <<'PY'
+from pathlib import Path
+import tomllib
+
+config = tomllib.loads(Path('config/apollo/config.toml').read_text())
+keys = config['keys']
+ui = config['apollo']['ui']
+assert keys['prefix'] == 'ctrl+q'
+assert ui['command_palette_key'] == 'prefix+p'
+assert keys['previous_tab'] == ['prefix+left']
+for name, value in list(keys.items()) + list(ui.items()):
+    if name == 'command_palette_key':
+        continue
+    assert 'prefix+p' not in (value if isinstance(value, list) else [value]), name
+assert config['onboarding'] is False
+assert config['theme']['name'] == 'gruvbox'
+assert config['theme']['auto_switch'] is False
+assert config['theme']['custom']['accent'] == '#fabd2f'
+assert config['ui']['tab_bar_position'] == 'bottom'
+assert config['ui']['sidebar_collapsed_mode'] == 'hidden'
+assert config['ui']['sidebar_start_collapsed'] is True
+assert ui['rename_agent_key'] == 'prefix+a'
+row = 'link\tconfig/apollo/config.toml\t.config/apollo/config.toml'
+assert Path('config/manifest.tsv').read_text().splitlines().count(row) == 1
+PY
+    local test_root source before link_before
+    DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
+    validate_manifest
+    source="$(manifest_source_for_destination link .config/apollo/config.toml)"
+    [ "$source" = "$repo_root/config/apollo/config.toml" ]
+    test_root="$(mktemp -d)"
+    trap 'rm -rf "$test_root"' EXIT
+    mkdir -p "$test_root/repo/config/apollo" "$test_root/home/.config/apollo/backups" \
+      "$test_root/home/.config/herdr"
+    cp "$source" "$test_root/repo/config/apollo/config.toml"
+    grep -Fx $'link\tconfig/apollo/config.toml\t.config/apollo/config.toml' "$manifest" \
+      >"$test_root/repo/config/manifest.tsv"
+    repo_root="$test_root/repo"
+    config_root="$repo_root/config"
+    manifest="$config_root/manifest.tsv"
+    HOME="$test_root/home"
+    export HOME
+    printf 'personal config\n' >"$HOME/.config/apollo/config.toml"
+    cp "$HOME/.config/apollo/config.toml" "$HOME/.config/apollo/backups/before-sync.toml"
+    printf 'separate Herdr config\n' >"$HOME/.config/herdr/config.toml"
+    # Any app invocation is a failure, even if an installer ignores its exit status.
+    apollo() { printf '%s\n' "$*" >>"$test_root/apollo-calls"; return 1; }
+    before="$(file_sha256 "$config_root/apollo/config.toml")"
+    validate_manifest
+    link_manifest_files >/dev/null
+    [ "$(readlink "$HOME/.config/apollo/config.toml")" = "$config_root/apollo/config.toml" ]
+    link_before="$(ls -di "$HOME/.config/apollo/config.toml")"
+    link_manifest_files >/dev/null
+    [ "$(ls -di "$HOME/.config/apollo/config.toml")" = "$link_before" ]
+    [ "$(file_sha256 "$config_root/apollo/config.toml")" = "$before" ]
+    cmp "$HOME/.config/apollo/config.toml" "$config_root/apollo/config.toml"
+    grep -Fxq 'personal config' "$HOME/.config/apollo/backups/before-sync.toml"
+    grep -Fxq 'separate Herdr config' "$HOME/.config/herdr/config.toml"
+    [ ! -e "$test_root/apollo-calls" ]
+  )
+  echo "Apollo TUI config, palette binding, isolated manifest install and rerun ok"
+}
+
 run_smoke() {
   run_bash_syntax
   run_apollo_smoke
+  run_apollo_tui_smoke
   run_statusline_smoke
   run_statusline_btw_smoke
   run_statusline_plugin_smoke
@@ -5596,6 +5662,7 @@ run_smoke() {
 case "${1:-all}" in
   smoke) run_smoke ;;
   apollo) run_apollo_smoke ;;
+  apollo-tui) run_apollo_tui_smoke ;;
   apollo-online) DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh; verify_apollo_release_pins ;;
   instructions) run_global_instructions_smoke ;;
   models) run_model_default_smoke ;;
@@ -5612,7 +5679,7 @@ case "${1:-all}" in
   shellcheck) run_shellcheck ;;
   all) run_smoke; run_shellcheck ;;
   *)
-    echo "usage: $0 [smoke|apollo|apollo-online|instructions|models|mcp|wiki|rmux|tmux|shell|local|firefox|editors|herdr|backups|shellcheck|all]" >&2
+    echo "usage: $0 [smoke|apollo|apollo-tui|apollo-online|instructions|models|mcp|wiki|rmux|tmux|shell|local|firefox|editors|herdr|backups|shellcheck|all]" >&2
     exit 2
     ;;
 esac

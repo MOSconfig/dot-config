@@ -1,5 +1,6 @@
 # type	source	destination
 link	config/git/ignore	.config/git/ignore
+link	config/apollo/config.toml	.config/apollo/config.toml
 link	config/rmux/rmux.conf	.rmux.conf
 link	config/tmux/tmux.conf	.tmux.conf
 link	config/sonicterm/sonicterm.toml	.sonicterm/sonicterm.toml

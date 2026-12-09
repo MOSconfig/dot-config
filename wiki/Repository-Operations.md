@@ -53,6 +53,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | Repository source | Home destination or work |
 |---|---|
 | `config/git/ignore` | `~/.config/git/ignore` |
+| `config/apollo/config.toml` | `~/.config/apollo/config.toml`; standalone Apollo TUI, separate from Herdr; see [Herdr](Herdr.md) |
 | `config/rmux/rmux.conf` | `~/.rmux.conf` |
 | `config/tmux/tmux.conf` | `~/.tmux.conf` |
 | `config/sonicterm/**.toml` | matching files under `~/.sonicterm/` |

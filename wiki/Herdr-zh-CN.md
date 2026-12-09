@@ -88,7 +88,7 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 
 ### Apollo UX 键
 
-[apollo](https://github.com/ForYouzi/apollo-tui) 是只改了 UX 的 herdr：服务器、会话、套接字和 `--remote` 都相同，所以它能在本地和通过 SSH 连接到你的 herdr 服务器。请从它的 release 手动安装。它读取同一个 `config.toml`，`herdr_tui_generate` 把它的新键放在一个 `[apollo.ui]` 表中：
+`herdr_tui_generate` 保留 `[apollo.ui]` 表，供读取 Herdr 配置的旧版 Apollo 客户端使用。独立的 [Apollo TUI](https://github.com/ForYouzi/apollo-tui) 0.2.0 使用自己的配置和服务器；见[独立 Apollo TUI](#独立-apollo-tui)。生成的兼容表包含：
 
 - `host_hyperlinks = "always"`：程序输出的链接即使在开启鼠标捕获时也能到达 SonicTerm。
 - `host_cwd = "osc7"`：SonicTerm 会知道当前窗格的文件夹，新的 SonicTerm 标签页从那里开始。窗格中运行 `ssh`、`mosh` 或 `et` 时，或使用 `--remote` 时，apollo 不发送。
@@ -105,7 +105,7 @@ Herdr 0.9.5 无法对应两个 tmux 按键：
 | 响铃 | `colors.chrome` | `colors.blocked` |
 | `PREFIX` 和时钟 | `colors.muted` | `colors.chrome` |
 
-原版 herdr 会忽略 `[apollo]` 表并保留其他所有设置：`herdr config check` 只报告 `unknown config section [apollo]; ignoring section`。安装把这一条报告视为通过，其他任何问题都视为拒绝。原版服务器也会把这条警告发给每个客户端，所以原版 herdr TUI 会一直显示 `config.toml; herdr config check` 横幅。apollo 也保留它，并注明 `[apollo]` 是它自己的部分：只有 `[apollo]` 和 `[apollo]` 加上一条真实警告时，横幅内容完全相同，隐藏它可能会藏起那条警告。apollo 增加的内容都不放进 herdr 自己的表中，因为那样原版 herdr 会丢弃整个文件。
+原版 herdr 会忽略 `[apollo]` 表并保留其他所有设置：`herdr config check` 只报告 `unknown config section [apollo]; ignoring section`。安装把这一条报告视为通过，其他任何问题都视为拒绝。原版服务器也会把这条警告发给每个客户端，所以原版 herdr TUI 会一直显示 `config.toml; herdr config check` 横幅。兼容键始终放在 Herdr 自己的表之外。独立 Apollo 客户端识别 `[apollo.ui]`。它的配套服务器仍会忽略这个仅供客户端使用的表，重载时可能报告相同诊断；见下文。
 
 ### 保留设置中的修改
 
@@ -121,6 +121,37 @@ Herdr 的设置界面会通过链接写入这个文件。安装会保留它写�
 创建链接或生成的文件有变化时，安装随后运行 `herdr server reload-config`。失败只会警告。如果 `HERDR_CONFIG_PATH` 指向其他文件，则不重新加载。没有变化的重新运行不会调用 `herdr`。
 
 要修改外观，请编辑 herdr-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。要修改按键，请编辑 `herdr_tui_generate` 中的 `[keys]` 块。对生成文件的其他修改会在下次变化时丢失。
+
+## 独立 Apollo TUI
+
+Apollo TUI 0.2.0 与 Herdr TUI、Apollo.app 都分开。请手动安装同一版本的 `apollo` 和 `apollo-server` 发布二进制文件。默认配置为 `~/.config/apollo/config.toml`；会话和套接字与 Herdr 分开。
+
+清单把 `config/apollo/config.toml` 链接到该默认路径。这是受版本管理的静态配置，不是 `herdr_tui_generate` 或 Apollo 主题下载器的输出。它保留 Gruvbox 颜色、底部标签栏、隐藏侧栏和 `ctrl+q` 前缀。Herdr 主题变化不会重新生成它。请编辑仓库源文件，并在各机器上用 `uu` 同步已提交的改动。
+
+| 按 `ctrl+q` 后 | 操作 |
+|---|---|
+| `p` | 命令面板 |
+| `Left` / `Right` | 上一个 / 下一个标签页 |
+| `a` | 重命名智能体 |
+| `r` | 重新加载配置 |
+
+`prefix+p` 只属于命令面板，不再切换到上一个标签页。其他按键和标签样式见源文件。用 `scripts/check.sh apollo-tui` 检查；此检查不需要安装 Apollo。
+
+**首次安装前，请把个人 Apollo 配置备份到受管路径之外**，例如 `~/.config/apollo/backups/`。普通清单链接会替换已有文件或链接，不保留备份，并删除同级 `.bak.<数字>` 文件。它不会合并个人值。要使用私有配置，请设置 `APOLLO_CONFIG_PATH`，例如在 `local/zsh/*.zsh` 中设置。`local/manifest.tsv` 不能替换上游管理的默认目标；见[自定义](Customization-zh-CN.md)。
+
+Apollo 设置界面会通过链接写入受版本管理的 `config/apollo/config.toml`。这些修改会让工作区变脏，可能导致 `uu` 停止。同步前请审查并提交需要保留的修改；不要认为设置界面会自动提交或上传。该文件是公开的：不要放入秘密或私有主机信息。
+
+安装和 `uu` 只更新链接和源文件，不调用 Apollo，也不重载运行中的会话。验证后，请显式重载指定会话，不需要重启：
+
+```sh
+apollo config check
+apollo session list --json
+apollo --session default server reload-config
+```
+
+Apollo 0.2.0 配套服务器可能返回 `status: partial`，且只有 `unknown config section [apollo]; ignoring section`：服务器忽略仅供客户端使用的 UI 键，但仍通知已连接客户端重新读取自己的配置。遇到其他诊断时，请先检查，不能直接认为重载成功。`apollo config check` 也会验证客户端表。
+
+把 `default` 换成所需会话名。应用内的重载按键是 `ctrl+q r`。如果设置了 `APOLLO_CONFIG_PATH`，Apollo 会读取指定文件，而不是这个受管默认配置。
 
 ## Agent hook
 
