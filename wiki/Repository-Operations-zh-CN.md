@@ -53,6 +53,7 @@ type<TAB>source<TAB>home destination
 | 仓库源文件 | 用户目录目标或工作 |
 |---|---|
 | `config/git/ignore` | `~/.config/git/ignore` |
+| `config/apollo/config.toml` | `~/.config/apollo/config.toml`；独立 Apollo TUI，与 Herdr 分开；见 [Herdr](Herdr-zh-CN.md) |
 | `config/rmux/rmux.conf` | `~/.rmux.conf` |
 | `config/tmux/tmux.conf` | `~/.tmux.conf` |
 | `config/sonicterm/**.toml` | `~/.sonicterm/` 下的对应文件 |

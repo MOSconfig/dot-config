@@ -32,6 +32,7 @@ Never edit a managed file under `$HOME`.
 | Safe MCP data | `config/mcp/mcp-shared.json` | merged locally |
 | launchd templates | `config/launchd/` | `~/Library/LaunchAgents/` |
 | Apollo runtime | `scripts/apollo-releases.tsv` + `scripts/apollo-theme.sh` | `~/.local/share/dot-configs/apollo/` and consumer links |
+| Standalone Apollo TUI | `config/apollo/config.toml` | `~/.config/apollo/config.toml`; separate from Herdr, see `wiki/Herdr.md` |
 | Herdr config for Apollo.app | `config/herdr/` submodule (follows herdr-config `main` on every install) | `~/.config/herdr-app/` (mods are copies) and `~/.local/bin/herdr-agent-context`. Apollo.app replaced Herdr.app; install never installs either app |
 
 `config/manifest.tsv` is the tracked-file install list. Add a row when a new managed file is added.
