@@ -5568,6 +5568,13 @@ assert config['ui']['tab_bar_position'] == 'bottom'
 assert config['ui']['sidebar_collapsed_mode'] == 'hidden'
 assert config['ui']['sidebar_start_collapsed'] is True
 assert ui['rename_agent_key'] == 'prefix+a'
+# One icon per Apollo agent, matching the selected notebook marks (Symbols Nerd Font Mono 3.5.1).
+icons = {'default': 0xF120, 'claude': 0xEC82, 'codex': 0xEC81, 'copilot': 0xEC1E, 'gemini': 0xF0AE2,
+         'cursor': 0xEC5C, 'devin': 0xEC20, 'agy': 0xF0018, 'cline': 0xF07B7, 'omp': 0xEBD2,
+         'mastracode': 0xF0628, 'opencode': 0xF1CB, 'pi': 0xF03FF, 'kimi': 0xF0B12, 'kiro': 0xEBCF,
+         'droid': 0xF0032, 'amp': 0xF0241, 'grok': 0xEA61, 'hermes': 0xF06D3, 'kilo': 0xF029A,
+         'qodercli': 0xF0432, 'qwen': 0xF1B3, 'letta': 0xF01A7, 'maki': 0xEBD5, 'muse': 0xEC1B}
+assert ui['tab_icons'] == {k: chr(v) for k, v in icons.items()}, ui['tab_icons']
 row = 'link\tconfig/apollo/config.toml\t.config/apollo/config.toml'
 assert Path('config/manifest.tsv').read_text().splitlines().count(row) == 1
 PY
