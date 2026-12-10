@@ -3,11 +3,11 @@
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
     "ANTHROPIC_AUTH_TOKEN": "dummy",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.5[1m]",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6-astra[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "gemini-4-neon[1m]",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "grok-4.7",
-    "ANTHROPIC_SMALL_FAST_MODEL": "grok-4.7",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "mai-code-2[1m]",
+    "ANTHROPIC_SMALL_FAST_MODEL": "mai-code-2[1m]",
     "MODEL_REASONING_EFFORT": "high",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "16",
@@ -16,34 +16,29 @@
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000",
     "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
     "MERMAID_TTY_BTW_STATUS": "file",
-    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 c27974455ca2086f817b061046a43ae297d4e0cb3232272a8d6a737aac394e01 7e0b04be771b5c14e690dce0b33ba5d742f34c48e64faed684cfa1416f27dc6b"
+    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "c27974455ca2086f817b061046a43ae297d4e0cb3232272a8d6a737aac394e01 7ee9bc21c4f0462ade151a482d183f0fbfc784e310ea85772e0fba45dab01368 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877"
   },
   "permissions": {
     "allow": [],
     "defaultMode": "auto"
   },
-  "model": "gpt-6-astra[1m]",
+  "model": "gemini-4-neon[1m]",
   "modelPicker": {
     "options": [
-      {
-        "model": "claude-opus-5.5[1m]",
-        "label": "Claude Opus 5.5 (1M context)",
-        "description": "Via Copilot Relay · $4 input / $20 output per 1M tokens"
-      },
-      {
-        "model": "gemini-4-neon[1m]",
-        "label": "Gemini 4 Neon (1M context)",
-        "description": "Via Copilot Relay · $3 input / $15 output per 1M tokens"
-      },
       {
         "model": "gpt-6-astra[1m]",
         "label": "GPT-6 Astra (1M context)",
         "description": "Via Copilot Relay · $10 input / $50 output per 1M tokens"
       },
       {
-        "model": "grok-4.7",
-        "label": "Grok 4.7 (500K context)",
-        "description": "Via Copilot Relay · $2 input / $6 output per 1M tokens"
+        "model": "mai-code-2[1m]",
+        "label": "MAI Code 2 (1M context)",
+        "description": "Via Copilot Relay · $1 input / $5 output per 1M tokens"
+      },
+      {
+        "model": "gemini-4-neon[1m]",
+        "label": "Gemini 4 Neon (1M context)",
+        "description": "Via Copilot Relay · $3 input / $15 output per 1M tokens"
       }
     ],
     "replaceBuiltInOptions": true
