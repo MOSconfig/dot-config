@@ -9,8 +9,8 @@
 # title sticks when nested, then runs `claude` in
 # the current shell. If title is omitted, use the current directory path.
 #
-# Model + effort are pinned globally in ~/.claude/settings.json and injected
-# here because Claude Code may rewrite settings.json at runtime.
+# The model comes from ~/.claude/settings.json; do not override it here.
+# Effort keeps the existing per-launch default.
 # DOT_CONFIGS_CLAUDE_EFFORT, when set and non-empty, replaces the default
 # effort (high); set it in your local/zsh overlay.
 # Permission mode CANNOT be pinned via settings.json — the binary explicitly rejects
@@ -80,5 +80,5 @@ function cc {
   elif [[ -z "${RMUX:-}" && -n "${TMUX:-}" ]] && (( $+functions[_tmux_store] )); then
     _tmux_store rename "$title" 2>/dev/null
   fi
-  command claude --permission-mode bypassPermissions --model 'claude-opus-5-5[1m]' --effort "${DOT_CONFIGS_CLAUDE_EFFORT:-high}"
+  command claude --permission-mode bypassPermissions --effort "${DOT_CONFIGS_CLAUDE_EFFORT:-high}"
 }

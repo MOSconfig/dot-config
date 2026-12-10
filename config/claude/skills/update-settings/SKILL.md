@@ -58,8 +58,8 @@ Keep provider metrics different: Claude shows cost; Copilot shows premium reques
 
 The `/model` picker lists four relay models: Claude Opus 5.5, Gemini 4 Neon, GPT-6 Astra, and Grok 4.7.
 
-- `ANTHROPIC_MODEL` and the `claude`/`cc` launch flags start `claude-opus-5-5[1m]` at `high`. Keep that tracked default and the status-line effort fallback aligned. A user's `DOT_CONFIGS_CLAUDE_EFFORT` (set in `local/zsh/`, never tracked) overrides only the launchers' effort.
-- The saved `model` stays on one of the picker rows (`claude-opus-5.5[1m]` in the tracked config; `copilot-relay setup` writes the first row, and `ANTHROPIC_MODEL` wins at startup); saved `modelSettings` efforts are `high`.
+- Claude's saved `model` is `gpt-6-astra[1m]`. Do not add a managed `ANTHROPIC_MODEL` or model flags to `claude`, `cc`, or `gg`; saved settings choose the model. Copilot saves `gpt-6-astra`. Claude launchers keep `high` effort, aligned with the status-line fallback; `DOT_CONFIGS_CLAUDE_EFFORT` in `local/zsh/` overrides only their effort.
+- The saved `model` stays on a picker row; `copilot-relay setup` can reset it to the first row. Explicit CLI model flags or a caller-provided `ANTHROPIC_MODEL` still take precedence. Saved `modelSettings` efforts are `high`.
 - Aliases map Opus to native `claude-opus-5-5[1m]`, Fable to `gpt-6-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `grok-4.7`. No model selector (`env` model ids, `model`, picker rows) names a Claude Sonnet, Haiku, or Fable id; the saved `modelSettings.claude-sonnet-5` effort stays.
 - copilot-relay 0.9.1 reads one ordered `models:` list (`claude-opus-5.5`, `gemini-4-neon`, `gpt-6-astra`, `grok-4.7`); the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`.
 - Relay `thinkEffort` falls back to `high`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.

@@ -364,7 +364,8 @@ SH
 
 run_model_default_smoke() {
   jq -e '
-    .env.ANTHROPIC_MODEL == "claude-opus-5-5[1m]" and
+    (.env | has("ANTHROPIC_MODEL") | not) and
+    .model == "gpt-6-astra[1m]" and
     (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "high" and
@@ -458,12 +459,14 @@ run_model_default_smoke() {
 
   grep -Fq $'link\tconfig/copilot-relay/config.yaml\t.copilot-relay/config.yaml' config/manifest.tsv
 
-  # Launcher wrappers inject the same defaults (settings.json can be rewritten
-  # at runtime, so the flags are the authoritative per-launch pin).
-  grep -Fq -- "--model 'claude-opus-5-5[1m]'" config/zsh/claude.zsh
-  grep -Fq -- "--model 'claude-opus-5-5[1m]' --effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/cc.zsh
+  # Model selection belongs to saved settings, not injected launcher flags.
+  if grep -Fq -- '--model' config/zsh/claude.zsh config/zsh/cc.zsh config/zsh/gg.zsh; then
+    echo "launchers must not inject a model flag" >&2
+    return 1
+  fi
+  grep -Fq -- "--effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/cc.zsh
   grep -Fq -- "--effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/claude.zsh
-  grep -Fq -- "--model gpt-6-astra --context long_context --effort xhigh" config/zsh/gg.zsh
+  grep -Fq -- "--context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
   grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
   grep -Eq '^Launcher effort: +high$' wiki/Claude-Code.md
@@ -493,10 +496,10 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'source config/zsh/claude.zsh; claude'
     args="$(sed -n '1p' "$capture")"
-    case "$args" in
-      *"--model claude-opus-5-5[1m]"*) : ;;
-      *) echo "claude wrapper default lost the claude-opus-5-5[1m] pin: $args" >&2; exit 1 ;;
-    esac
+    if [ "$args" != "--permission-mode bypassPermissions --effort high" ]; then
+      echo "claude wrapper must leave model selection to settings: $args" >&2
+      exit 1
+    fi
     case "$args" in
       *'--effort high'*) : ;;
       *) echo "claude wrapper default lost --effort high: $args" >&2; exit 1 ;;
@@ -535,16 +538,16 @@ SH
       *'--effort low'*) : ;;
       *) echo "explicit --effort was not forwarded: $args" >&2; exit 1 ;;
     esac
-    case "$args" in
-      *"--model claude-opus-5-5[1m]"*) : ;;
-      *) echo "explicit --effort dropped the model default: $args" >&2; exit 1 ;;
-    esac
+    if [ "$args" != "--permission-mode bypassPermissions --effort low" ]; then
+      echo "explicit --effort changed model selection or permissions: $args" >&2
+      exit 1
+    fi
 
     : >"$capture"
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'source config/zsh/claude.zsh; claude --effort=medium'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model claude-opus-5-5[1m] --effort=medium" ]; then
+    if [ "$args" != "--permission-mode bypassPermissions --effort=medium" ]; then
       echo "explicit --effort= was overridden or dropped other defaults: $args" >&2
       exit 1
     fi
@@ -562,8 +565,8 @@ SH
     PATH="$fake_bin:$PATH" CLAUDE_CAPTURE="$capture" \
       zsh -c 'unset RMUX TMUX; source config/zsh/cc.zsh; cc model-smoke >/dev/null'
     args="$(sed -n '1p' "$capture")"
-    if [ "$args" != "--permission-mode bypassPermissions --model claude-opus-5-5[1m] --effort high" ]; then
-      echo "cc launcher lost the default model, high effort, or permission default: $args" >&2
+    if [ "$args" != "--permission-mode bypassPermissions --effort high" ]; then
+      echo "cc launcher injected a model or changed effort/permissions: $args" >&2
       exit 1
     fi
 
@@ -587,7 +590,7 @@ SH
         exit 1
       fi
     }
-    local -a base=(--permission-mode bypassPermissions --model 'claude-opus-5-5[1m]')
+    local -a base=(--permission-mode bypassPermissions)
     expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/claude.zsh; claude' \
       "${base[@]}" --effort medium
     expect_args 'export DOT_CONFIGS_CLAUDE_EFFORT=medium; source config/zsh/cc.zsh; cc effort-smoke' \
@@ -614,7 +617,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: launchers and ANTHROPIC_MODEL start Opus 5.5 1M at high; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
+  echo "model defaults ok: saved Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Opus 5.5, Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->Grok 4.7"
 }
 
 run_mcp_default_smoke() {
@@ -726,7 +729,7 @@ diff -u <(printf '%s\n' 'rmux|outer-color|0' --version) "$COPILOT_CAPTURE"
 unset RMUX TMUX
 gg terminal-smoke >/dev/null
 diff -u <(printf '%s\n' 'WezTerm|truecolor|3' --yolo \
-  --model gpt-6-astra --context long_context --effort xhigh) "$COPILOT_CAPTURE"
+  --context long_context --effort xhigh) "$COPILOT_CAPTURE"
 [[ "$TERM_PROGRAM|$COLORTERM|$FORCE_COLOR" = 'rmux|outer-color|0' ]]
 [[ -z "${DISABLE_AUTO_TITLE:-}" ]]
 ZSH
@@ -763,7 +766,7 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5-5[1m]' "$file"
-    grep -Fq '`claude-opus-5-5[1m]` at `high`' "$file"
+    grep -Fq 'saved `model` is `gpt-6-astra[1m]`' "$file"
     grep -Fq 'Claude Opus 5.5, Gemini 4 Neon, GPT-6 Astra, and Grok 4.7' "$file"
     grep -Fq 'gpt-6-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
@@ -5568,6 +5571,13 @@ assert config['ui']['tab_bar_position'] == 'bottom'
 assert config['ui']['sidebar_collapsed_mode'] == 'hidden'
 assert config['ui']['sidebar_start_collapsed'] is True
 assert ui['rename_agent_key'] == 'prefix+a'
+# One icon per Apollo agent, matching the selected notebook marks (Symbols Nerd Font Mono 3.5.1).
+icons = {'default': 0xF120, 'claude': 0xEC82, 'codex': 0xEC81, 'copilot': 0xEC1E, 'gemini': 0xF0AE2,
+         'cursor': 0xEC5C, 'devin': 0xEC20, 'agy': 0xF0018, 'cline': 0xF07B7, 'omp': 0xEBD2,
+         'mastracode': 0xF0628, 'opencode': 0xF1CB, 'pi': 0xF03FF, 'kimi': 0xF0B12, 'kiro': 0xEBCF,
+         'droid': 0xF0032, 'amp': 0xF0241, 'grok': 0xEA61, 'hermes': 0xF06D3, 'kilo': 0xF029A,
+         'qodercli': 0xF0432, 'qwen': 0xF1B3, 'letta': 0xF01A7, 'maki': 0xEBD5, 'muse': 0xEC1B}
+assert ui['tab_icons'] == {k: chr(v) for k, v in icons.items()}, ui['tab_icons']
 row = 'link\tconfig/apollo/config.toml\t.config/apollo/config.toml'
 assert Path('config/manifest.tsv').read_text().splitlines().count(row) == 1
 PY

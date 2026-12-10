@@ -164,8 +164,7 @@ set -s set-clipboard on
 普通 Claude Code 会话继续使用 `claude` 或仓库提供的 `cc`。`cc` 在当前终端中运行，从不打开 RMUX 或 tmux。见 [SonicTerm 与 Shell](SonicTerm-and-Shell-zh-CN.md)。需要让 Claude Code 通过窗格启动 agent team 时，再显式使用 RMUX：
 
 ```sh
-rmux claude --permission-mode bypassPermissions \
-  --model 'claude-opus-5-5[1m]' --effort high
+rmux claude --permission-mode bypassPermissions --effort high
 ```
 
 `rmux claude` 会启用 Claude Code 的 tmux teammate mode，并在 Claude 进程的 `PATH` 前加入私有、进程级的 `tmux` shim，使 teammate 命令指向 RMUX。它不会替换系统全局的 `tmux`。本仓库不会运行 `rmux setup tmux-shim`。
