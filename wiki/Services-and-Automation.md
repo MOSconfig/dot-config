@@ -65,16 +65,15 @@ Important values:
 
 ```yaml
 models:
-  - claude-opus-5.5
-  - gemini-4-neon
   - gpt-6-astra
-  - grok-4.7
+  - mai-code-2
+  - gemini-4-neon
 thinkEffort: high
 upstreamTimeoutSeconds: 900
 claudeUpstreamApi: chat-completions
 ```
 
-`models:` is copilot-relay 0.9.1's one ordered list of canonical upstream IDs without `[1m]`; the first is the default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude saves `gpt-6-astra[1m]` as its default and routes it by exact ID. The Opus alias still routes to native Opus 5.5. Fable calls `gpt-6-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `grok-4.7` directly, and the blank WebSearch backend uses the first compatible model in `models:`. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
+`models:` is copilot-relay 0.9.7's one ordered list of canonical upstream IDs without `[1m]`; the first is the relay default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude saves `gemini-4-neon[1m]` as its default and routes it by exact ID. The Opus alias uses exact catalog id `claude-opus-5.5[1m]` outside the selected list. Catalog passthrough requires an available upstream entry; the hyphenated `claude-opus-5-5[1m]` misses it and falls back to the first model. Fable calls `gpt-6-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `mai-code-2[1m]` directly, and the blank WebSearch backend uses the first compatible model in `models:`. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
 
 `youngGenerationMiB: 4` sets the size, in MiB, of each of V8's two young-generation semi-spaces. A smaller size uses less memory for slightly more garbage collection; `0` keeps Node's own size. It is the relay's own default, written by copilot-relay, and takes effect on restart.
 

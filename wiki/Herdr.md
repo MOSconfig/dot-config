@@ -126,7 +126,7 @@ To change the look, edit `themes/apollo.json` in herdr-config, or the token map 
 
 Apollo TUI 0.2.0 is separate from both Herdr TUI and Apollo.app. Install the matching `apollo` and `apollo-server` release binaries by hand. Its default config is `~/.config/apollo/config.toml`; its sessions and sockets are separate from Herdr.
 
-The manifest links `config/apollo/config.toml` to that default path. This is a static tracked config, not output from `herdr_tui_generate` or the Apollo theme downloader. It keeps Gruvbox colors, bottom tabs, the hidden sidebar and `ctrl+q` prefix. Herdr theme changes do not regenerate it. Edit the repository source and sync committed changes through `uu` on each machine.
+The manifest links `config/apollo/config.toml` to that default path. This is a static tracked config, not output from `herdr_tui_generate` or the Apollo theme downloader. It keeps Gruvbox colors, bottom tabs, the hidden sidebar and `ctrl+q` prefix. When expanded, the sidebar is configured to 56 columns with a 64-column maximum; a saved manual width still takes precedence until `prefix+Ctrl+Home` resets it. Herdr theme changes do not regenerate it. Edit the repository source and sync committed changes through `uu` on each machine.
 
 | After `ctrl+q` | Action |
 |---|---|

@@ -65,16 +65,15 @@ http://127.0.0.1:4142
 
 ```yaml
 models:
-  - claude-opus-5.5
-  - gemini-4-neon
   - gpt-6-astra
-  - grok-4.7
+  - mai-code-2
+  - gemini-4-neon
 thinkEffort: high
 upstreamTimeoutSeconds: 900
 claudeUpstreamApi: chat-completions
 ```
 
-`models:` 是 copilot-relay 0.9.1 唯一的有序列表，列出不加 `[1m]` 的规范上游 ID；第一个是默认值。它取代了 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，relay 启动时会自动迁移。Claude 保存的默认值为 `gpt-6-astra[1m]`，按完整 ID 路由。Opus 别名仍路由到原生 Opus 5.5。Fable 直接调用 `gpt-6-astra[1m]`，Sonnet 直接调用 `gemini-4-neon[1m]`，Haiku 和 small-fast 直接调用 `grok-4.7`，空白 WebSearch 后端使用 `models:` 中第一个兼容的模型。Opus 工具选择限制见 [Claude Code](Claude-Code-zh-CN.md)。
+`models:` 是 copilot-relay 0.9.7 唯一的有序列表，列出不加 `[1m]` 的规范上游 ID；第一个是 relay 默认值。它取代了 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，relay 启动时会自动迁移。Claude 保存的默认值为 `gemini-4-neon[1m]`，按完整 ID 路由。Opus 别名使用完整目录 ID `claude-opus-5.5[1m]`，不在所选列表中。目录直通依赖可用的上游条目；连字符写法 `claude-opus-5-5[1m]` 无法匹配，会回退到第一个模型。Fable 直接调用 `gpt-6-astra[1m]`，Sonnet 直接调用 `gemini-4-neon[1m]`，Haiku 和 small-fast 直接调用 `mai-code-2[1m]`，空白 WebSearch 后端使用 `models:` 中第一个兼容的模型。Opus 工具选择限制见 [Claude Code](Claude-Code-zh-CN.md)。
 
 `youngGenerationMiB: 4` 设置 V8 两个新生代半空间各自的大小（MiB）。值越小，内存占用越少，垃圾回收略多；`0` 保留 Node 自己的大小。这是 relay 自己的默认值，由 copilot-relay 写入，重启后生效。
 

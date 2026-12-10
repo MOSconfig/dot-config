@@ -15,10 +15,9 @@ copilotBaseUrl: https://api.githubcopilot.com
 # an exact ID first, then a Claude family name (opus, sonnet, haiku).
 # copilot-relay setup writes the matching Claude picker rows.
 models:
-  - claude-opus-5.5
-  - gemini-4-neon
   - gpt-6-astra
-  - grok-4.7
+  - mai-code-2
+  - gemini-4-neon
 
 # Log verbosity:
 #   error - startup/preflight/request failures only

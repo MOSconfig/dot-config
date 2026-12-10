@@ -126,7 +126,7 @@ Herdr 的设置界面会通过链接写入这个文件。安装会保留它写�
 
 Apollo TUI 0.2.0 与 Herdr TUI、Apollo.app 都分开。请手动安装同一版本的 `apollo` 和 `apollo-server` 发布二进制文件。默认配置为 `~/.config/apollo/config.toml`；会话和套接字与 Herdr 分开。
 
-清单把 `config/apollo/config.toml` 链接到该默认路径。这是受版本管理的静态配置，不是 `herdr_tui_generate` 或 Apollo 主题下载器的输出。它保留 Gruvbox 颜色、底部标签栏、隐藏侧栏和 `ctrl+q` 前缀。Herdr 主题变化不会重新生成它。请编辑仓库源文件，并在各机器上用 `uu` 同步已提交的改动。
+清单把 `config/apollo/config.toml` 链接到该默认路径。这是受版本管理的静态配置，不是 `herdr_tui_generate` 或 Apollo 主题下载器的输出。它保留 Gruvbox 颜色、底部标签栏、隐藏侧栏和 `ctrl+q` 前缀。侧栏展开时配置为 56 列，最大宽度为 64 列；已保存的手动宽度仍然优先，直到按 `prefix+Ctrl+Home` 重置。Herdr 主题变化不会重新生成它。请编辑仓库源文件，并在各机器上用 `uu` 同步已提交的改动。
 
 | 按 `ctrl+q` 后 | 操作 |
 |---|---|

@@ -11,6 +11,8 @@ pane_gaps = false
 tab_bar_right = [{ type = "zoom" }, { type = "datetime", format = "%H:%M" }]
 sidebar_start_collapsed = true
 sidebar_collapsed_mode = "hidden"
+sidebar_width = 56
+sidebar_max_width = 64
 prompt_new_tab_name = false
 
 [keys]
