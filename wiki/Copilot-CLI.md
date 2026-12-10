@@ -20,7 +20,7 @@ streaming:   on
 
 Run `copilot`, then enter `/model` inside its interactive session to see your account's available models and their effort choices. Astra advertises `low`, `medium`, `high`, `xhigh`, and `max`; availability depends on the account and organization policy. The CLI uses canonical `gpt-6-astra`, without Claude Code's `[1m]` suffix.
 
-To change the managed model, context, or effort defaults, edit `config/copilot/settings.json` and the matching `--model`, `--context`, or `--effort` flag in `config/zsh/gg.zsh` together, then run `scripts/check.sh all`. For an unmanaged installation, `/config model` changes the Copilot user default; here, edit the tracked sources so the next install does not undo your choice.
+Change the managed model in `config/copilot/settings.json`; `gg` does not add a model flag. For context or effort changes, also update the matching `--context` or `--effort` flag in `config/zsh/gg.zsh`. Run `scripts/check.sh all` afterward. For an unmanaged installation, `/config model` changes the Copilot user default; here, edit the tracked sources so the next install does not undo your choice.
 
 The custom footer hides built-in fields and runs `~/.copilot/statusline.sh`.
 
@@ -80,7 +80,7 @@ gg my-project    # titled, unrestricted Copilot session
 
 The managed `copilot` alias calls a helper that adds `--yolo` and forwards your arguments unchanged. `gg` also passes `--yolo`. This is identical to `--allow-all`, or `--allow-all-tools --allow-all-paths --allow-all-urls`: tools, paths, and URLs do not ask for approval. No default flags need to be typed. Explicit deny rules and organization policy still apply.
 
-`settings.json` also sets `defaultPermissionMode: "allow-all"` for new interactive sessions launched without the alias. The alias covers resumed sessions and `-p` runs too. This changes permissions, not autopilot mode. GPT-6 Astra, long context, and xhigh effort are the defaults; `gg` also pins them at launch. These defaults are separate from [Claude Code](Claude-Code.md), which starts with Opus 5.5 at `high` by default. For a one-off override, use `copilot --effort <level>`; `gg` arguments are a title, not CLI flags.
+`settings.json` also sets `defaultPermissionMode: "allow-all"` for new interactive sessions launched without the alias. The alias covers resumed sessions and `-p` runs too. This changes permissions, not autopilot mode. GPT-6 Astra is the saved model default; `gg` leaves model selection to settings while still passing long context and xhigh effort. These settings are separate from [Claude Code](Claude-Code.md), which saves Astra with `high` effort by default. For a one-off override, use `copilot --effort <level>`; `gg` arguments are a title, not CLI flags.
 
 Open a new shell after installation, or reload both launchers in the current shell:
 

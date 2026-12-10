@@ -27,34 +27,35 @@ The first Claude Code launch asks if the custom `dummy` API key is allowed. Choo
 The tracked default is:
 
 ```text
-Claude-facing name: claude-opus-5-5[1m]
-Saved picker model: claude-opus-5.5[1m]
+Claude-facing name: gpt-6-astra[1m]
+Saved picker model: gpt-6-astra[1m]
+Saved Astra effort: high
 Saved Opus effort:  high
 Launcher effort:    high
-Relay match:        Claude family opus
-Upstream model:     claude-opus-5.5
+Relay match:        exact model id
+Upstream model:     gpt-6-astra
 ```
 
-The Claude Code binary and the `claude` and `cc` shell launchers start native Opus 5.5 (`claude-opus-5-5[1m]`). The saved picker row uses a dot: `claude-opus-5.5[1m]`. Choosing a row in `/model` or running `copilot-relay setup` can change the saved selection; `ANTHROPIC_MODEL` takes precedence at startup.
+Claude Code, `claude`, and `cc` use the saved `model`, which defaults to GPT-6 Astra (`gpt-6-astra[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
 
 copilot-relay 0.9.1 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
-| 1 (relay default) | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]`; Claude startup default and Opus alias |
+| 1 (relay default) | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`, `claude-opus-5-5[1m]`; native Opus alias |
 | 2 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also Sonnet |
-| 3 | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`; Fable |
+| 3 | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`; saved Claude default and Fable |
 | 4 | `grok-4.7` | Grok 4.7 (500K context) | `grok-4.7`; also Haiku, small-fast |
 
 The relay matches the exact id first (ignoring `[1m]` and case), then a Claude family name such as `opus`. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
 The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including GPT-6 Astra; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: high` only for requests that carry no effort.
 
-The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Update model and effort defaults in `config/claude/settings.json`, `config/zsh/claude.zsh`, and `config/zsh/cc.zsh` together; the wrappers' `--model` and `--effort` flags override saved settings. Relay `thinkEffort` (`high`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
+The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Change the saved model only in `config/claude/settings.json`. Keep effort changes aligned with `config/zsh/claude.zsh` and `config/zsh/cc.zsh`; their `--effort` defaults still override saved effort preferences. Relay `thinkEffort` (`high`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
 Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, and both launchers agree on native Opus 5.5. Fable calls GPT-6 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call Grok 4.7 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
+`ANTHROPIC_DEFAULT_OPUS_MODEL` still resolves the Opus alias to native Opus 5.5, independently of the saved Astra default. Fable calls GPT-6 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call Grok 4.7 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
 
 [Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
 
@@ -66,13 +67,12 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
-| `ANTHROPIC_MODEL` | `claude-opus-5-5[1m]` |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5-5[1m]`; resolves the native Opus alias |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6-astra[1m]`; resolves the Fable alias |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `grok-4.7`; resolves the Haiku alias |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `grok-4.7`; aligned with the Haiku alias |
-| `model` | one of the picker rows (`claude-opus-5.5[1m]` locally, or the first row after `copilot-relay setup`); `ANTHROPIC_MODEL` wins at startup |
+| `model` | `gpt-6-astra[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
 | `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
 | `modelSettings.gpt-6-astra.effortLevel` | `high`; GPT-6 Astra's saved effort preference |
@@ -108,7 +108,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | GPT-6 Astra (1M context) | `gpt-6-astra[1m]` | Via Copilot Relay · $10 input / $50 output per 1M tokens |
 | Grok 4.7 (500K context) | `grok-4.7` | Via Copilot Relay · $2 input / $6 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code always adds a **Default** row; it follows `ANTHROPIC_MODEL`, so it resolves to Opus 5.5 and cannot be hidden. No row sets `behavesAs`.
+`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved Astra choice is the explicit GPT-6 Astra row; it is not the built-in Default row. No row sets `behavesAs`.
 
 The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. A later `setup` refreshes stamped rows and keeps a description you edited. This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later.
 
@@ -156,11 +156,12 @@ The documentation rules follow SonicTerm. In a repository with `wiki/`, the Wiki
 
 ```text
 --permission-mode bypassPermissions
---model claude-opus-5-5[1m]
 --effort high
 ```
 
-An explicit `--model`, `--model=`, `--effort`, or `--effort=` on the command line suppresses the matching default; the other default still applies.
+Explicit `--model` and `--model=` arguments pass through unchanged. An explicit `--effort` or `--effort=` suppresses the effort default.
+
+If an old shell still starts Opus, check `printenv ANTHROPIC_MODEL`. Remove an unwanted export from its source and run `unset ANTHROPIC_MODEL`, then reload the launchers or open a new shell and start a new Claude session. The wrappers do not erase intentional environment overrides.
 
 ### Your own effort
 

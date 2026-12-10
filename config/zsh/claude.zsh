@@ -8,8 +8,8 @@
 # "...is disabled by settings"). The flag is the only path the binary
 # honors.
 #
-# Model + effort defaults live in ~/.claude/settings.json, but are also
-# injected here because Claude Code may rewrite settings.json at runtime.
+# The model comes from ~/.claude/settings.json; do not override it here.
+# Effort keeps the existing per-launch default.
 # DOT_CONFIGS_CLAUDE_EFFORT, when set and non-empty, replaces the default
 # effort (high); set it in your local/zsh overlay. An explicit --effort wins.
 
@@ -18,19 +18,16 @@ unfunction claude 2>/dev/null
 function claude {
   emulate -L zsh
   local -a defaults
-  local has_model=0
   local has_effort=0
   local arg
 
   for arg in "$@"; do
     case "$arg" in
-      --model|--model=*) has_model=1 ;;
       --effort|--effort=*) has_effort=1 ;;
     esac
   done
 
   defaults=(--permission-mode bypassPermissions)
-  (( has_model )) || defaults+=(--model 'claude-opus-5-5[1m]')
   (( has_effort )) || defaults+=(--effort "${DOT_CONFIGS_CLAUDE_EFFORT:-high}")
 
   command claude "${defaults[@]}" "$@"

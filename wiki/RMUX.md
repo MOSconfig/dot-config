@@ -164,8 +164,7 @@ The profile uses both `copy-command 'pbcopy'` and `set-clipboard on`:
 Use normal `claude` or the repository's `cc` helper for an ordinary Claude Code session. `cc` runs in the current terminal and never opens RMUX or tmux. See [SonicTerm and Shell](SonicTerm-and-Shell.md). Use RMUX explicitly when Claude Code should launch agent-team panes:
 
 ```sh
-rmux claude --permission-mode bypassPermissions \
-  --model 'claude-opus-5-5[1m]' --effort high
+rmux claude --permission-mode bypassPermissions --effort high
 ```
 
 `rmux claude` enables Claude Code's tmux teammate mode and prepends a private, process-scoped `tmux` shim so Claude's teammate commands target RMUX. It does not replace the global `tmux` executable. This repository deliberately does not run `rmux setup tmux-shim`.

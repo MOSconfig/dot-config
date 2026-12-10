@@ -130,10 +130,8 @@ class HelperTests(Harness, unittest.TestCase):
         self.assertEqual(calls[0][1][0], 'rename')
         self.assertTrue(calls[0][1][1].endswith(title))
         self.assertTrue(calls[2][1][1].endswith(title))
-        self.assertEqual(calls[1][1], ['--permission-mode', 'bypassPermissions', '--model',
-                                     'claude-opus-5-5[1m]', '--effort', 'high'])
-        self.assertEqual(calls[3][1], ['--yolo', '--model', 'gpt-6-astra',
-                                     '--context', 'long_context', '--effort', 'xhigh'])
+        self.assertEqual(calls[1][1], ['--permission-mode', 'bypassPermissions', '--effort', 'high'])
+        self.assertEqual(calls[3][1], ['--yolo', '--context', 'long_context', '--effort', 'xhigh'])
 
     def test_osc_titles_are_sent_literally(self):
         title = 'a %n %F{red} b\\n c'
