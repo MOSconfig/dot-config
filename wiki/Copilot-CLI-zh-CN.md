@@ -80,7 +80,7 @@ gg my-project    # 带标题、不限制工具、路径和 URL 的 Copilot sessi
 
 受管 `copilot` alias 会调用 helper，自动添加 `--yolo`，并原样转发你的参数。`gg` 也会传入 `--yolo`。它等同于 `--allow-all`，也就是 `--allow-all-tools --allow-all-paths --allow-all-urls`：工具、路径和 URL 都不会请求允许。不需要手动输入默认 flags。明确的拒绝规则和组织策略仍然有效。
 
-`settings.json` 也设置了 `defaultPermissionMode: "allow-all"`，用于不经过 alias 启动的新交互会话。Alias 还覆盖恢复会话和 `-p` 调用。这只改变权限，不会启用 autopilot。GPT-6 Astra 是保存的模型默认值；`gg` 让设置决定模型，但仍传入长 context 和 xhigh effort。这些设置与 [Claude Code](Claude-Code-zh-CN.md) 独立；后者默认保存 Gemini，并使用 `high` 启动 effort。单次覆盖请用 `copilot --effort <level>`；`gg` 的参数是标题，不是 CLI flags。
+`settings.json` 也设置了 `defaultPermissionMode: "allow-all"`，用于不经过 alias 启动的新交互会话。Alias 还覆盖恢复会话和 `-p` 调用。这只改变权限，不会启用 autopilot。GPT-6 Astra 是保存的模型默认值；`gg` 让设置决定模型，但仍传入长 context 和 xhigh effort。这些设置与 [Claude Code](Claude-Code-zh-CN.md) 独立；后者默认保存 `gpt-6-astra[1m]`，并使用 `high` 启动 effort。单次覆盖请用 `copilot --effort <level>`；`gg` 的参数是标题，不是 CLI flags。
 
 安装后打开新 shell，或在当前 shell 中重新加载两个启动器：
 

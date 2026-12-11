@@ -27,26 +27,27 @@ The first Claude Code launch asks if the custom `dummy` API key is allowed. Choo
 The tracked default is:
 
 ```text
-Claude-facing name: gemini-4-neon[1m]
-Saved picker model: gemini-4-neon[1m]
+Claude-facing name: gpt-6-astra[1m]
+Saved picker model: gpt-6-astra[1m]
 Saved Astra effort: high
 Saved Opus effort:  high
 Launcher effort:    high
 Relay match:        exact model id
-Upstream model:     gemini-4-neon
+Upstream model:     gpt-6-astra
 ```
 
-Claude Code, `claude`, and `cc` use the saved `model`, which defaults to Gemini 4 Neon (`gemini-4-neon[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
+Claude Code, `claude`, and `cc` use the saved `model`, which defaults to GPT-6 Astra (`gpt-6-astra[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
 
 copilot-relay 0.9.7 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
-| 1 (relay default) | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`; also Fable |
+| 1 (relay default) | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`; saved Claude default and Fable |
 | 2 | `mai-code-2` | MAI Code 2 (1M context) | `mai-code-2[1m]`; also Haiku, small-fast |
-| 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; saved Claude default and Sonnet |
+| 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also Sonnet |
+| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`; native Opus |
 
-The relay matches exact selected ids, then exact upstream catalog ids (ignoring `[1m]` and case), then a selected Claude family such as `opus`. An unmatched id falls back to the first selected model. Opus stays outside the picker: its alias uses exact catalog id `claude-opus-5.5[1m]`. Do not use the hyphenated `claude-opus-5-5[1m]` alias here; without a selected Opus family it falls back to GPT. Catalog passthrough requires an available upstream catalog entry; the picker is not an allowlist. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
+The relay matches exact selected ids, then exact upstream catalog ids (ignoring `[1m]` and case), then a selected Claude family such as `opus`. An unmatched id falls back to the first selected model. Opus is the fourth selected model and picker row. Its alias keeps exact catalog id `claude-opus-5.5[1m]` rather than relying on family matching. Catalog passthrough requires an available upstream catalog entry; the picker is not an allowlist. Version 0.9.1 replaced the old `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup` keys with this list and migrates them on start. Its Codex provider block is marked as written by `copilot-relay setup`; this machine has no `~/.codex`.
 
 The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including GPT-6 Astra; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: high` only for requests that carry no effort.
 
@@ -54,7 +55,7 @@ The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Change the sa
 
 Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-`ANTHROPIC_DEFAULT_OPUS_MODEL` still resolves the Opus alias to native Opus 5.5, independently of the saved Gemini default. Fable calls GPT-6 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call MAI Code 2 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
+`ANTHROPIC_DEFAULT_OPUS_MODEL` still resolves the Opus alias to native Opus 5.5, independently of the saved GPT-6 Astra default. Fable calls GPT-6 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call MAI Code 2 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
 
 [Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
 
@@ -71,8 +72,8 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2[1m]`; resolves the Haiku alias |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2[1m]`; aligned with the Haiku alias |
-| `model` | `gemini-4-neon[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
-| `modelPicker` | three relay rows; replaces the built-in list |
+| `model` | `gpt-6-astra[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
+| `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
 | `modelSettings.gpt-6-astra.effortLevel` | `high`; GPT-6 Astra's saved effort preference |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`; Sonnet 5's saved effort preference |
@@ -98,15 +99,16 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 
 ### Model picker
 
-`/model` offers three relay rows, written by `copilot-relay setup`:
+`/model` offers four relay rows, written by `copilot-relay setup`:
 
 | Row | Model | Description |
 |---|---|---|
 | GPT-6 Astra (1M context) | `gpt-6-astra[1m]` | Via Copilot Relay · $10 input / $50 output per 1M tokens |
 | MAI Code 2 (1M context) | `mai-code-2[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
+| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved Gemini choice is the explicit Gemini 4 Neon row; it is not the built-in Default row. No row sets `behavesAs`.
+`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved GPT-6 Astra choice is the explicit GPT-6 Astra row; it is not the built-in Default row. No row sets `behavesAs`.
 
 The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. A later `setup` refreshes stamped rows and keeps a description you edited. This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later.
 

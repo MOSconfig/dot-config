@@ -365,7 +365,7 @@ SH
 run_model_default_smoke() {
   jq -e '
     (.env | has("ANTHROPIC_MODEL") | not) and
-    .model == "gemini-4-neon[1m]" and
+    .model == "gpt-6-astra[1m]" and
     (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "high" and
@@ -376,7 +376,8 @@ run_model_default_smoke() {
     ([.modelPicker.options[] | [.model, .label]]
       == [["gpt-6-astra[1m]", "GPT-6 Astra (1M context)"],
           ["mai-code-2[1m]", "MAI Code 2 (1M context)"],
-          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
+          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
+          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
@@ -411,7 +412,7 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
   ' config/claude/settings.json >/dev/null
 
-  # The dotted Opus id matches the upstream catalog even outside the picker.
+  # The dotted Opus id keeps the alias and fourth picker row on native Opus.
   # Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.
   if jq -e '
       [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
@@ -444,7 +445,7 @@ run_model_default_smoke() {
   # item indent (the relay rejects mixed indentation).
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {match($0, /^ */); print RLENGTH; next} {on=0}' config/copilot-relay/config.yaml | sort -u | paste -sd, -)" = 2 ]
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {sub(/^ *- +/, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
-    = "gpt-6-astra,mai-code-2,gemini-4-neon" ]
+    = "gpt-6-astra,mai-code-2,gemini-4-neon,claude-opus-5.5" ]
   if grep -Eiq '^[[:space:]]*(gpt_?model|opus_?model|claude_?setup|codex_?setup)[[:space:]]*:' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
     return 1
@@ -456,6 +457,7 @@ run_model_default_smoke() {
   grep -Eq '^thinkEffort:[[:space:]]*high$' config/copilot-relay/config.yaml
   grep -Eq '^upstreamTimeoutSeconds:[[:space:]]*900$' config/copilot-relay/config.yaml
   grep -Eq '^claudeUpstreamApi:[[:space:]]*chat-completions$' config/copilot-relay/config.yaml
+  grep -Eq '^captureFailures:[[:space:]]*true$' config/copilot-relay/config.yaml
 
   grep -Fq $'link\tconfig/copilot-relay/config.yaml\t.copilot-relay/config.yaml' config/manifest.tsv
 
@@ -617,7 +619,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: saved Gemini; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; three relay picker rows; aliases map Opus->native Opus 5.5 by exact catalog id, Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2"
+  echo "model defaults ok: saved GPT-6 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->native Opus 5.5 by exact catalog id, Fable->GPT-6 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2"
 }
 
 run_mcp_default_smoke() {
@@ -766,8 +768,8 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5.5[1m]' "$file"
-    grep -Fq 'saved `model` is `gemini-4-neon[1m]`' "$file"
-    grep -Fq 'GPT-6 Astra, MAI Code 2, and Gemini 4 Neon' "$file"
+    grep -Fq 'saved `model` is `gpt-6-astra[1m]`' "$file"
+    grep -Fq 'GPT-6 Astra, MAI Code 2, Gemini 4 Neon, and Claude Opus 5.5' "$file"
     grep -Fq 'gpt-6-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
     grep -Fq 'mai-code-2[1m]' "$file"
