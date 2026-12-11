@@ -16,7 +16,22 @@ jobs:
           submodules: true
 
       - name: Install terminal multiplexers
-        run: brew install rmux tmux
+        # RMUX stays on the reviewed 0.10.0 (wiki/RMUX.md): 0.11.0 changes the default key tables and
+        # the rename prompt. Pin the verified Homebrew bottle for this arm64 Tahoe runner.
+        run: |
+          brew install tmux
+          set -euo pipefail
+          bottle_sha=8e9047c0ddac0865a462f0438e3109f8fc1a84e8d7699686621a90b3dc496fbc
+          token="$(curl -fsSL 'https://ghcr.io/token?scope=repository:homebrew/core/rmux:pull' | jq -r .token)"
+          curl -fsSL -H "Authorization: Bearer $token" -o "$RUNNER_TEMP/rmux.tar.gz" \
+            "https://ghcr.io/v2/homebrew/core/rmux/blobs/sha256:$bottle_sha"
+          echo "$bottle_sha  $RUNNER_TEMP/rmux.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/rmux"
+          tar -xzf "$RUNNER_TEMP/rmux.tar.gz" -C "$RUNNER_TEMP/rmux"
+          for bin in rmux rmux-daemon; do
+            install -m 0755 "$RUNNER_TEMP/rmux/rmux/0.10.0/bin/$bin" "$(brew --prefix)/bin/$bin"
+          done
+          [ "$(rmux -V)" = "rmux 0.10.0" ]
 
       - name: Smoke checks
         run: bash scripts/check.sh smoke
@@ -41,7 +56,9 @@ jobs:
           submodules: true
 
       - name: Install Homebrew shell add-ons
-        run: brew install autojump zsh-fast-syntax-highlighting
+        # --overwrite: the Intel image links python.org's idle3.15/pip3.15 into /usr/local/bin,
+        # which blocks linking autojump's python@3.15 dependency.
+        run: brew install --overwrite autojump zsh-fast-syntax-highlighting
 
       - name: Shell update checks
         run: bash scripts/check.sh shell
