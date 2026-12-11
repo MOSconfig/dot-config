@@ -144,7 +144,7 @@ The manifest links `config/apollo/config.toml` to that default path. This is a s
 
 Apollo Settings writes through the link into tracked `config/apollo/config.toml`. Those edits make the checkout dirty and can cause `uu` to stop. Review and commit intended changes before syncing; do not assume Settings commits or uploads them. The file is public: never put secrets or private hosts in it.
 
-Install and `uu` only update the link and source; they do not call Apollo or reload a running session. After validation, reload a session explicitly without restarting it:
+Install and `uu` only update the config link and source; they never reload a running session. The one Apollo call they make writes the Claude session hook; see [Agent hooks](#agent-hooks). After validation, reload a session explicitly without restarting it:
 
 ```sh
 apollo config check
@@ -165,6 +165,16 @@ Claude Code and Copilot CLI run this at session start:
 ```
 
 (Copilot uses `copilot` in place of `claude`.) Inside a Herdr terminal it adds a short note: this is Herdr, the terminal's address, and to run `herdr-app --skill` and `hc --skill` first. Outside Herdr, in the Claude desktop app, or with the script missing, it prints nothing.
+
+Claude Code also runs Apollo TUI's session hook beside it. Both stay:
+
+```sh
+[ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true
+```
+
+Inside an Apollo pane, it tells Apollo the Claude session id. After an Apollo server stop, crash, or kill, `apollo --session NAME` restores the pane and runs `claude --resume <id>`. Only sessions started after the hook was installed can resume. Outside Apollo, or without the script, it prints nothing.
+
+`install.sh` writes the script with the installed `apollo integration install claude`, so it matches that Apollo version. It runs the Apollo installer against a scratch folder, so Apollo never edits the tracked `settings.json`. Without `apollo` on `PATH`, the step does nothing. Do not run `apollo integration install claude` yourself: it adds a second, absolute-path entry to the tracked file. After an Apollo upgrade, run `./install.sh` (or `uu`) to refresh the script. `apollo integration status` then reports `claude: current`.
 
 ## Settings edits
 
