@@ -41,7 +41,9 @@ jobs:
           submodules: true
 
       - name: Install Homebrew shell add-ons
-        run: brew install autojump zsh-fast-syntax-highlighting
+        # --overwrite: the Intel image links python.org's idle3.15/pip3.15 into /usr/local/bin,
+        # which blocks linking autojump's python@3.15 dependency.
+        run: brew install --overwrite autojump zsh-fast-syntax-highlighting
 
       - name: Shell update checks
         run: bash scripts/check.sh shell
