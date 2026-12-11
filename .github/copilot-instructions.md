@@ -22,9 +22,9 @@ Tool-required files stay at fixed paths: `.claude/CLAUDE.md`, `.github/copilot-i
 
 ## Model policy
 
-The `/model` picker lists GPT-6 Astra, MAI Code 2, and Gemini 4 Neon, all through copilot-relay. The saved `model` is `gemini-4-neon[1m]`; no managed `ANTHROPIC_MODEL` or launcher model flag overrides it. `claude` and `cc` keep `high` effort (a user's `DOT_CONFIGS_CLAUDE_EFFORT` overrides it). Copilot saves `gpt-6-astra`; `gg` does not select a model. `copilot-relay setup` can reset Claude's saved selection to the first picker row. Aliases map Opus to exact catalog id `claude-opus-5.5[1m]`, Fable to `gpt-6-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `mai-code-2[1m]`.
+The `/model` picker lists GPT-6 Astra, MAI Code 2, Gemini 4 Neon, and Claude Opus 5.5, all through copilot-relay. The saved `model` is `gpt-6-astra[1m]`; no managed `ANTHROPIC_MODEL` or launcher model flag overrides it. `claude` and `cc` keep `high` effort (a user's `DOT_CONFIGS_CLAUDE_EFFORT` overrides it). Copilot saves `gpt-6-astra`; `gg` does not select a model. `copilot-relay setup` can reset Claude's saved selection to the first picker row. Aliases map Opus to exact catalog id `claude-opus-5.5[1m]`, Fable to `gpt-6-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `mai-code-2[1m]`.
 
-copilot-relay 0.9.7 reads one ordered `models:` list: `gpt-6-astra`, `mai-code-2`, `gemini-4-neon`. It matches exact selected or upstream catalog ids before a selected Claude family, then falls back to the first model. Opus stays outside the picker; use the dotted exact id, not `claude-opus-5-5`. `copilot-relay setup` owns the picker rows and their stamps; keep what it writes.
+copilot-relay 0.9.7 reads one ordered `models:` list: `gpt-6-astra`, `mai-code-2`, `gemini-4-neon`, `claude-opus-5.5`. It matches exact selected or upstream catalog ids before a selected Claude family, then falls back to the first model. Opus is the fourth picker row; keep its dotted exact id. `copilot-relay setup` owns the picker rows and their stamps; keep what it writes.
 
 GPT ids and picker labels are allowed in Claude settings. Keep Opus native; never point Opus at GPT.
 

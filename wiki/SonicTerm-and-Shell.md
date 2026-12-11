@@ -206,7 +206,7 @@ Outside both engines, `exit`, `logout`, and Ctrl+D keep normal shell behavior.
 
 The native path does not change `PATH` or replace the global `tmux` command. RMUX's private teammate shim remains separate. They set `DISABLE_AUTO_TITLE` while the CLI runs so oh-my-zsh does not replace the title.
 
-`claude` and `cc` use the saved Claude model (`gemini-4-neon[1m]`) and keep `--effort high` (`DOT_CONFIGS_CLAUDE_EFFORT` overrides the effort). `gg` uses the saved Copilot model (`gpt-6-astra`) and keeps long context and `xhigh` effort. None of these launchers adds a model flag. Open a new shell after installation or follow the reload steps in [Claude Code](Claude-Code.md).
+`claude` and `cc` use the saved Claude model (`gpt-6-astra[1m]`) and keep `--effort high` (`DOT_CONFIGS_CLAUDE_EFFORT` overrides the effort). `gg` uses the saved Copilot model (`gpt-6-astra`) and keeps long context and `xhigh` effort. None of these launchers adds a model flag. Open a new shell after installation or follow the reload steps in [Claude Code](Claude-Code.md).
 
 With native tmux 3.7 and `status-keys vi`, Esc changes prompt mode; `C-g` cancels. This does not fix RMUX's separate [prompt issue #60](https://github.com/MOSconfig/dot-config/issues/60). See the [native keymap](Tmux-Keymap.md).
 
