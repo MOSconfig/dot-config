@@ -56,13 +56,15 @@ jobs:
           submodules: true
 
       - name: Install Homebrew shell add-ons
-        # Some Intel images link python.org's Python (idle3.15, pip3.15) into /usr/local/bin. That
-        # blocks linking autojump's Homebrew Python, and --overwrite does not reach dependencies.
-        # Remove only links into python.org's framework; images without them are unchanged.
+        # On newer Intel images, linking autojump's python@3.15 dependency hits python.org links
+        # (idle3.15, pip3.15) in /usr/local/bin that a pre-install cleanup does not see. --overwrite
+        # does not reach dependencies, so after a failed install, link that one formula with it.
         run: |
-          prefix="$(brew --prefix)"
-          find "$prefix/bin" -maxdepth 1 -type l -lname '/Library/Frameworks/Python.framework/*' -print -delete
-          brew install autojump zsh-fast-syntax-highlighting
+          if ! brew install autojump zsh-fast-syntax-highlighting; then
+            brew list --formula python@3.15 >/dev/null 2>&1 || exit 1
+            brew link --overwrite python@3.15
+          fi
+          brew list --formula autojump zsh-fast-syntax-highlighting >/dev/null
 
       - name: Shell update checks
         run: bash scripts/check.sh shell
