@@ -454,6 +454,7 @@ run_model_default_smoke() {
     echo "config/copilot-relay/config.yaml still has a comment for a removed key" >&2
     return 1
   fi
+  grep -Eq '^logRetentionDays:[[:space:]]*1$' config/copilot-relay/config.yaml
   grep -Eq '^thinkEffort:[[:space:]]*high$' config/copilot-relay/config.yaml
   grep -Eq '^upstreamTimeoutSeconds:[[:space:]]*900$' config/copilot-relay/config.yaml
   grep -Eq '^claudeUpstreamApi:[[:space:]]*chat-completions$' config/copilot-relay/config.yaml

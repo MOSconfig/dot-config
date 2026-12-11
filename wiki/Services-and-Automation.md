@@ -69,6 +69,7 @@ models:
   - mai-code-2
   - gemini-4-neon
   - claude-opus-5.5
+logRetentionDays: 1
 thinkEffort: high
 upstreamTimeoutSeconds: 900
 claudeUpstreamApi: chat-completions
@@ -151,8 +152,10 @@ Logs:
 ```text
 ~/Library/Logs/copilot-relay.out.log
 ~/Library/Logs/copilot-relay.err.log
-~/.copilot-relay/logs/copilot-relay.log
+~/.copilot-relay/logs/copilot-relay.YYYY-MM-DD.log
 ```
+
+The managed `logRetentionDays: 1` keeps relay logs for the current local calendar day. The relay removes older logs when it applies the config and during normal cleanup. The same setting controls cleanup of eligible captures under `~/.copilot-relay/captures/` and `~/.copilot-relay/failures/`. It does not rotate the launchd logs under `~/Library/Logs/`.
 
 ## Relay health check
 

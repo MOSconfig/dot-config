@@ -69,6 +69,7 @@ models:
   - mai-code-2
   - gemini-4-neon
   - claude-opus-5.5
+logRetentionDays: 1
 thinkEffort: high
 upstreamTimeoutSeconds: 900
 claudeUpstreamApi: chat-completions
@@ -151,8 +152,10 @@ launchctl kickstart -k "gui/$(id -u)/com.d0n9x1n.copilot-relay"
 ```text
 ~/Library/Logs/copilot-relay.out.log
 ~/Library/Logs/copilot-relay.err.log
-~/.copilot-relay/logs/copilot-relay.log
+~/.copilot-relay/logs/copilot-relay.YYYY-MM-DD.log
 ```
+
+受管设置 `logRetentionDays: 1` 只保留本地当前自然日的 relay 日志。Relay 在应用配置和日常清理时删除更早的日志。同一设置也控制 `~/.copilot-relay/captures/` 和 `~/.copilot-relay/failures/` 下符合清理条件的捕获。它不会轮转 `~/Library/Logs/` 下的 launchd 日志。
 
 ## Relay 健康检查
 
