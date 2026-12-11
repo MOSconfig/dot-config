@@ -39,7 +39,7 @@ targets() {
   for n in $(names agents); do printf 'legacy\t-\t%s\n' "$HOME/.claude/agents/$n.md"; done
   for n in $(names skills); do printf 'legacy\t-\t%s\n' "$HOME/.claude/skills/$n"; done
   printf 'legacy\t-\t%s\n' "$HOME/.claude/feature-crew.sha256" "$HOME/.gitignore" "$HOME/.copilot/AGENTS.md" \
-    "$HOME/.claude/hooks" "$HOME/.local/share/wakatime-mcp" \
+    "$HOME/.claude/hooks" "$HOME/.claude/hooks/apollo-agent-state.sh" "$HOME/.local/share/wakatime-mcp" \
     "$HOME"/Library/LaunchAgents/com.d0n9x1n.copilot-{api,bridge}.plist "$HOME"/.oh-my-zsh/custom/zzz-local-*.zsh \
     "$root"/config/herdr/user/{settings,keys}.json \
     "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs"

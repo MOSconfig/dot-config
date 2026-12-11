@@ -5546,6 +5546,71 @@ run_herdr_smoke() {
   )
 }
 
+run_apollo_claude_hook_smoke() {
+  (
+    local cmd test_root out
+    # Apollo's SessionStart hook sits beside Herdr's; both stay.
+    cmd='[ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true'
+    jq -e --arg c "$cmd" '[.hooks.SessionStart[] | select(.matcher == "^(startup|resume|clear|compact|fork)$")
+      | .hooks[] | select(.type == "command" and .command == $c and .timeout == 10)] | length == 1' \
+      config/claude/settings.json >/dev/null \
+      || { echo "apollo: config/claude/settings.json has no Apollo SessionStart hook" >&2; exit 1; }
+    jq -e '[.hooks.SessionStart[].hooks[].command] | map(select(contains("herdr-agent-context"))) | length == 1' \
+      config/claude/settings.json >/dev/null || { echo "apollo: the Herdr SessionStart hook is missing" >&2; exit 1; }
+    ! grep -q '/Users/\|/home/' config/claude/settings.json \
+      || { echo "apollo: config/claude/settings.json names a home directory" >&2; exit 1; }
+
+    test_root="$(mktemp -d)"
+    trap 'rm -rf "$test_root"' EXIT
+    out="$(HOME="$test_root/empty" bash -c "$cmd" </dev/null 2>&1)" || { echo "apollo: the hook fails without its script" >&2; exit 1; }
+    [ -z "$out" ] || { echo "apollo: the hook prints without its script: $out" >&2; exit 1; }
+
+    DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
+    mkdir -p "$test_root/bin" "$test_root/home/.claude"
+    cat >"$test_root/bin/apollo" <<'SH'
+#!/usr/bin/env bash
+[ "$*" = "integration install claude" ] || exit 2
+[ -z "${FAKE_APOLLO_FAIL:-}" ] || exit 5
+[ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "$HOME/.claude" ] || exit 3
+[ -d "$CLAUDE_CONFIG_DIR" ] || exit 4  # like Apollo: the Claude folder must already exist
+mkdir -p "$CLAUDE_CONFIG_DIR/hooks"
+printf '#!/bin/sh\n# APOLLO_INTEGRATION_VERSION=%s\n' "${FAKE_APOLLO_VERSION:-11}" >"$CLAUDE_CONFIG_DIR/hooks/apollo-agent-state.sh"
+printf '{"hooks":{}}\n' >"$CLAUDE_CONFIG_DIR/settings.json"
+SH
+    chmod +x "$test_root/bin/apollo"
+    printf '{"keep":true}\n' >"$test_root/home/.claude/settings.json"
+    HOME="$test_root/home"
+    PATH="$test_root/bin:$PATH" install_apollo_claude_hook >/dev/null
+    grep -q 'APOLLO_INTEGRATION_VERSION=11' "$HOME/.claude/hooks/apollo-agent-state.sh"
+    grep -Fxq '{"keep":true}' "$HOME/.claude/settings.json"
+    # A rerun with the same script is silent and leaves the file alone (atomic replace changes the inode).
+    before="$(ls -i "$HOME/.claude/hooks/apollo-agent-state.sh")"
+    out="$(PATH="$test_root/bin:$PATH" install_apollo_claude_hook 2>&1)"
+    [ -z "$out" ] && [ "$(ls -i "$HOME/.claude/hooks/apollo-agent-state.sh")" = "$before" ]
+    PATH="$test_root/bin:$PATH" FAKE_APOLLO_VERSION=12 install_apollo_claude_hook >/dev/null
+    grep -q 'APOLLO_INTEGRATION_VERSION=12' "$HOME/.claude/hooks/apollo-agent-state.sh"
+    [ "$(ls -i "$HOME/.claude/hooks/apollo-agent-state.sh")" != "$before" ]
+    [ -z "$(find "$HOME/.claude/hooks" -name '.apollo-agent-state.*')" ]
+    # A link at the destination is kept, and its target is never written.
+    printf 'mine\n' >"$test_root/own-hook.sh"
+    rm "$HOME/.claude/hooks/apollo-agent-state.sh"
+    ln -s "$test_root/own-hook.sh" "$HOME/.claude/hooks/apollo-agent-state.sh"
+    out="$(PATH="$test_root/bin:$PATH" install_apollo_claude_hook 2>&1)"
+    printf '%s' "$out" | grep -q 'kept the link'
+    [ -L "$HOME/.claude/hooks/apollo-agent-state.sh" ] && grep -Fxq mine "$test_root/own-hook.sh"
+    # A failing apollo warns and leaves the installed script alone.
+    rm "$HOME/.claude/hooks/apollo-agent-state.sh"; printf 'old\n' >"$HOME/.claude/hooks/apollo-agent-state.sh"
+    out="$(PATH="$test_root/bin:$PATH" FAKE_APOLLO_FAIL=1 install_apollo_claude_hook 2>&1)"
+    printf '%s' "$out" | grep -q 'integration install claude failed'
+    grep -Fxq old "$HOME/.claude/hooks/apollo-agent-state.sh"
+    # Without apollo the step is a silent no-op.
+    rm -rf "$test_root/home2"; HOME="$test_root/home2"
+    out="$(PATH=/usr/bin:/bin install_apollo_claude_hook 2>&1)"
+    [ -z "$out" ] && [ ! -e "$HOME/.claude" ]
+  )
+  echo "apollo: Claude session hook beside Herdr, silent without Apollo, installer idempotent"
+}
+
 run_apollo_tui_smoke() {
   (
     python3 -B - <<'PY'
@@ -5627,6 +5692,7 @@ run_smoke() {
   run_bash_syntax
   run_apollo_smoke
   run_apollo_tui_smoke
+  run_apollo_claude_hook_smoke
   run_statusline_smoke
   run_statusline_btw_smoke
   run_statusline_plugin_smoke
@@ -5679,7 +5745,7 @@ run_smoke() {
 case "${1:-all}" in
   smoke) run_smoke ;;
   apollo) run_apollo_smoke ;;
-  apollo-tui) run_apollo_tui_smoke ;;
+  apollo-tui) run_apollo_tui_smoke; run_apollo_claude_hook_smoke ;;
   apollo-online) DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh; verify_apollo_release_pins ;;
   instructions) run_global_instructions_smoke ;;
   models) run_model_default_smoke ;;

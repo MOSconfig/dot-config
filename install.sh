@@ -2152,6 +2152,40 @@ copy_manifest_files() {
   return "$status"
 }
 
+# Apollo TUI resumes a Claude agent after a server restart only when Claude's
+# SessionStart hook reports its session id. config/claude/settings.json runs
+# ~/.claude/hooks/apollo-agent-state.sh; this writes that script from the
+# installed apollo, so it always matches the running Apollo version. Apollo's
+# installer runs against a scratch CLAUDE_CONFIG_DIR, so it never edits the
+# tracked settings. Without apollo it does nothing; a failure warns and goes on.
+install_apollo_claude_hook() {
+  have_cmd apollo || return 0
+  local scratch tmp dest="${HOME}/.claude/hooks/apollo-agent-state.sh"
+  scratch="$(mktemp -d)" || return 0
+  if CLAUDE_CONFIG_DIR="$scratch" apollo integration install claude >/dev/null 2>&1 \
+    && [ -f "$scratch/hooks/apollo-agent-state.sh" ]; then
+    if [ -L "$dest" ]; then
+      echo "Warning: kept the link at $dest; Apollo's Claude session hook was not updated." >&2
+    elif ! cmp -s "$scratch/hooks/apollo-agent-state.sh" "$dest"; then
+      # Replace atomically in the same folder, so a reader never sees a partial file.
+      if mkdir -p "${dest%/*}" && tmp="$(mktemp "${dest%/*}/.apollo-agent-state.XXXXXX")"; then
+        if cp "$scratch/hooks/apollo-agent-state.sh" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$dest"; then
+          echo "Installed the Apollo Claude session hook at $dest"
+        else
+          rm -f "$tmp"
+          echo "Warning: could not write $dest; Apollo cannot resume Claude agents." >&2
+        fi
+      else
+        echo "Warning: could not write $dest; Apollo cannot resume Claude agents." >&2
+      fi
+    fi
+  else
+    echo "Warning: apollo integration install claude failed; Apollo cannot resume Claude agents." >&2
+  fi
+  rm -rf "$scratch"
+  return 0
+}
+
 remove_legacy_claude_subagent_hook() {
   local hooks_dir="${HOME}/.claude/hooks"
   remove_repo_symlink "${hooks_dir}/subagent-counter.sh" \
@@ -2531,6 +2565,7 @@ if is_macos && have_cmd python3 && have_cmd rmux; then
 fi
 remove_repo_symlink "${HOME}/.gitignore" "${repo_root}/.gitignore" "old global Git ignore"
 remove_legacy_claude_subagent_hook
+install_apollo_claude_hook
 remove_repo_symlink "${HOME}/.copilot/AGENTS.md" \
   "${repo_root}/config/copilot/AGENTS.md" "duplicate Copilot instructions"
 remove_repo_symlink "${HOME}/.copilot/AGENTS.md" \

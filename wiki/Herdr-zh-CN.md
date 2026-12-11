@@ -144,7 +144,7 @@ Apollo TUI 0.2.0 与 Herdr TUI、Apollo.app 都分开。请手动安装同一版
 
 Apollo 设置界面会通过链接写入受版本管理的 `config/apollo/config.toml`。这些修改会让工作区变脏，可能导致 `uu` 停止。同步前请审查并提交需要保留的修改；不要认为设置界面会自动提交或上传。该文件是公开的：不要放入秘密或私有主机信息。
 
-安装和 `uu` 只更新链接和源文件，不调用 Apollo，也不重载运行中的会话。验证后，请显式重载指定会话，不需要重启：
+安装和 `uu` 只更新配置链接和源文件，从不重载运行中的会话。它们唯一调用 Apollo 的地方是写入 Claude 会话 hook；见 [Agent hook](#agent-hook)。验证后，请显式重载指定会话，不需要重启：
 
 ```sh
 apollo config check
@@ -165,6 +165,16 @@ Claude Code 和 Copilot CLI 在会话开始时运行：
 ```
 
 （Copilot 用 `copilot` 代替 `claude`。）在 Herdr 终端里，它会加入一段简短说明：这是 Herdr、终端地址，以及先运行 `herdr-app --skill` 和 `hc --skill`。在 Herdr 之外、在 Claude 桌面应用中，或者脚本不存在时，它什么也不输出。
+
+Claude Code 还会在旁边运行 Apollo TUI 的会话 hook。两者都保留：
+
+```sh
+[ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true
+```
+
+在 Apollo pane 里，它把 Claude 会话 id 告诉 Apollo。Apollo server 停止、崩溃或被 kill 后，`apollo --session NAME` 会恢复该 pane 并运行 `claude --resume <id>`。只有安装 hook 之后开始的会话才能恢复。在 Apollo 之外，或者脚本不存在时，它什么也不输出。
+
+`install.sh` 用已安装的 `apollo integration install claude` 写出这个脚本，所以它和该 Apollo 版本一致。它让 Apollo 安装器写入一个临时目录，所以 Apollo 不会修改受管的 `settings.json`。`PATH` 上没有 `apollo` 时，这一步什么也不做。不要自己运行 `apollo integration install claude`：它会在受管文件里再加一条绝对路径的条目。升级 Apollo 后运行 `./install.sh`（或 `uu`）刷新脚本。之后 `apollo integration status` 会报告 `claude: current`。
 
 ## 设置修改
 
