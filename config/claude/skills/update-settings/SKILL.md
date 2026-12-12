@@ -56,12 +56,12 @@ Keep provider metrics different: Claude shows cost; Copilot shows premium reques
 
 ### Models
 
-The `/model` picker lists three relay models: GPT-6 Astra, MAI Code 2, and Gemini 4 Neon.
+The `/model` picker lists four relay models: GPT-6 Astra, MAI Code 2, Gemini 4 Neon, and Claude Opus 5.5.
 
-- Claude's saved `model` is `gemini-4-neon[1m]`. Do not add a managed `ANTHROPIC_MODEL` or model flags to `claude`, `cc`, or `gg`; saved settings choose the model. Copilot saves `gpt-6-astra`. Claude launchers keep `high` effort, aligned with the status-line fallback; `DOT_CONFIGS_CLAUDE_EFFORT` in `local/zsh/` overrides only their effort.
+- Claude's saved `model` is native Opus 5.5, `claude-opus-5.5[1m]`. Do not add a managed `ANTHROPIC_MODEL` or model flags to `claude`, `cc`, or `gg`; saved settings choose the model. Copilot saves `gpt-6-astra`. Claude launchers keep `high` effort, aligned with the status-line fallback; `DOT_CONFIGS_CLAUDE_EFFORT` in `local/zsh/` overrides only their effort.
 - The saved `model` stays on a picker row; `copilot-relay setup` can reset it to the first row. Explicit CLI model flags or a caller-provided `ANTHROPIC_MODEL` still take precedence. Saved `modelSettings` efforts are `high`.
 - Aliases map Opus to exact native catalog id `claude-opus-5.5[1m]`, Fable to `gpt-6-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `mai-code-2[1m]`. No model selector (`env` model ids, `model`, picker rows) names a Claude Sonnet, Haiku, or Fable id; the saved `modelSettings.claude-sonnet-5` effort stays.
-- copilot-relay 0.9.7 reads one ordered `models:` list (`gpt-6-astra`, `mai-code-2`, `gemini-4-neon`); the first is the relay default, not Claude's saved choice. Exact upstream catalog ids also route outside this list. Keep the dotted Opus id: the hyphenated spelling misses the catalog and falls back to the first model when no Opus is selected.
+- copilot-relay 0.9.7 reads one ordered `models:` list (`gpt-6-astra`, `mai-code-2`, `gemini-4-neon`, `claude-opus-5.5`); the first is the relay default, not Claude's saved choice. Exact upstream catalog ids also route outside this list. Keep the dotted Opus id: the hyphenated spelling misses the catalog and falls back to the first model when no Opus is selected.
 - Relay `thinkEffort` falls back to `high`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.
 - `copilot-relay setup` writes the picker rows, their "Via Copilot Relay" price descriptions, and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. Local config wins: commit what it writes. Do not add `availableModels`.
 

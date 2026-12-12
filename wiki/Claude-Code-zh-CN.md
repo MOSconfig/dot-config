@@ -28,7 +28,7 @@ Claude Code 第一次启动时会问是否允许自定义 `dummy` API key。请�
 
 ```text
 Claude 端名称： gpt-6-astra[1m]
-保存的选择：   gpt-6-astra[1m]
+保存的选择：   claude-opus-5.5[1m]
 Astra 保存偏好： high
 Opus 保存偏好： high
 启动器 effort： high
@@ -36,16 +36,16 @@ Relay 匹配：    完整模型 ID
 上游模型：      gpt-6-astra
 ```
 
-Claude Code、`claude` 和 `cc` 使用保存的 `model`，默认是 GPT-6 Astra（`gpt-6-astra[1m]`）。受管配置不设置 `ANTHROPIC_MODEL`，启动器也不添加模型 flag。`/model` 可以修改保存的选择；`copilot-relay setup` 可能把它重置为选择器第一行。显式的 CLI 模型 flag 或调用方设置的 `ANTHROPIC_MODEL` 仍优先于保存的设置。
+Claude Code、`claude` 和 `cc` 使用保存的 `model`，默认是原生 Claude Opus 5.5（`claude-opus-5.5[1m]`）。受管配置不设置 `ANTHROPIC_MODEL`，启动器也不添加模型 flag。`/model` 可以修改保存的选择；`copilot-relay setup` 可能把它重置为选择器第一行。显式的 CLI 模型 flag 或调用方设置的 `ANTHROPIC_MODEL` 仍优先于保存的设置。
 
 copilot-relay 0.9.7 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
 
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|
-| 1（relay 默认） | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`；Claude 保存的默认值和 Fable |
+| 1（relay 默认） | `gpt-6-astra` | GPT-6 Astra (1M context) | `gpt-6-astra[1m]`；也用于 Fable |
 | 2 | `mai-code-2` | MAI Code 2 (1M context) | `mai-code-2[1m]`；也用于 Haiku、small-fast |
 | 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；也用于 Sonnet |
-| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；原生 Opus |
+| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；原生 Opus，也是 Claude 保存的默认值 |
 
 Relay 先匹配所选模型的完整 ID，再匹配上游目录的完整 ID（忽略 `[1m]` 和大小写），然后匹配所选 Claude 家族（如 `opus`）。未匹配的 ID 回退到第一个所选模型。Opus 是第四个所选模型和选择器行。它的别名保留完整目录 ID `claude-opus-5.5[1m]`，不依赖家族匹配。目录直通依赖可用的上游目录条目；选择器不是允许列表。0.9.1 用这个列表取代旧的 `gptModel`、`opusModel`、`claudeSetup` 和 `codexSetup`，启动时会自动迁移。它的 Codex provider 块标记为由 `copilot-relay setup` 写入；本机没有 `~/.codex`。
 
@@ -55,7 +55,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改保存的模型只�
 
 切换模型前，运行 `copilot` 并输入 `/model`，检查账号可用性和 effort 选项。这是 Copilot 的选择器，不是 Claude Code 的选择器，也不是 relay 本地的 `/v1/models`。要修改列表，运行 `copilot-relay setup`，再提交它写入两个链接文件的内容。`scripts/check.sh all` 通过后，运行两次 `./install.sh` 应用配置，再启动新的 shell 和 Claude Code 会话。安装器会保留健康的 relay 进程；恢复不健康的 relay 时可能中断请求。
 
-`ANTHROPIC_DEFAULT_OPUS_MODEL` 仍把 Opus 别名解析为原生 Opus 5.5，与保存的 GPT-6 Astra 默认值独立。Fable 直接调用 GPT-6 Astra，Sonnet 直接调用 Gemini 4 Neon，Haiku 和 small-fast 直接调用 MAI Code 2；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
+`ANTHROPIC_DEFAULT_OPUS_MODEL` 仍把 Opus 别名解析为原生 Opus 5.5，与保存的默认值是同一模型。Fable 直接调用 GPT-6 Astra，Sonnet 直接调用 Gemini 4 Neon，Haiku 和 small-fast 直接调用 MAI Code 2；不要把 Opus 指向 GPT。Relay 列表和 effort 修改会热重载，无需重启。
 
 [上游 Opus 5.5 验证](https://github.com/D0n9X1n/copilot-relay/issues/81)确认自动工具调用可用，但强制指定 `tool_choice` 为 `tool` 或 `any` 会返回 HTTP 400。Relay 保留该错误，不会静默改成自动选择。
 
@@ -72,7 +72,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改保存的模型只�
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2[1m]`；解析 Haiku 别名 |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2[1m]`；与 Haiku 别名一致 |
-| `model` | `gpt-6-astra[1m]`；保存的启动默认值，除非显式提供 CLI 或环境变量覆盖 |
+| `model` | `claude-opus-5.5[1m]`；保存的启动默认值，除非显式提供 CLI 或环境变量覆盖 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
 | `modelSettings.gpt-6-astra.effortLevel` | `high`；GPT-6 Astra 保存的 effort 偏好 |
@@ -108,7 +108,7 @@ Claude Code 2.1.281 能识别原生 Opus 5.5 身份。修改保存的模型只�
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的 GPT-6 Astra 选择是明确的 GPT-6 Astra 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
+`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的 Opus 5.5 选择是明确的 Claude Opus 5.5 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
 
 Relay 会把自己写入的每条说明记录到 `COPILOT_RELAY_MANAGED_DESCRIPTIONS`。之后再运行 `setup` 会刷新带标记的行，保留你改过的说明。这只改变选择器，不是硬性禁止。没有设置 `availableModels`。`modelPicker` 需要 Claude Code 2.1.242 或更高版本。
 
