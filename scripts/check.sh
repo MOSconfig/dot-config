@@ -365,7 +365,7 @@ SH
 run_model_default_smoke() {
   jq -e '
     (.env | has("ANTHROPIC_MODEL") | not) and
-    .model == "gpt-6-astra[1m]" and
+    .model == "claude-opus-5.5[1m]" and
     (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "high" and
@@ -775,7 +775,7 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'claude-opus-5.5[1m]' "$file"
-    grep -Fq 'saved `model` is `gpt-6-astra[1m]`' "$file"
+    grep -Fq 'saved `model` is `claude-opus-5.5[1m]`' "$file"
     grep -Fq 'GPT-6 Astra, MAI Code 2, Gemini 4 Neon, and Claude Opus 5.5' "$file"
     grep -Fq 'gpt-6-astra[1m]' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
