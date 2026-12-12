@@ -869,9 +869,9 @@ ensure_copilot_wakatime_plugin() {
   fi
 }
 
-# Feature-Crew and mux-agents each ship as one plugin from a marketplace of the
-# same name. Install or update one in each CLI on PATH; both settings files also
-# declare the marketplace, so later runs update it instead of re-adding it.
+# Install or update a plugin from its same-named marketplace in each CLI on PATH.
+# Both settings files declare the marketplace, so later runs update it instead
+# of re-adding it.
 ensure_cli_plugin() {
   local name="$1" repo="$2" cli
   local -a scope
@@ -2609,9 +2609,6 @@ cleanup_legacy_feature_crew
 
 # mermaid-tty: Mermaid diagrams drawn in the terminal, for Claude Code.
 ensure_mermaid_tty_plugin
-
-# mux-agents: helper agents in tmux or RMUX panes, for Claude Code and Copilot CLI.
-ensure_cli_plugin mux-agents D0n9X1n/mux-agents
 
 # Every other enabled Claude Code plugin.
 update_claude_plugins "$plugin_ok"
