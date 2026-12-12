@@ -408,8 +408,8 @@ run_model_default_smoke() {
     .extraKnownMarketplaces["feature-crew"].source == {"source": "github", "repo": "D0n9X1n/feature-crew"} and
     .enabledPlugins["mermaid-tty@mermaid-tty"] == true and
     .extraKnownMarketplaces["mermaid-tty"].source == {"source": "github", "repo": "D0n9X1n/mermaid-tty"} and
-    .enabledPlugins["mux-agents@mux-agents"] == true and
-    .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
+    (.enabledPlugins | has("mux-agents@mux-agents") | not) and
+    (.extraKnownMarketplaces | has("mux-agents") | not)
   ' config/claude/settings.json >/dev/null
 
   # The dotted Opus id keeps the alias and fourth picker row on native Opus.
@@ -425,17 +425,23 @@ run_model_default_smoke() {
     return 1
   fi
 
+  # The retired plugin must not return on a later install.
+  if grep -Fq 'mux-agents' install.sh; then
+    echo "install.sh still manages the retired mux-agents plugin" >&2
+    return 1
+  fi
+
   # Copilot CLI: GPT-6 Astra at the 1M context tier and xhigh effort. It declares
-  # the Feature-Crew and mux-agents marketplaces itself, so install.sh updates them
-  # rather than re-adding them, which would replace the settings link with a plain file.
+  # the Feature-Crew marketplace itself, so install.sh updates it rather than
+  # re-adding it, which would replace the settings link with a plain file.
   jq -e '
     .model == "gpt-6-astra" and
     .contextTier == "long_context" and
     .effortLevel == "xhigh" and
     .enabledPlugins["feature-crew@feature-crew"] == true and
     .extraKnownMarketplaces["feature-crew"].source == {"source": "github", "repo": "D0n9X1n/feature-crew"} and
-    .enabledPlugins["mux-agents@mux-agents"] == true and
-    .extraKnownMarketplaces["mux-agents"].source == {"source": "github", "repo": "D0n9X1n/mux-agents"}
+    (.enabledPlugins | has("mux-agents@mux-agents") | not) and
+    (.extraKnownMarketplaces | has("mux-agents") | not)
   ' config/copilot/settings.json >/dev/null
 
   # Relay 0.9.1: one ordered models: list (the first is the default). The
@@ -2851,7 +2857,7 @@ ts 'Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (copilot)'
 ts 'Plugin current: mermaid-tty@mermaid-tty 1.4.5 (claude)'
 ts 'Plugin updated: mermaid-tty@mermaid-tty 1.4.4 -> 1.4.5 (copilot)'
 ts 'Plugin current: swift-lsp@claude-plugins-official 1.0.0 (claude)'
-ts 'Plugin installed: mux-agents@mux-agents 0.5.3 (copilot)'
+ts 'Plugin installed: sample-plugin@sample-plugin 0.5.3 (copilot)'
 ts 'Plugin ok: wk (copilot)'
 ts 'Plugin current: twin@m 1.0 (claude)'
 ts 'Plugin current: twin@m 1.1 (copilot)'
@@ -2888,7 +2894,7 @@ SH
     step_rows="$(printf '%s\n' "$out" | sed -n '/^    · Plugins$/,/^    ! Plugins /p')"
     for row in 'checking  plugin inventory cache' \
       'updated  claude plugin feature-crew@feature-crew 6.4.0 → 6.5.0' \
-      'installed  copilot plugin mux-agents@mux-agents 0.5.3' 'ok  copilot plugin wk' \
+      'installed  copilot plugin sample-plugin@sample-plugin 0.5.3' 'ok  copilot plugin wk' \
       'current  claude plugin swift-lsp@claude-plugins-official 1.0.0'; do
       printf '%s\n' "$step_rows" | grep -Fxq "      $row" || { echo "Missing Plugins step row: $row" >&2; return 1; }
     done
@@ -2897,7 +2903,7 @@ SH
     printf '%s\n' "$summary" | grep -Eq '^ +updated +feature-crew +6\.4\.0 → 6\.5\.0 +claude, copilot$'
     # Different results for one plugin stay on separate rows.
     printf '%s\n' "$summary" | grep -Eq '^ +updated +mermaid-tty +1\.4\.4 → 1\.4\.5 +copilot$'
-    printf '%s\n' "$summary" | grep -Eq '^ +new +mux-agents +0\.5\.3 +copilot$'
+    printf '%s\n' "$summary" | grep -Eq '^ +new +sample-plugin +0\.5\.3 +copilot$'
     printf '%s\n' "$summary" | grep -Eq '^ +ok +wk +copilot$'
     # Up to date counts plugins, not results: mermaid-tty (claude), swift-lsp, twin.
     printf '%s\n' "$summary" | grep -Eq '^ +3 plugins are up to date$'
@@ -3211,39 +3217,39 @@ EOF
       export PATH="$plugin_bin:/usr/bin:/bin"
       DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
       CHECK_MARKETPLACES='[]' CHECK_PLUGINS='[]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(cat "$plugin_log")" = "claude plugin marketplace add D0n9X1n/mux-agents
-claude plugin install mux-agents@mux-agents --scope user
-copilot plugin marketplace add D0n9X1n/mux-agents
-copilot plugin install mux-agents@mux-agents" ]
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(cat "$plugin_log")" = "claude plugin marketplace add D0n9X1n/sample-plugin
+claude plugin install sample-plugin@sample-plugin --scope user
+copilot plugin marketplace add D0n9X1n/sample-plugin
+copilot plugin install sample-plugin@sample-plugin" ]
       : >"$plugin_log"
-      CHECK_MARKETPLACES='[{"name":"mux-agents"}]' \
-        CHECK_PLUGINS='[{"id":"mux-agents@mux-agents","name":"mux-agents","marketplace":"mux-agents","enabled":true,"scope":"user"}]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(cat "$plugin_log")" = "claude plugin marketplace update mux-agents
-claude plugin update mux-agents@mux-agents --scope user
-copilot plugin marketplace update mux-agents
-copilot plugin update mux-agents@mux-agents" ]
+      CHECK_MARKETPLACES='[{"name":"sample-plugin"}]' \
+        CHECK_PLUGINS='[{"id":"sample-plugin@sample-plugin","name":"sample-plugin","marketplace":"sample-plugin","enabled":true,"scope":"user"}]' \
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(cat "$plugin_log")" = "claude plugin marketplace update sample-plugin
+claude plugin update sample-plugin@sample-plugin --scope user
+copilot plugin marketplace update sample-plugin
+copilot plugin update sample-plugin@sample-plugin" ]
 
       # Claude touches only the user copy: a project or local copy alone means
       # the user copy is still missing.
       : >"$plugin_log"
-      CHECK_MARKETPLACES='[{"name":"mux-agents"}]' \
-        CHECK_PLUGINS='[{"id":"mux-agents@mux-agents","name":"mux-agents","marketplace":"mux-agents","enabled":true,"scope":"local"}]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(sed -n 2p "$plugin_log")" = "claude plugin install mux-agents@mux-agents --scope user" ]
+      CHECK_MARKETPLACES='[{"name":"sample-plugin"}]' \
+        CHECK_PLUGINS='[{"id":"sample-plugin@sample-plugin","name":"sample-plugin","marketplace":"sample-plugin","enabled":true,"scope":"local"}]' \
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(sed -n 2p "$plugin_log")" = "claude plugin install sample-plugin@sample-plugin --scope user" ]
 
       # A failed marketplace refresh still updates the plugin; a failed install
       # only warns and the next CLI still runs.
       : >"$plugin_log"
-      CHECK_FAIL='plugin marketplace update mux-agents' CHECK_MARKETPLACES='[{"name":"mux-agents"}]' \
-        CHECK_PLUGINS='[{"id":"mux-agents@mux-agents","name":"mux-agents","marketplace":"mux-agents","enabled":true,"scope":"user"}]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(head -1 "$plugin_log")" = "claude plugin update mux-agents@mux-agents --scope user" ]
+      CHECK_FAIL='plugin marketplace update sample-plugin' CHECK_MARKETPLACES='[{"name":"sample-plugin"}]' \
+        CHECK_PLUGINS='[{"id":"sample-plugin@sample-plugin","name":"sample-plugin","marketplace":"sample-plugin","enabled":true,"scope":"user"}]' \
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(head -1 "$plugin_log")" = "claude plugin update sample-plugin@sample-plugin --scope user" ]
       : >"$plugin_log"
-      CHECK_FAIL='plugin install mux-agents@mux-agents --scope user' CHECK_MARKETPLACES='[{"name":"mux-agents"}]' \
-        CHECK_PLUGINS='[]' ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(tail -1 "$plugin_log")" = "copilot plugin install mux-agents@mux-agents" ]
+      CHECK_FAIL='plugin install sample-plugin@sample-plugin --scope user' CHECK_MARKETPLACES='[{"name":"sample-plugin"}]' \
+        CHECK_PLUGINS='[]' ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(tail -1 "$plugin_log")" = "copilot plugin install sample-plugin@sample-plugin" ]
 
       # mermaid-tty is Claude-only: install the user copy with the default theme,
       # and update only a user copy.
@@ -3262,20 +3268,20 @@ claude plugin update mermaid-tty@mermaid-tty --scope user" ]
 
       # A failed plugin update only warns; the next CLI still runs.
       : >"$plugin_log"
-      CHECK_FAIL='plugin update mux-agents@mux-agents --scope user' CHECK_MARKETPLACES='[{"name":"mux-agents"}]' \
-        CHECK_PLUGINS='[{"id":"mux-agents@mux-agents","name":"mux-agents","marketplace":"mux-agents","enabled":true,"scope":"user"}]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
-      [ "$(tail -1 "$plugin_log")" = "copilot plugin update mux-agents@mux-agents" ]
+      CHECK_FAIL='plugin update sample-plugin@sample-plugin --scope user' CHECK_MARKETPLACES='[{"name":"sample-plugin"}]' \
+        CHECK_PLUGINS='[{"id":"sample-plugin@sample-plugin","name":"sample-plugin","marketplace":"sample-plugin","enabled":true,"scope":"user"}]' \
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
+      [ "$(tail -1 "$plugin_log")" = "copilot plugin update sample-plugin@sample-plugin" ]
 
       # A failed marketplace add skips that CLI's install and only warns.
       : >"$plugin_log"
-      CHECK_FAIL='plugin marketplace add D0n9X1n/mux-agents' CHECK_MARKETPLACES='[]' CHECK_PLUGINS='[]' \
-        ensure_cli_plugin mux-agents D0n9X1n/mux-agents >/dev/null
+      CHECK_FAIL='plugin marketplace add D0n9X1n/sample-plugin' CHECK_MARKETPLACES='[]' CHECK_PLUGINS='[]' \
+        ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin >/dev/null
       [ ! -s "$plugin_log" ]
 
       # Without jq the step says so and returns 0.
-      [ "$(PATH="$plugin_bin_nojq" ensure_cli_plugin mux-agents D0n9X1n/mux-agents)" \
-        = "mux-agents plugin: jq not found — skipping plugin setup" ]
+      [ "$(PATH="$plugin_bin_nojq" ensure_cli_plugin sample-plugin D0n9X1n/sample-plugin)" \
+        = "sample-plugin plugin: jq not found — skipping plugin setup" ]
 
       # A missing CLI is skipped; the other one still gets the plugin.
       : >"$plugin_log"
@@ -3332,7 +3338,7 @@ claude plugin update claude-code-wakatime@wakatime --scope user" ]
       plugin_cmd claude plugin update feature-crew@feature-crew --scope user >/dev/null
       plugin_cmd claude plugin update swift-lsp@claude-plugins-official --scope user >/dev/null
       plugin_cmd claude plugin update feature-crew@feature-crew --scope user >/dev/null
-      plugin_cmd claude plugin install mux-agents@mux-agents --scope user >/dev/null
+      plugin_cmd claude plugin install sample-plugin@sample-plugin --scope user >/dev/null
       plugin_cmd copilot plugin install wakatime/copilot-cli-wakatime >/dev/null
       plugin_cmd claude plugin update lsp-x@claude-plugins-official --scope user >/dev/null || true
       unset CHECK_FAIL
@@ -3342,7 +3348,7 @@ claude plugin update claude-code-wakatime@wakatime --scope user" ]
         {"id":"cc-plugin-privacy@builtin","version":"1.0.0","scope":"user"}]' plugin_versions claude)"
       after="$(CHECK_PLUGINS='[{"id":"feature-crew@feature-crew","version":"6.5.0","scope":"user"},
         {"id":"swift-lsp@claude-plugins-official","version":"1.0.0","scope":"user"},
-        {"id":"mux-agents@mux-agents","version":"0.5.3","scope":"user"},
+        {"id":"sample-plugin@sample-plugin","version":"0.5.3","scope":"user"},
         {"id":"lsp-x@claude-plugins-official","version":"2.0.0","scope":"user"},
         {"id":"cc-plugin-privacy@builtin","version":"1.0.0","scope":"user"}]' plugin_versions claude)"
       after="$after
@@ -3350,7 +3356,7 @@ $(CHECK_PLUGINS='[{"name":"copilot-cli-wakatime","version":"1.0.1","source":"ins
         {"name":"computer-use","version":"0.1.0","source":"builtin","marketplace":""}]' plugin_versions copilot)"
       [ "$(report_plugins "$before" "$after")" = "Plugin updated: feature-crew@feature-crew 6.4.0 -> 6.5.0 (claude)
 Plugin current: swift-lsp@claude-plugins-official 1.0.0 (claude)
-Plugin installed: mux-agents@mux-agents 0.5.3 (claude)
+Plugin installed: sample-plugin@sample-plugin 0.5.3 (claude)
 Plugin installed: copilot-cli-wakatime 1.0.1 (copilot)" ]
 
       # The inventory keeps user plugins with a version; built-ins are dropped.
