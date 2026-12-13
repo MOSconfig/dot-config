@@ -253,6 +253,20 @@ startup-item-names --rollback
 
 可选 MCP server 的 key 和 token 保留在本机 `~/.config/github-copilot/mcp.json`。永远不要放进共享文件。
 
+## 浏览器生命周期
+
+`scripts/browser/lightpanda-mcp.py` 安装为 `~/.local/bin/lightpanda-mcp`。它监管 `~/.local/share/dot-configs/lightpanda/current` 下固定版本的 MCP 和 Lightpanda。安装需要 Node.js、npm、Python 3 和 curl。第二次安装复用已校验的组合，不再下载。安装锁防止并发启用；已有锁会留给其所有者，不会自动删除。安装失败不会启用新组合；旧版本和共享浏览器缓存会保留，因为其他客户端可能仍在使用。
+
+监管程序只在浏览器调用时启动 Lightpanda。`browser_close` 在返回前停止自己拥有的浏览器并清理自动输出文件。Claude 的 `Stop`、`StopFailure`、`SessionEnd`，以及 Copilot 的 `agentStop`、`sessionEnd`，通过私有本机控制 socket 请求相同清理。这些是主 agent hook，不是 subagent-stop hook。回合结束是清理边界，不代表整个任务成功。后续浏览器调用会重新启动，不保留 cookie 或页面状态。
+
+Hook 按 PID 和启动时间匹配最近的客户端进程。归属未知时不做操作；嵌套客户端不会清理父客户端的浏览器。它把清理放入队列后立即返回，不等待耗时浏览器调用。已排队调用先完成；清理屏障后的调用使用新浏览器。不同 MCP 客户端不会清理彼此的状态。共享同一 MCP 客户端的 agent 仍共享它的浏览器。
+
+空闲五分钟也会触发清理。单次工具调用的监管超时为 90 秒；空闲清理不会打断正在运行的调用。取消和超时会清空浏览器状态。EOF、终止信号、客户端退出或上游 MCP 崩溃会停止所属子进程并删除临时文件。SIGKILL 和断电可能绕过清理；这不保证安全擦除或崩溃后一定清理。不会全局终止进程或扫描删除共享缓存。
+
+自动命名的快照和日志可丢弃。明确命名的输出按工作区解析，保留上游覆盖行为，并在清理后保留。临时输出链接在清理后失效。关闭浏览器前，把需要的下载或报告保存到临时输出目录之外。
+
+安装后启动新的 Claude Code 或 Copilot 会话。已有 MCP 进程仍使用旧配置。安装器不会停止它们或其他浏览器。
+
 ## WakaTime
 
 Copilot 使用官方 `wakatime/copilot-cli-wakatime` plugin。Claude 使用官方 `wakatime/claude-code-wakatime` plugin。

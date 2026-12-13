@@ -253,6 +253,20 @@ The installer merges them into local Copilot MCP data and then imports the serve
 
 Keys and tokens for optional MCP servers stay in local `~/.config/github-copilot/mcp.json`. Never put them in the shared file.
 
+## Browser lifecycle
+
+`scripts/browser/lightpanda-mcp.py` installs as `~/.local/bin/lightpanda-mcp`. It supervises the pinned MCP and Lightpanda pair under `~/.local/share/dot-configs/lightpanda/current`. Setup requires Node.js, npm, Python 3, and curl. A second install reuses a verified pair without downloading it. An install lock prevents concurrent activation; an existing lock is kept for its owner, not removed automatically. Failed setup does not activate a new pair; older installed pairs and shared browser caches are kept because other clients may still use them.
+
+The supervisor starts Lightpanda only for browser calls. `browser_close` stops its owned browser and clears automatic output files before returning. Claude's `Stop`, `StopFailure`, and `SessionEnd`, and Copilot's `agentStop` and `sessionEnd`, request the same cleanup through a private local control socket. These are main-agent hooks, not subagent-stop hooks. A turn ending is a cleanup boundary, not proof that the full task succeeded. Later browser calls start fresh and do not retain cookies or page state.
+
+Hooks match their nearest client process by PID and start time. An unknown owner is a no-op; a nested client cannot clean its parent client's browser. They queue cleanup and return without waiting for a long browser call. Calls already queued finish first; calls after the cleanup barrier use a fresh browser. Separate MCP clients do not clean up each other's state. Agents sharing one MCP client still share its browser.
+
+Five idle minutes also trigger cleanup. A tool call has a 90-second supervisor deadline; idle cleanup does not interrupt an active call. Cancellation and a deadline clear browser state. EOF, termination signals, client exit, or an upstream MCP crash stop owned children and remove temporary files. SIGKILL and power loss can bypass cleanup; this is not a guarantee of secure erasure or crash-proof cleanup. No global process kill or shared cache sweep is used.
+
+Automatically named snapshots and logs are disposable. Explicit output filenames resolve against the workspace, keep upstream overwrite behavior, and survive cleanup. Temporary output links stop working after cleanup. Keep requested downloads or reports outside the temporary output directory before closing the browser.
+
+Start a new Claude Code or Copilot session after installing. Existing MCP processes retain their old configuration. The installer does not stop them or other browsers.
+
 ## WakaTime
 
 Copilot uses the official `wakatime/copilot-cli-wakatime` plugin. Claude uses the official `wakatime/claude-code-wakatime` plugin.

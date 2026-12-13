@@ -49,6 +49,18 @@
         "type": "command",
         "bash": "~/.copilot/subagent-state.sh reset",
         "timeoutSec": 2
+      },
+      {
+        "type": "command",
+        "bash": "python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\" --cleanup sessionEnd",
+        "timeoutSec": 5
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\" --cleanup agentStop",
+        "timeoutSec": 5
       }
     ],
     "subagentStart": [

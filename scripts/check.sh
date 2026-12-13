@@ -634,8 +634,8 @@ run_mcp_default_smoke() {
     (has("_github_template") | not) and
     (.mcpServers | has("github") | not) and
     .mcpServers.playwright.type == "stdio" and
-    .mcpServers.playwright.command == "npx" and
-    (.mcpServers.playwright.args | index("--headless") != null)
+    .mcpServers.playwright.command == "bash" and
+    .mcpServers.playwright.args == ["-c", "exec python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\""]
   ' config/mcp/mcp-shared.json >/dev/null
   if grep -Fq 'warn_claude_github_mcp_overrides' install.sh; then
     echo "installer still carries custom GitHub MCP setup" >&2
@@ -661,7 +661,22 @@ run_mcp_default_smoke() {
     [ ! -e "$HOME/.claude.json.bak.2" ]
     grep -Fq '"b":{"command":"y"},"a"' "$HOME/.claude.json"
   )
-  echo "shared MCP defaults ok: Playwright retained and headless, no duplicate GitHub setup"
+  jq -e '
+    [.hooks.Stop[], .hooks.StopFailure[], .hooks.SessionEnd[]] |
+    all(.hooks | any(.command == "python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\" --cleanup"))
+  ' config/claude/settings.json >/dev/null
+  jq -e '
+    (.hooks.agentStop | any(.bash == "python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\" --cleanup agentStop")) and
+    (.hooks.sessionEnd | any(.bash == "python3 -I -B \"$HOME/.local/bin/lightpanda-mcp\" --cleanup sessionEnd"))
+  ' config/copilot/settings.json >/dev/null
+  for instructions in config/claude/CLAUDE.md config/copilot/copilot-instructions.md; do
+    grep -Fq 'Use the managed Playwright MCP, which runs Lightpanda.' "$instructions"
+    grep -Fq 'Call `browser_close` when browser work ends.' "$instructions"
+  done
+  bash -n scripts/browser/install.sh
+  python3 -I -B scripts/browser/test_install.py
+  python3 -I -B scripts/browser/test_lightpanda.py
+  echo "shared MCP defaults ok: Lightpanda only, scoped cleanup, no duplicate GitHub setup"
 }
 
 run_copilot_terminal_smoke() {
@@ -3400,7 +3415,7 @@ run_install_steps_smoke() {
   # The main sequence follows the library-only return.
   main="$(awk 'index($0, "if [ \"${DOT_CONFIGS_INSTALL_LIB_ONLY:-0}\" = \"1\" ]; then") == 1 { n++ } n == 1' install.sh)"
   got="$(printf '%s\n' "$main" | grep -Eo 'install_step ("[^"]+"|[a-z]+)|ensure_wakatime_cfg_api_key' | sed 's/install_step //; s/"//g' | paste -sd'|' -)"
-  [ "$got" = 'Homebrew packages|npm CLIs and shell|Links and themes|pause|ensure_wakatime_cfg_api_key|Plugins|Background services|Local hook|done' ] \
+  [ "$got" = 'Homebrew packages|npm CLIs and shell|Lightpanda browser|Links and themes|pause|ensure_wakatime_cfg_api_key|Plugins|Background services|Local hook|done' ] \
     || { echo "install.sh step order: $got" >&2; return 1; }
   (
     DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
