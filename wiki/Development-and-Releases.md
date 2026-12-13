@@ -75,7 +75,7 @@ scripts/check.sh local
 scripts/check.sh firefox
 ```
 
-`models` asserts the tracked model selectors: saved `gpt-6-astra[1m]`, no managed `ANTHROPIC_MODEL` or injected launcher model flags, preserved explicit model arguments and `high` launch effort, exact catalog id `claude-opus-5.5[1m]` for native Opus, `gpt-6-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `mai-code-2[1m]` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, the relay's ordered `models:` list with no pre-0.9.1 keys, and `captureFailures: true`. `mcp` checks shared MCP defaults: Playwright remains configured and headless, with no duplicate GitHub entry or PAT template.
+`models` asserts the tracked model selectors: saved `gpt-6-astra[1m]`, no managed `ANTHROPIC_MODEL` or injected launcher model flags, preserved explicit model arguments and `high` launch effort, exact catalog id `claude-opus-5.5[1m]` for native Opus, `gpt-6-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `mai-code-2[1m]` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, the relay's ordered `models:` list with no pre-0.9.1 keys, and `captureFailures: true`. `mcp` checks shared MCP defaults: Playwright uses the Lightpanda supervisor and scoped cleanup hooks, with no duplicate GitHub entry or PAT template. It runs offline browser-lifecycle and pinned-installer tests, including checksum failure and an offline second install.
 
 The status-line layout, cache, and generated palette are shared by both providers, so a change to either script or to the generator is checked by `apollo` and `smoke` together. Provider-specific emphasis still differs: Copilot uses the bright foreground role and keeps the live-subagent rows, Claude does neither. Keep Claude's output unchanged when editing the shared generator.
 
@@ -88,6 +88,8 @@ CI uses the same script:
 - Ubuntu installs ShellCheck and runs the ShellCheck target; on upstream it also checks that `local/` stays untracked.
 
 `local` validates a fork or private overlay and runs its `local/check.sh`; upstream has none, so it does nothing there. Upstream ShellCheck skips `local/`. See [Customization](Customization.md).
+
+After installing the pinned browser pair, run `python3 -I -B scripts/browser/smoke.py` for the real Lightpanda/MCP check. It uses a loopback page and a temporary HOME, makes no model calls, and removes its own browser and files. It checks navigation, snapshots, JavaScript, form actions, PNG output, close/reopen, retained explicit output, and EOF shutdown. This is separate from the offline suite.
 
 Ordinary checks do not access the network. `apollo-online` is a maintainer-only check that downloads every pinned upstream release file. Run it whenever `scripts/apollo-releases.tsv` changes.
 

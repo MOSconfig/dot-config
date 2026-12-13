@@ -2540,6 +2540,11 @@ else
   echo "Auto-install only supports macOS + Homebrew. Install apps/fonts/CLIs manually."
 fi
 
+# Prepare the browser before linking hooks that depend on it. A failed setup
+# stops installation; never fall back to Chromium or download it on first use.
+install_step "Lightpanda browser"
+bash "${scripts_root}/browser/install.sh"
+
 install_step "Links and themes"
 install_item checking "Herdr config"
 herdr_step herdr_install_prepare

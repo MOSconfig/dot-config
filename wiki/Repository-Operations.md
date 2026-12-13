@@ -161,7 +161,11 @@ Tokens and API keys for optional MCP servers belong only in the local Copilot MC
 
 Copilot includes `github-mcp-server` and uses its existing GitHub login. Claude uses authenticated `gh` for GitHub work. This repo does not provision a separate GitHub MCP entry or PAT; shared MCP sync remains in place for Playwright and other configured servers.
 
-Playwright runs headless (`--headless`): its Chromium works in the background and never opens a window, so browser checks run without interrupting you. To watch a session, add a local Copilot MCP entry under another name without the flag; a local `playwright` entry is replaced by the shared one.
+The managed `playwright` server uses Lightpanda, not Chromium. It keeps Playwright's `browser_*` tools and connects over CDP with an isolated context. `scripts/browser/versions.tsv` pins Lightpanda and Playwright MCP; `install.sh` verifies the browser's SHA-256 and installs the pair. There is no browser-engine fallback and no window. The supervisor disables Lightpanda telemetry and its metrics endpoint. The supported binaries are macOS arm64, Linux x86-64, and Linux arm64; other platforms fail setup rather than using Chromium.
+
+Lightpanda supports page navigation, DOM snapshots, JavaScript, and form actions. Its PNG screenshots are simplified renderings, not faithful visual tests; JPEG is unsupported. Report unsupported features rather than changing engines. The local CDP port binds only to `127.0.0.1`, but other local processes can reach it. It is not a security boundary between local users.
+
+Each MCP client owns its browser process. The browser starts on first use. Call `browser_close` when browser work ends. Main-agent completion hooks and a five-minute idle limit provide cleanup if that call is missed. Automatic snapshots and logs are temporary; use an explicit filename for any output that must survive cleanup. See [Services and automation](Services-and-Automation.md) for lifecycle limits.
 
 Claude's local-scope entries live under `projects[].mcpServers` in `~/.claude.json`. They replace same-name user entries; headers are not merged. The MCP import leaves these local entries untouched.
 

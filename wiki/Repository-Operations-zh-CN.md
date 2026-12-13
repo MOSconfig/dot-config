@@ -161,7 +161,11 @@ DOT_CONFIGS_INSTALL_LOG=/tmp/install.log ./install.sh
 
 Copilot 内置 `github-mcp-server`，使用已有的 GitHub 登录。Claude 通过已认证的 `gh` 处理 GitHub 工作。本仓库不再配置单独的 GitHub MCP 条目或 PAT；共享 MCP 同步仍服务于 Playwright 和其他已配置的 server。
 
-Playwright 以无头模式运行（`--headless`）：它的 Chromium 在后台工作，从不打开窗口，所以浏览器检查不会打断你。需要观察某次会话时，用另一个名字添加不带此参数的本地 Copilot MCP 条目；名为 `playwright` 的本地条目会被共享条目替换。
+受管 `playwright` server 使用 Lightpanda，而不是 Chromium。它保留 Playwright 的 `browser_*` 工具，通过 CDP 使用隔离 context。`scripts/browser/versions.tsv` 固定 Lightpanda 和 Playwright MCP 的版本；`install.sh` 校验浏览器的 SHA-256 后安装这一组合。不回退到其他浏览器引擎，也不打开窗口。监管程序会关闭 Lightpanda 遥测和指标端点。支持 macOS arm64、Linux x86-64 和 Linux arm64；其他平台会报安装错误，不会改用 Chromium。
+
+Lightpanda 支持页面导航、DOM 快照、JavaScript 和表单操作。PNG 截图是简化渲染，不能作为真实视觉测试；不支持 JPEG。遇到不支持的功能时应报告，而不是更换引擎。本机 CDP 端口只绑定 `127.0.0.1`，但其他本机进程仍可访问；它不是本机用户之间的安全边界。
+
+每个 MCP 客户端拥有自己的浏览器进程，首次使用时才启动。浏览器工作结束后调用 `browser_close`。主 agent 完成 hook 和五分钟空闲限制会在漏掉该调用时清理。自动快照和日志是临时文件；需要保留的输出必须使用明确文件名。生命周期限制见 [服务与自动化](Services-and-Automation-zh-CN.md)。
 
 Claude 的 local scope 条目位于 `~/.claude.json` 的 `projects[].mcpServers` 下。它们替换同名用户级条目，不会合并 header。MCP 导入会保留这些本机条目。
 

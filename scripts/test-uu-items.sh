@@ -183,6 +183,10 @@ echo 'ok: marketplace and plugin commands, retry scope, and version summary'
   fix_zsh_compaudit_permissions() { :; }; install_apollo_themes() { return "${theme_rc:-0}"; }
   link_manifest_files() { exit 19; }
   export SKIP_BREW=1 SKIP_OH_MY_ZSH=1 SKIP_NPM_GLOBALS=1
+  # The browser setup now precedes links; keep its download/install inert here.
+  export scripts_root="$t/inert-scripts"
+  mkdir -p "$scripts_root/browser"
+  printf '#!/bin/sh\nexit 0\n' >"$scripts_root/browser/install.sh"
   sed -n '/^if is_macos; then/,$p' "$repo/install.sh" >"$t/main"
   # Independent bash keeps errexit enabled in the main sequence.
   export -f is_macos herdr_step validate_manifest validate_local_overlay fix_zsh_compaudit_permissions install_apollo_themes link_manifest_files install_item install_step

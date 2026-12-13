@@ -34,6 +34,9 @@ link	scripts/mux/workspace.py	.local/lib/mux/workspace.py
 link	config/zsh/themes/apollo.zsh-theme	.oh-my-zsh/custom/themes/apollo.zsh-theme
 link	config/copilot-relay/config.yaml	.copilot-relay/config.yaml
 merge	config/mcp/mcp-shared.json	.config/github-copilot/mcp.json
+link	scripts/browser/lightpanda-mcp.py	.local/bin/lightpanda-mcp
+link	scripts/browser/install.sh	.local/lib/lightpanda-mcp/install.sh
+link	scripts/browser/versions.tsv	.local/lib/lightpanda-mcp/versions.tsv
 link	scripts/launchd/Copilot Relay	.local/libexec/Copilot Relay
 render	config/launchd/com.d0n9x1n.copilot-relay.plist	Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist
 link	scripts/launchd/Copilot Relay Health Check	.local/libexec/Copilot Relay Health Check

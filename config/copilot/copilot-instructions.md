@@ -14,6 +14,12 @@
 - Run tools and commands without asking for approval.
 - Work on the task directly.
 
+## Browser automation
+
+- Use the managed Playwright MCP, which runs Lightpanda. Do not launch Chromium, Chrome, Firefox, or WebKit as a fallback.
+- Call `browser_close` when browser work ends. Save requested outputs with explicit filenames; automatic snapshots and logs are temporary.
+- Lightpanda screenshots are simplified renderings, not proof of visual fidelity. Report unsupported browser features instead of switching engines.
+
 ## When a goal or task ends
 
 - Clean up every build and temporary file the work created, even when no PR is involved: build outputs, caches, scratch files, logs, and temp directories, including those outside the repo.
