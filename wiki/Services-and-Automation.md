@@ -65,10 +65,10 @@ Important values:
 
 ```yaml
 models:
-  - gpt-6-astra
   - mai-code-2
   - gemini-4-neon
   - claude-opus-5.5
+  - gpt-6.3-astra
 logRetentionDays: 1
 thinkEffort: high
 upstreamTimeoutSeconds: 900
@@ -76,7 +76,7 @@ claudeUpstreamApi: chat-completions
 captureFailures: true
 ```
 
-`models:` is copilot-relay 0.9.7's one ordered list of canonical upstream IDs without `[1m]`; the first is the relay default. It replaced `gptModel`, `opusModel`, `claudeSetup`, and `codexSetup`, which the relay migrates on start. Claude saves `gpt-6-astra[1m]` as its default and routes it by exact ID. Opus is the fourth selected model; its alias uses exact catalog id `claude-opus-5.5[1m]`. Catalog passthrough still requires an available upstream entry. Fable calls `gpt-6-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `mai-code-2[1m]` directly, and the blank WebSearch backend uses the first compatible model in `models:`. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
+`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Setup and preflight default to the first entry, MAI Code 2. Unlisted IDs return HTTP 400. Claude saves `gpt-6.3-astra[1m]`. Opus uses the third entry, `claude-opus-5.5[1m]`. Fable calls `gpt-6.3-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `mai-code-2[1m]` directly, and the blank WebSearch backend uses the first compatible model in `models:`. See [Claude Code](Claude-Code.md) for the Opus tool-selection limit.
 
 `captureFailures: true` keeps raw failure and indeterminate bodies privately under `~/.copilot-relay/failures`. Success bodies are temporarily written, then deleted without secure erasure. Bodies may contain secrets; never commit them. Set it to `false` to disable these captures, not debug captures.
 

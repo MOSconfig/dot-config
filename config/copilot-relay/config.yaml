@@ -11,14 +11,14 @@ port: 4142
 # GitHub Copilot API base URL.
 copilotBaseUrl: https://api.githubcopilot.com
 
-# Ordered upstream Copilot model IDs. The first is the default. Requests match
-# an exact ID first, then a Claude family name (opus, sonnet, haiku).
+# Ordered upstream Copilot model IDs. The first is for setup and preflight.
+# Clients must request a listed ID. Unlisted IDs return HTTP 400.
 # copilot-relay setup writes the matching Claude picker rows.
 models:
-  - gpt-6-astra
   - mai-code-2
   - gemini-4-neon
   - claude-opus-5.5
+  - gpt-6.3-astra
 
 # Log verbosity:
 #   error - startup/preflight/request failures only
