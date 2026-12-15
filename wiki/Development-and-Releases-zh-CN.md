@@ -42,8 +42,8 @@ config/copilot/statusline.sh
 
 保持这些模型路由：
 
-- Opus 使用完整目录 ID `claude-opus-5.5[1m]`，作为第四个 relay 选择器行保持原生。
-- Fable 槽位调用 `gpt-6-astra[1m]`，Sonnet 槽位调用 `gemini-4-neon[1m]`，Haiku 和 small-fast 槽位调用 `mai-code-2[1m]`。
+- Opus 使用完整目录 ID `claude-opus-5.5[1m]`，作为第三个 relay 选择器行保持原生。
+- Fable 槽位调用 `gpt-6.3-astra[1m]`，Sonnet 槽位调用 `gemini-4-neon[1m]`，Haiku 和 small-fast 槽位调用 `mai-code-2[1m]`。
 
 不要把 Opus 指向 GPT。
 
@@ -75,7 +75,7 @@ scripts/check.sh local
 scripts/check.sh firefox
 ```
 
-`models` 断言受管模型选择器：保存的 `gpt-6-astra[1m]`、不设置受管 `ANTHROPIC_MODEL` 或注入启动器模型 flag、保留显式模型参数和 `high` 启动 effort、用于原生 Opus 的完整目录 ID `claude-opus-5.5[1m]`、用于 Fable 的 `gpt-6-astra[1m]`、用于 Sonnet 的 `gemini-4-neon[1m]`、用于 Haiku 和 small-fast 的 `mai-code-2[1m]`、四个 relay 选择器行及其标记、Copilot 自己的 GPT-6 Astra 设置、不含 0.9.1 之前旧键的有序 relay `models:` 列表，以及 `captureFailures: true`。`mcp` 检查共享 MCP 默认值：Playwright 使用 Lightpanda 监管程序和有范围限制的清理 hook，不配置重复的 GitHub 条目或 PAT 模板。它运行离线浏览器生命周期与固定版本安装测试，包括校验失败和离线第二次安装。
+`models` 断言受管模型选择器：保存的 `gpt-6.3-astra[1m]`、不设置受管 `ANTHROPIC_MODEL` 或注入启动器模型 flag、保留显式模型参数和 `high` 启动 effort、用于原生 Opus 的完整目录 ID `claude-opus-5.5[1m]`、用于 Fable 的 `gpt-6.3-astra[1m]`、用于 Sonnet 的 `gemini-4-neon[1m]`、用于 Haiku 和 small-fast 的 `mai-code-2[1m]`、四个 relay 选择器行及其标记、Copilot 自己的 GPT-6 Astra 设置、不含 0.9.1 之前旧键的有序 relay `models:` 列表，以及 `captureFailures: true`。`mcp` 检查共享 MCP 默认值：Playwright 使用 Lightpanda 监管程序和有范围限制的清理 hook，不配置重复的 GitHub 条目或 PAT 模板。它运行离线浏览器生命周期与固定版本安装测试，包括校验失败和离线第二次安装。
 
 状态栏布局、缓存和生成的 palette 由两个 provider 共享，所以修改任一脚本或生成器时，由 `apollo` 和 `smoke` 一起检查。provider 各自的强调仍然不同：Copilot 使用亮前景角色并保留实时 subagent 行，Claude 两者都不用。修改共享生成器时，保持 Claude 输出不变。
 

@@ -42,8 +42,8 @@ Keep the same two-line shape (a padding row, then two lines), palette, and per-d
 
 Keep these model routes:
 
-- Opus uses exact catalog id `claude-opus-5.5[1m]` and stays native as the fourth relay picker row.
-- Fable calls `gpt-6-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `mai-code-2[1m]`.
+- Opus uses exact catalog id `claude-opus-5.5[1m]` and stays native as the third relay picker row.
+- Fable calls `gpt-6.3-astra[1m]`, Sonnet calls `gemini-4-neon[1m]`, and Haiku and small-fast call `mai-code-2[1m]`.
 
 Never point Opus at GPT.
 
@@ -75,7 +75,7 @@ scripts/check.sh local
 scripts/check.sh firefox
 ```
 
-`models` asserts the tracked model selectors: saved `gpt-6-astra[1m]`, no managed `ANTHROPIC_MODEL` or injected launcher model flags, preserved explicit model arguments and `high` launch effort, exact catalog id `claude-opus-5.5[1m]` for native Opus, `gpt-6-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `mai-code-2[1m]` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, the relay's ordered `models:` list with no pre-0.9.1 keys, and `captureFailures: true`. `mcp` checks shared MCP defaults: Playwright uses the Lightpanda supervisor and scoped cleanup hooks, with no duplicate GitHub entry or PAT template. It runs offline browser-lifecycle and pinned-installer tests, including checksum failure and an offline second install.
+`models` asserts the tracked model selectors: saved `gpt-6.3-astra[1m]`, no managed `ANTHROPIC_MODEL` or injected launcher model flags, preserved explicit model arguments and `high` launch effort, exact catalog id `claude-opus-5.5[1m]` for native Opus, `gpt-6.3-astra[1m]` for Fable, `gemini-4-neon[1m]` for Sonnet, `mai-code-2[1m]` for Haiku and small-fast, the four relay picker rows and their stamps, Copilot's own GPT-6 Astra settings, the relay's ordered `models:` list with no pre-0.9.1 keys, and `captureFailures: true`. `mcp` checks shared MCP defaults: Playwright uses the Lightpanda supervisor and scoped cleanup hooks, with no duplicate GitHub entry or PAT template. It runs offline browser-lifecycle and pinned-installer tests, including checksum failure and an offline second install.
 
 The status-line layout, cache, and generated palette are shared by both providers, so a change to either script or to the generator is checked by `apollo` and `smoke` together. Provider-specific emphasis still differs: Copilot uses the bright foreground role and keeps the live-subagent rows, Claude does neither. Keep Claude's output unchanged when editing the shared generator.
 
