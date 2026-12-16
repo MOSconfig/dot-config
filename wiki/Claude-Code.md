@@ -30,7 +30,6 @@ The tracked default is:
 Claude-facing name: gpt-6.3-astra[1m]
 Saved picker model: gpt-6.3-astra[1m]
 Saved Astra effort: high
-Saved Opus effort:  high
 Launcher effort:    high
 Relay match:        exact model id
 Upstream model:     gpt-6.3-astra
@@ -42,22 +41,20 @@ copilot-relay 0.9.9 reads one ordered `models:` list in `config/copilot-relay/co
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
-| 1 (setup and preflight) | `mai-code-2` | MAI Code 2 (1M context) | `mai-code-2[1m]`; also Haiku, small-fast |
-| 2 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; also Sonnet |
-| 3 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`; native Opus |
-| 4 | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`; saved Claude default and Fable |
+| 1 (setup and preflight) | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`; saved Claude default and Fable |
+| 2 | `avocet` | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]`; Haiku and small-fast |
+| 3 | `gemini-4-carbon` | Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]`; Opus |
+| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; Sonnet |
 
-Claude Code resolves aliases before it sends a request. The relay accepts only IDs in `models:`. Unlisted IDs return HTTP 400 instead of falling back to the first entry. Keep the dotted Opus ID `claude-opus-5.5[1m]`.
+Claude Code resolves aliases before sending requests. The relay rejects unlisted IDs with HTTP 400. MAI Code 2.1 is marked **Internal Only**. Its ID is `avocet`; access depends on the account.
 
 The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including GPT-6.3 Astra; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: high` only for requests that carry no effort.
 
-The native Opus 5.5 identity is recognized by Claude Code 2.1.281. Change the saved model only in `config/claude/settings.json`. Keep effort changes aligned with `config/zsh/claude.zsh` and `config/zsh/cc.zsh`; their `--effort` defaults still override saved effort preferences. Relay `thinkEffort` (`high`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
+Change the saved model only in `config/claude/settings.json`. Keep effort changes aligned with `config/zsh/claude.zsh` and `config/zsh/cc.zsh`; their `--effort` defaults still override saved effort preferences. Relay `thinkEffort` (`high`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
 Run `copilot` and enter `/model` to check account availability and effort choices before changing models. That is Copilot's picker, not Claude Code's picker or the relay's local `/v1/models`. To change the list, run `copilot-relay setup`, then commit what it writes to both linked files. After `scripts/check.sh all` passes, apply through `./install.sh` twice and start a new shell and Claude Code session. The installer leaves a healthy relay running; recovery of an unhealthy relay may interrupt requests.
 
-`ANTHROPIC_DEFAULT_OPUS_MODEL` still resolves the Opus alias to native Opus 5.5. Fable calls GPT-6.3 Astra, Sonnet calls Gemini 4 Neon, and Haiku and small-fast call MAI Code 2 directly; never point Opus at GPT. Relay list and effort changes hot-reload without a restart.
-
-[Upstream Opus 5.5 verification](https://github.com/D0n9X1n/copilot-relay/issues/81) found that automatic tool use works, but forced `tool_choice` values `tool` and `any` return HTTP 400. The relay preserves that error instead of silently switching to automatic selection.
+Relay list and effort changes hot-reload. Start a new Claude Code session to pick up alias changes.
 
 ## Main settings
 
@@ -67,11 +64,11 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`; exact native Opus catalog id |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `gemini-4-carbon[1m]`; resolves Opus to Gemini 4 Carbon |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`; resolves the Fable alias |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2[1m]`; resolves the Haiku alias |
-| `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2[1m]`; aligned with the Haiku alias |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `avocet[1m]`; resolves the Haiku alias |
+| `ANTHROPIC_SMALL_FAST_MODEL` | `avocet[1m]`; aligned with the Haiku alias |
 | `model` | `gpt-6.3-astra[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
 | `modelPicker` | four relay rows; replaces the built-in list |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
@@ -95,7 +92,7 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 | `MERMAID_TTY_BTW_STATUS` | `"file"`; mermaid-tty marks a `/btw` it is answering for the status line's btw item, not with its own row |
 | `CLAUDE_CODE_AUTO_MODE_SERVER` | `"0"`; auto mode uses classifier requests from Claude Code itself instead of server-side review. Permission checks stay on |
 
-`refreshInterval` belongs inside `statusLine`. The saved Opus, Sonnet, and GPT-6.3 Astra preferences use `high`. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort high` by default; `DOT_CONFIGS_CLAUDE_EFFORT` and an explicit effort on the `claude` command override it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
+`refreshInterval` belongs inside `statusLine`. Saved effort preferences use `high`. The Claude Opus and Sonnet keys do not select the alias targets. `MODEL_REASONING_EFFORT` is a status-line fallback, not an API effort control. The launchers pass `--effort high` by default; `DOT_CONFIGS_CLAUDE_EFFORT` and an explicit effort on the `claude` command override it. No top-level `effortLevel` is managed. [Copilot CLI](Copilot-CLI.md) keeps its separate Astra/`xhigh` defaults.
 
 ### Model picker
 
@@ -103,10 +100,10 @@ Run `copilot` and enter `/model` to check account availability and effort choice
 
 | Row | Model | Description |
 |---|---|---|
-| MAI Code 2 (1M context) | `mai-code-2[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
-| Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
-| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
+| MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
+| Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
+| Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 
 `modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved choice is the explicit GPT-6.3 Astra row; it is not the built-in Default row. No row sets `behavesAs`.
 
@@ -114,7 +111,7 @@ The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTION
 
 ### Automatic compaction
 
-The configured window is not the compaction trigger. `autoCompactWindow: 770000` and the `100` percentage override are retained. The earlier 750,000-token calculation used Claude Code 2.1.261's Sonnet output reserve; it is not a verified Opus 5.5 threshold. The current offline Opus request allowed 128,000 output tokens, but that request cap alone does not establish the compaction reserve or trigger.
+`autoCompactWindow: 770000` and the `100` percentage override do not guarantee a specific compaction threshold.
 
 CLI version, model, output budgets, and environment overrides can change when compaction runs. A turn can cross a trigger before compaction starts. Do not treat these settings as a hard transcript-size limit or guaranteed retained history. Start a new Claude Code session after editing the source settings.
 
@@ -163,7 +160,7 @@ The documentation rules follow SonicTerm. In a repository with `wiki/`, the Wiki
 
 Explicit `--model` and `--model=` arguments pass through unchanged. An explicit `--effort` or `--effort=` suppresses the effort default.
 
-If an old shell still starts Opus, check `printenv ANTHROPIC_MODEL`. Remove an unwanted export from its source and run `unset ANTHROPIC_MODEL`, then reload the launchers or open a new shell and start a new Claude session. The wrappers do not erase intentional environment overrides.
+If an old shell starts the wrong model, check `printenv ANTHROPIC_MODEL`. Remove an unwanted export from its source and run `unset ANTHROPIC_MODEL`, then reload the launchers or open a new shell and start a new Claude session. The wrappers do not erase intentional environment overrides.
 
 ### Your own effort
 
@@ -259,7 +256,7 @@ The first prompt was answered no. In local `~/.claude.json`, move `dummy` from `
 
 ### Small jobs get `model_not_supported`
 
-Keep the Haiku and small-fast aliases set to `mai-code-2[1m]`, the same model as the MAI picker row. Check that bare `mai-code-2` is still in the relay's `models:` list and that the relay base URL is right.
+Set Haiku and small-fast to `avocet[1m]`. Check that `avocet` is in the relay list and that your account can use MAI Code 2.1. Verify the relay base URL.
 
 ### Relay rewrites settings
 

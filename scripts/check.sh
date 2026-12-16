@@ -366,7 +366,7 @@ run_model_default_smoke() {
   jq -e '
     (.env | has("ANTHROPIC_MODEL") | not) and
     .model == "gpt-6.3-astra[1m]" and
-    (.model as $m | [.modelPicker.options[].model] | index($m) != null) and
+    .model == .modelPicker.options[0].model and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "high" and
     .modelSettings["claude-opus-5-5"].effortLevel == "high" and
@@ -374,19 +374,19 @@ run_model_default_smoke() {
     .modelSettings["gpt-6.3-astra"].effortLevel == "high" and
     .modelPicker.replaceBuiltInOptions == true and
     ([.modelPicker.options[] | [.model, .label]]
-      == [["mai-code-2[1m]", "MAI Code 2 (1M context)"],
-          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
-          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
-          ["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"]]) and
+      == [["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"],
+          ["avocet[1m]", "MAI Code 2.1 (Internal Only) (1M context)"],
+          ["gemini-4-carbon[1m]", "Gemini 4 Carbon (1M context)"],
+          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
     (has("availableModels") | not) and
-    .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5.5[1m]" and
+    .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "gemini-4-carbon[1m]" and
     .env.ANTHROPIC_DEFAULT_FABLE_MODEL == .model and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
-    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "mai-code-2[1m]" and
-    .env.ANTHROPIC_SMALL_FAST_MODEL == "mai-code-2[1m]" and
+    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "avocet[1m]" and
+    .env.ANTHROPIC_SMALL_FAST_MODEL == .env.ANTHROPIC_DEFAULT_HAIKU_MODEL and
     .env.ANTHROPIC_BASE_URL == "http://127.0.0.1:4142" and
     .env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS == "16" and
     .autoCompactEnabled == true and
@@ -412,16 +412,15 @@ run_model_default_smoke() {
     (.extraKnownMarketplaces | has("mux-agents") | not)
   ' config/claude/settings.json >/dev/null
 
-  # The dotted Opus id keeps the alias and third picker row on native Opus.
-  # Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.
+  # Only selectors route requests. Saved effort preferences do not.
   if jq -e '
       [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
        .model,
        (.modelPicker.options[]? | .model)]
       | map(select(type == "string") | ascii_downcase)
-      | any(test("sonnet|haiku|fable"))
+      | any(test("opus|sonnet|haiku|fable"))
     ' config/claude/settings.json >/dev/null; then
-    echo "config/claude/settings.json still selects a Claude Sonnet, Haiku, or Fable id" >&2
+    echo "config/claude/settings.json still selects a native Claude model id" >&2
     return 1
   fi
 
@@ -451,7 +450,7 @@ run_model_default_smoke() {
   # item indent (the relay rejects mixed indentation).
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {match($0, /^ */); print RLENGTH; next} {on=0}' config/copilot-relay/config.yaml | sort -u | paste -sd, -)" = 2 ]
   [ "$(awk '/^models:/ {on=1; next} on && (/^[[:space:]]*$/ || /^[[:space:]]*#/) {next} on && /^ *- / {sub(/^ *- +/, ""); print; next} {on=0}' config/copilot-relay/config.yaml | paste -sd, -)" \
-    = "mai-code-2,gemini-4-neon,claude-opus-5.5,gpt-6.3-astra" ]
+    = "$(jq -r '.modelPicker.options | map(.model | rtrimstr("[1m]")) | join(",")' config/claude/settings.json)" ]
   if grep -Eiq '^[[:space:]]*(gpt_?model|opus_?model|claude_?setup|codex_?setup)[[:space:]]*:' config/copilot-relay/config.yaml; then
     echo "config/copilot-relay/config.yaml still has a pre-0.9.1 key" >&2
     return 1
@@ -477,9 +476,9 @@ run_model_default_smoke() {
   grep -Fq -- "--effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/claude.zsh
   grep -Fq -- "--context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
-  grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
+  grep -Eq '^Saved Astra effort: +high$' wiki/Claude-Code.md
   grep -Eq '^Launcher effort: +high$' wiki/Claude-Code.md
-  grep -Eq '^Opus 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
+  grep -Eq '^Astra 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
   grep -Eq '^启动器 effort： +high$' wiki/Claude-Code-zh-CN.md
   if grep -Fq 'gpt-6-astra' config/zsh/claude.zsh config/zsh/cc.zsh; then
     echo "Claude launchers must not pin the Copilot CLI model id" >&2
@@ -626,7 +625,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->native Opus 5.5 by exact catalog id, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2"
+  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Gemini 4 Carbon, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (avocet)"
 }
 
 run_mcp_default_smoke() {
@@ -789,14 +788,14 @@ run_global_instructions_smoke() {
     grep -Fq 'root README' "$file"
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
-    grep -Fq 'claude-opus-5.5[1m]' "$file"
+    grep -Fq 'Opus to `gemini-4-carbon[1m]`' "$file"
     grep -Fq 'saved `model` is `gpt-6.3-astra[1m]`' "$file"
-    grep -Fq 'MAI Code 2, Gemini 4 Neon, Claude Opus 5.5, and GPT-6.3 Astra' "$file"
+    grep -Fq 'GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Carbon, and Gemini 4 Neon' "$file"
     grep -Fq 'Fable to `gpt-6.3-astra[1m]`' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
-    grep -Fq 'mai-code-2[1m]' "$file"
+    grep -Fq 'Haiku and small-fast to `avocet[1m]`' "$file"
     grep -Fq '`models:`' "$file"
-    grep -Fq 'claude-opus-5.5' "$file"
+    grep -Fq '`gpt-6.3-astra`, `avocet`, `gemini-4-carbon`, `gemini-4-neon`' "$file"
     if grep -Eq 'gptModel|opusModel' "$file"; then
       echo "$file still names the pre-0.9.1 relay model slots" >&2
       return 1
@@ -968,7 +967,7 @@ run_global_instructions_smoke() {
       = "$test_repo/config/copilot/copilot-instructions.md" ]
   )
 
-  echo "global/project instruction scope, native model policy, and links ok"
+  echo "global/project instruction scope, relay model policy, and links ok"
 }
 
 run_wiki_smoke() {
