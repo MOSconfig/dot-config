@@ -376,13 +376,13 @@ run_model_default_smoke() {
     ([.modelPicker.options[] | [.model, .label]]
       == [["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"],
           ["avocet[1m]", "MAI Code 2.1 (Internal Only) (1M context)"],
-          ["gemini-4-carbon[1m]", "Gemini 4 Carbon (1M context)"],
-          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"]]) and
+          ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
+          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
     (has("availableModels") | not) and
-    .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "gemini-4-carbon[1m]" and
+    .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5.5[1m]" and
     .env.ANTHROPIC_DEFAULT_FABLE_MODEL == .model and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
     .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "avocet[1m]" and
@@ -412,15 +412,13 @@ run_model_default_smoke() {
     (.extraKnownMarketplaces | has("mux-agents") | not)
   ' config/claude/settings.json >/dev/null
 
-  # Only selectors route requests. Saved effort preferences do not.
+  # The picker and Opus alias are pinned above. No other alias uses native Claude.
   if jq -e '
-      [(.env | to_entries[] | select(.key | test("^ANTHROPIC_.*MODEL")) | .value),
-       .model,
-       (.modelPicker.options[]? | .model)]
-      | map(select(type == "string") | ascii_downcase)
-      | any(test("opus|sonnet|haiku|fable"))
+      .env | del(.ANTHROPIC_DEFAULT_OPUS_MODEL) | to_entries
+      | any(.[]; (.key | test("^ANTHROPIC_.*MODEL")) and
+                 (.value | type == "string" and test("opus|sonnet|haiku|fable"; "i")))
     ' config/claude/settings.json >/dev/null; then
-    echo "config/claude/settings.json still selects a native Claude model id" >&2
+    echo "config/claude/settings.json selects a native Claude model outside the Opus alias" >&2
     return 1
   fi
 
@@ -625,7 +623,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Gemini 4 Carbon, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (avocet)"
+  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Claude Opus 5.5, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (avocet)"
 }
 
 run_mcp_default_smoke() {
@@ -788,14 +786,14 @@ run_global_instructions_smoke() {
     grep -Fq 'root README' "$file"
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
-    grep -Fq 'Opus to `gemini-4-carbon[1m]`' "$file"
+    grep -Fq 'Opus to `claude-opus-5.5[1m]`' "$file"
     grep -Fq 'saved `model` is `gpt-6.3-astra[1m]`' "$file"
-    grep -Fq 'GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Carbon, and Gemini 4 Neon' "$file"
+    grep -Fq 'GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Neon, and Claude Opus 5.5' "$file"
     grep -Fq 'Fable to `gpt-6.3-astra[1m]`' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
     grep -Fq 'Haiku and small-fast to `avocet[1m]`' "$file"
     grep -Fq '`models:`' "$file"
-    grep -Fq '`gpt-6.3-astra`, `avocet`, `gemini-4-carbon`, `gemini-4-neon`' "$file"
+    grep -Fq '`gpt-6.3-astra`, `avocet`, `gemini-4-neon`, `claude-opus-5.5`' "$file"
     if grep -Eq 'gptModel|opusModel' "$file"; then
       echo "$file still names the pre-0.9.1 relay model slots" >&2
       return 1

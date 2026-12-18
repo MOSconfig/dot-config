@@ -43,8 +43,8 @@ copilot-relay 0.9.9 reads one ordered `models:` list in `config/copilot-relay/co
 |---|---|---|---|
 | 1 (setup and preflight) | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`; saved Claude default and Fable |
 | 2 | `avocet` | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]`; Haiku and small-fast |
-| 3 | `gemini-4-carbon` | Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]`; Opus |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; Sonnet |
+| 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; Sonnet |
+| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`; Opus |
 
 Claude Code resolves aliases before sending requests. The relay rejects unlisted IDs with HTTP 400. MAI Code 2.1 is marked **Internal Only**. Its ID is `avocet`; access depends on the account.
 
@@ -64,7 +64,7 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `gemini-4-carbon[1m]`; resolves Opus to Gemini 4 Carbon |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`; resolves Opus to Claude Opus 5.5 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`; resolves the Fable alias |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `avocet[1m]`; resolves the Haiku alias |
@@ -102,8 +102,8 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 |---|---|---|
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
 | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
-| Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
+| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 
 `modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved choice is the explicit GPT-6.3 Astra row; it is not the built-in Default row. No row sets `behavesAs`.
 

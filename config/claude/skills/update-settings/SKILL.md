@@ -56,12 +56,12 @@ Keep provider metrics different: Claude shows cost; Copilot shows premium reques
 
 ### Models
 
-The `/model` picker lists four relay models: GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Carbon, and Gemini 4 Neon.
+The `/model` picker lists four relay models: GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Neon, and Claude Opus 5.5.
 
 - Claude's saved `model` is `gpt-6.3-astra[1m]`. Do not add a managed `ANTHROPIC_MODEL` or model flags to `claude`, `cc`, or `gg`; saved settings choose the model. Copilot saves `gpt-6-astra`. Claude launchers keep `high` effort, aligned with the status-line fallback; `DOT_CONFIGS_CLAUDE_EFFORT` in `local/zsh/` overrides only their effort.
 - The saved `model` stays on a picker row; `copilot-relay setup` can reset it to the first row. Explicit CLI model flags or a caller-provided `ANTHROPIC_MODEL` still take precedence. Saved `modelSettings` efforts are `high`.
-- Aliases map Opus to `gemini-4-carbon[1m]`, Fable to `gpt-6.3-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `avocet[1m]`. Keep the saved Opus and Sonnet effort preferences. They do not select models.
-- copilot-relay 0.9.9 uses one ordered `models:` list: `gpt-6.3-astra`, `avocet`, `gemini-4-carbon`, `gemini-4-neon`. The first ID is for setup and preflight. Unlisted IDs return HTTP 400.
+- Aliases map Opus to `claude-opus-5.5[1m]`, Fable to `gpt-6.3-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `avocet[1m]`. Keep the saved Opus and Sonnet effort preferences. They do not select models.
+- copilot-relay 0.9.9 uses one ordered `models:` list: `gpt-6.3-astra`, `avocet`, `gemini-4-neon`, `claude-opus-5.5`. The first ID is for setup and preflight. Unlisted IDs return HTTP 400.
 - Relay `thinkEffort` falls back to `high`; explicit client effort wins. Copilot CLI and `gg` keep their separate Astra/`xhigh` defaults.
 - `copilot-relay setup` writes the picker rows, their "Via Copilot Relay" price descriptions, and `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. Local config wins: commit what it writes. Do not add `availableModels`.
 

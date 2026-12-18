@@ -43,8 +43,8 @@ copilot-relay 0.9.9 读取 `config/copilot-relay/config.yaml` 中一个有序的
 |---|---|---|---|
 | 1（设置和预检） | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`；Claude 保存的默认值和 Fable |
 | 2 | `avocet` | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]`；Haiku 和 small-fast |
-| 3 | `gemini-4-carbon` | Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]`；Opus |
-| 4 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；Sonnet |
+| 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；Sonnet |
+| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；Opus |
 
 Claude Code 在发送请求前解析别名。Relay 对未列出的 ID 返回 HTTP 400。MAI Code 2.1 标为 **Internal Only**。它的 ID 是 `avocet`，能否使用取决于账号权限。
 
@@ -64,7 +64,7 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | 本机占位符 `dummy` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `gemini-4-carbon[1m]`；将 Opus 解析为 Gemini 4 Carbon |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`；将 Opus 解析为 Claude Opus 5.5 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`；解析 Fable 别名 |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `avocet[1m]`；解析 Haiku 别名 |
@@ -102,8 +102,8 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 |---|---|---|
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
 | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
-| Gemini 4 Carbon (1M context) | `gemini-4-carbon[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
+| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 
 `modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的选择是 GPT-6.3 Astra 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
 
