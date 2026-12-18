@@ -72,7 +72,7 @@ models:
 logRetentionDays: 1
 thinkEffort: high
 upstreamTimeoutSeconds: 900
-claudeUpstreamApi: chat-completions
+claudeUpstreamApi: auto
 captureFailures: true
 ```
 
@@ -82,7 +82,21 @@ captureFailures: true
 
 `youngGenerationMiB: 4` sets the size, in MiB, of each of V8's two young-generation semi-spaces. A smaller size uses less memory for slightly more garbage collection; `0` keeps Node's own size. It is the relay's own default, written by copilot-relay, and takes effect on restart.
 
-`claudeUpstreamApi: chat-completions` sends Claude requests through Copilot's Chat Completions route, even when the model catalog lists the native Messages API. The relay's own default, `auto`, uses the native Messages API when the catalog lists it, and the catalog's translated route otherwise; `messages` would force the native route.
+`claudeUpstreamApi: auto` is the relay's own default. It sends Claude requests to Copilot's native Messages API (`/v1/messages`) when the model catalog lists it, as it does for Claude Opus 5.5. If the catalog stops listing it, the relay uses the translated route the catalog still lists (`/chat/completions` or `/responses`); with neither, the request fails. `messages` would force the native route, and `chat-completions` would pin the translated Chat route.
+
+The native route caches better. On 2026-12-18, the same Claude Code work on Claude Opus 5.5 read 88.88% of its prompt tokens from the cache on Messages (92.71% warm), against 85.49% on Chat (89.37% warm). Follow-up calls within a session hit 97–99% on both. The difference is a new session: in another folder, its first call reused 69% on Messages and 0% on Chat. Messages also keeps thinking signed.
+
+An Opus conversation started on the Chat route holds unsigned thinking. When you resume it, Copilot rejects that thinking with `Invalid signature in thinking block`. Claude Code then drops the old thinking, retries, and continues. Each resume costs two failed requests. A Chat-era conversation that used WebSearch cannot continue at all: the native route rejects its search history with HTTP 400, and retries do not help. Start a new conversation, or set `chat-completions` again to finish it. New conversations are not affected.
+
+Check the route and the hit rate:
+
+```sh
+copilot-relay cache --model opus
+copilot-relay cache --model opus --since 2h
+copilot-relay cache --model opus --hourly
+```
+
+The report has a row for each route it saw in the window, 24 hours by default. Calls made before a switch keep their old row until they age out, so use `--since` with a time after the switch to see only new calls. New Opus calls should land on the `/v1/messages` row. The relay reads the catalog when it starts, so if they land on `/chat/completions`, restart the relay once. If WARM on the `/v1/messages` row stays below about 89%, the Chat rate in the same test, over 20 or more calls, set `claudeUpstreamApi: chat-completions` again. The key hot-reloads.
 
 Tab completes copilot-relay commands, flags, and configured models in zsh; see [SonicTerm and shell](SonicTerm-and-Shell.md). `install.sh`, and so `uu`, keeps the relay at the latest npm version.
 
