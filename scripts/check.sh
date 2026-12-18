@@ -375,9 +375,9 @@ run_model_default_smoke() {
     .modelPicker.replaceBuiltInOptions == true and
     ([.modelPicker.options[] | [.model, .label]]
       == [["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"],
-          ["avocet[1m]", "MAI Code 2.1 (Internal Only) (1M context)"],
           ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
-          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"]]) and
+          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
+          ["mai-code-2.1[1m]", "MAI Code 2.1 (Early Access) (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
@@ -385,7 +385,7 @@ run_model_default_smoke() {
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5.5[1m]" and
     .env.ANTHROPIC_DEFAULT_FABLE_MODEL == .model and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
-    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "avocet[1m]" and
+    .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "mai-code-2.1[1m]" and
     .env.ANTHROPIC_SMALL_FAST_MODEL == .env.ANTHROPIC_DEFAULT_HAIKU_MODEL and
     .env.ANTHROPIC_BASE_URL == "http://127.0.0.1:4142" and
     .env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS == "16" and
@@ -630,7 +630,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Claude Opus 5.5, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (avocet)"
+  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Claude Opus 5.5, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (mai-code-2.1)"
 }
 
 run_mcp_default_smoke() {
@@ -795,12 +795,12 @@ run_global_instructions_smoke() {
     grep -Fq 'repo-only' "$file"
     grep -Fq 'Opus to `claude-opus-5.5[1m]`' "$file"
     grep -Fq 'saved `model` is `gpt-6.3-astra[1m]`' "$file"
-    grep -Fq 'GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Neon, and Claude Opus 5.5' "$file"
+    grep -Fq 'GPT-6.3 Astra, Gemini 4 Neon, Claude Opus 5.5, and MAI Code 2.1 (Early Access)' "$file"
     grep -Fq 'Fable to `gpt-6.3-astra[1m]`' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
-    grep -Fq 'Haiku and small-fast to `avocet[1m]`' "$file"
+    grep -Fq 'Haiku and small-fast to `mai-code-2.1[1m]`' "$file"
     grep -Fq '`models:`' "$file"
-    grep -Fq '`gpt-6.3-astra`, `avocet`, `gemini-4-neon`, `claude-opus-5.5`' "$file"
+    grep -Fq '`gpt-6.3-astra`, `gemini-4-neon`, `claude-opus-5.5`, `mai-code-2.1`' "$file"
     if grep -Eq 'gptModel|opusModel' "$file"; then
       echo "$file still names the pre-0.9.1 relay model slots" >&2
       return 1
