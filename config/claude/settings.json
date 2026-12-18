@@ -6,8 +6,8 @@
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.5[1m]",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.3-astra[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "gemini-4-neon[1m]",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "avocet[1m]",
-    "ANTHROPIC_SMALL_FAST_MODEL": "avocet[1m]",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "mai-code-2.1[1m]",
+    "ANTHROPIC_SMALL_FAST_MODEL": "mai-code-2.1[1m]",
     "MODEL_REASONING_EFFORT": "high",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "16",
@@ -16,7 +16,7 @@
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000",
     "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
     "MERMAID_TTY_BTW_STATUS": "file",
-    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "4f47cb26480c250dde5c219c62f00fa55680e7f1cbc9009967f7446944f17c64 58aef9e37c45317f26d89a11dd63e2ee7c055caa3ebd641710ba932ee10dfefe d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1"
+    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "4f47cb26480c250dde5c219c62f00fa55680e7f1cbc9009967f7446944f17c64 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1 01388c1d496fa3cf65e5363318ff65749b724e74475d54e4672de6d229be5c16"
   },
   "permissions": {
     "allow": [],
@@ -31,11 +31,6 @@
         "description": "Via Copilot Relay · $8 input / $40 output per 1M tokens"
       },
       {
-        "model": "avocet[1m]",
-        "label": "MAI Code 2.1 (Internal Only) (1M context)",
-        "description": "Via Copilot Relay · $1 input / $5 output per 1M tokens"
-      },
-      {
         "model": "gemini-4-neon[1m]",
         "label": "Gemini 4 Neon (1M context)",
         "description": "Via Copilot Relay · $3 input / $15 output per 1M tokens"
@@ -44,6 +39,11 @@
         "model": "claude-opus-5.5[1m]",
         "label": "Claude Opus 5.5 (1M context)",
         "description": "Via Copilot Relay · $4 input / $20 output per 1M tokens"
+      },
+      {
+        "model": "mai-code-2.1[1m]",
+        "label": "MAI Code 2.1 (Early Access) (1M context)",
+        "description": "Via Copilot Relay · $1 input / $5 output per 1M tokens"
       }
     ],
     "replaceBuiltInOptions": true

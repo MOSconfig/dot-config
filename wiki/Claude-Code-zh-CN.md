@@ -42,11 +42,11 @@ copilot-relay 0.9.9 读取 `config/copilot-relay/config.yaml` 中一个有序的
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|
 | 1（设置和预检） | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`；Claude 保存的默认值和 Fable |
-| 2 | `avocet` | MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]`；Haiku 和 small-fast |
-| 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；Sonnet |
-| 4 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；Opus |
+| 2 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；Sonnet |
+| 3 | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；Opus |
+| 4 | `mai-code-2.1` | MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]`；Haiku 和 small-fast |
 
-Claude Code 在发送请求前解析别名。Relay 对未列出的 ID 返回 HTTP 400。MAI Code 2.1 标为 **Internal Only**。它的 ID 是 `avocet`，能否使用取决于账号权限。
+Claude Code 在发送请求前解析别名。Relay 对未列出的 ID 返回 HTTP 400。MAI Code 2.1 标为 **Early Access**。它的 ID 是 `mai-code-2.1`，能否使用取决于账号权限。
 
 `[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 GPT-6.3 Astra；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: high` 回退值。
 
@@ -67,8 +67,8 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`；将 Opus 解析为 Claude Opus 5.5 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`；解析 Fable 别名 |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `avocet[1m]`；解析 Haiku 别名 |
-| `ANTHROPIC_SMALL_FAST_MODEL` | `avocet[1m]`；与 Haiku 别名一致 |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2.1[1m]`；解析 Haiku 别名 |
+| `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2.1[1m]`；与 Haiku 别名一致 |
 | `model` | `gpt-6.3-astra[1m]`；保存的启动默认值，除非显式提供 CLI 或环境变量覆盖 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
 | `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
@@ -101,9 +101,9 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 | 行 | 模型 | 说明 |
 |---|---|---|
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
-| MAI Code 2.1 (Internal Only) (1M context) | `avocet[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
+| MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
 
 `modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的选择是 GPT-6.3 Astra 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
 
@@ -256,7 +256,7 @@ Claude Code 2.1.278 在存在 `TMUX` 时会把输出限制为 256 色，即使�
 
 ### 小任务出现 `model_not_supported`
 
-将 Haiku 和 small-fast 都设为 `avocet[1m]`。检查 relay 列表是否包含 `avocet`，并确认账号能使用 MAI Code 2.1。检查 relay 的基础 URL。
+将 Haiku 和 small-fast 都设为 `mai-code-2.1[1m]`。检查 relay 列表是否包含 `mai-code-2.1`，并确认账号能使用 MAI Code 2.1。检查 relay 的基础 URL。
 
 ### Relay 重写 settings
 

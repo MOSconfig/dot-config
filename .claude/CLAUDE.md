@@ -22,9 +22,9 @@ Tool-required files stay at fixed paths: `.claude/CLAUDE.md`, `.github/copilot-i
 
 ## Model policy
 
-The `/model` picker lists GPT-6.3 Astra, MAI Code 2.1 (Internal Only), Gemini 4 Neon, and Claude Opus 5.5, all through copilot-relay. The saved `model` is `gpt-6.3-astra[1m]`; no managed `ANTHROPIC_MODEL` or launcher model flag overrides it. `claude` and `cc` keep `high` effort (a user's `DOT_CONFIGS_CLAUDE_EFFORT` overrides it). Copilot saves `gpt-6-astra`; `gg` does not select a model. `copilot-relay setup` can reset Claude's saved selection to the first picker row. Aliases map Opus to `claude-opus-5.5[1m]`, Fable to `gpt-6.3-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `avocet[1m]`.
+The `/model` picker lists GPT-6.3 Astra, Gemini 4 Neon, Claude Opus 5.5, and MAI Code 2.1 (Early Access), all through copilot-relay. The saved `model` is `gpt-6.3-astra[1m]`; no managed `ANTHROPIC_MODEL` or launcher model flag overrides it. `claude` and `cc` keep `high` effort (a user's `DOT_CONFIGS_CLAUDE_EFFORT` overrides it). Copilot saves `gpt-6-astra`; `gg` does not select a model. `copilot-relay setup` can reset Claude's saved selection to the first picker row. Aliases map Opus to `claude-opus-5.5[1m]`, Fable to `gpt-6.3-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `mai-code-2.1[1m]`.
 
-copilot-relay 0.9.9 uses one ordered `models:` list: `gpt-6.3-astra`, `avocet`, `gemini-4-neon`, `claude-opus-5.5`. The first ID is for setup and preflight. Unlisted IDs return HTTP 400. `copilot-relay setup` owns the picker rows and their stamps; keep what it writes.
+copilot-relay 0.9.9 uses one ordered `models:` list: `gpt-6.3-astra`, `gemini-4-neon`, `claude-opus-5.5`, `mai-code-2.1`. The first ID is for setup and preflight. Unlisted IDs return HTTP 400. `copilot-relay setup` owns the picker rows and their stamps; keep what it writes.
 
 GPT ids and picker labels are allowed in Claude settings. Keep aliases on the listed relay IDs.
 
