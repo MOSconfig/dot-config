@@ -17,8 +17,8 @@ copilotBaseUrl: https://api.githubcopilot.com
 models:
   - gpt-6.3-astra
   - avocet
-  - gemini-4-carbon
   - gemini-4-neon
+  - claude-opus-5.5
 
 # Log verbosity:
 #   error - startup/preflight/request failures only
