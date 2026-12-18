@@ -460,7 +460,14 @@ run_model_default_smoke() {
   grep -Eq '^logRetentionDays:[[:space:]]*1$' config/copilot-relay/config.yaml
   grep -Eq '^thinkEffort:[[:space:]]*high$' config/copilot-relay/config.yaml
   grep -Eq '^upstreamTimeoutSeconds:[[:space:]]*900$' config/copilot-relay/config.yaml
-  grep -Eq '^claudeUpstreamApi:[[:space:]]*chat-completions$' config/copilot-relay/config.yaml
+  # Exactly one line names the Claude protocol key, in any spelling, and it is
+  # the exact line the relay writes back. auto sends Claude models to the native
+  # Messages API whenever Copilot's catalog lists it.
+  if [ "$(grep -v '^[[:space:]]*#' config/copilot-relay/config.yaml | grep -Eci 'claude_?upstream_?api')" != 1 ] ||
+    ! grep -Fxq 'claudeUpstreamApi: auto' config/copilot-relay/config.yaml; then
+    echo "config/copilot-relay/config.yaml must set claudeUpstreamApi: auto exactly once" >&2
+    return 1
+  fi
   grep -Eq '^captureFailures:[[:space:]]*true$' config/copilot-relay/config.yaml
 
   grep -Fq $'link\tconfig/copilot-relay/config.yaml\t.copilot-relay/config.yaml' config/manifest.tsv

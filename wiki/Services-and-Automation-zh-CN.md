@@ -72,7 +72,7 @@ models:
 logRetentionDays: 1
 thinkEffort: high
 upstreamTimeoutSeconds: 900
-claudeUpstreamApi: chat-completions
+claudeUpstreamApi: auto
 captureFailures: true
 ```
 
@@ -82,7 +82,21 @@ captureFailures: true
 
 `youngGenerationMiB: 4` 设置 V8 两个新生代半空间各自的大小（MiB）。值越小，内存占用越少，垃圾回收略多；`0` 保留 Node 自己的大小。这是 relay 自己的默认值，由 copilot-relay 写入，重启后生效。
 
-`claudeUpstreamApi: chat-completions` 让 Claude 请求走 Copilot 的 Chat Completions 路由，即使模型目录列出了原生 Messages API。Relay 自带的默认值 `auto` 会在目录列出原生 Messages API 时使用它，否则使用目录提供的转换路由；`messages` 会固定使用原生路由。
+`claudeUpstreamApi: auto` 是 relay 自带的默认值。模型目录列出 Copilot 原生 Messages API（`/v1/messages`）时，Claude 请求走这条路由；Claude Opus 5.5 目前就是这样。如果目录不再列出它，relay 改用目录仍列出的转换路由（`/chat/completions` 或 `/responses`）；两者都没有时，请求失败。`messages` 会固定使用原生路由，`chat-completions` 会固定使用转换后的 Chat 路由。
+
+原生路由的缓存效果更好。2026-12-18，同一组 Claude Code 工作在 Claude Opus 5.5 上：Messages 有 88.88% 的提示 token 来自缓存（warm 为 92.71%），Chat 为 85.49%（warm 为 89.37%）。同一会话内的后续调用，两条路由都命中 97–99%。差别在于新会话：在另一个文件夹中，它的第一次调用在 Messages 上复用了 69%，在 Chat 上为 0%。Messages 还会保留思考内容的签名。
+
+在 Chat 路由上开始的 Opus 对话带有未签名的思考内容。恢复这类对话时，Copilot 会以 `Invalid signature in thinking block` 拒绝这些思考内容。随后 Claude Code 丢弃旧的思考内容，重试并继续。每次恢复会有两个失败的请求。使用过 WebSearch 的 Chat 时期对话则完全无法继续：原生路由会以 HTTP 400 拒绝其中的搜索历史，重试也无济于事。请开始新对话，或暂时改回 `chat-completions` 来完成它。新对话不受影响。
+
+查看路由和命中率：
+
+```sh
+copilot-relay cache --model opus
+copilot-relay cache --model opus --since 2h
+copilot-relay cache --model opus --hourly
+```
+
+报告会为时间窗口内出现过的每条路由各列一行，默认窗口为 24 小时。切换前的调用会留在原来的行里，直到过期；因此请用 `--since` 指定切换之后的时间，只看新的调用。新的 Opus 调用应落在 `/v1/messages` 这一行。Relay 在启动时读取模型目录，因此如果新调用落在 `/chat/completions`，请重启 relay 一次。如果在 20 次或更多调用中，`/v1/messages` 这一行的 WARM 一直低于约 89%（同一测试中 Chat 的命中率），请把 `claudeUpstreamApi` 改回 `chat-completions`。该键会热重载。
 
 在 zsh 中，Tab 可补全 copilot-relay 的命令、参数和已配置模型；请看 [SonicTerm 与 Shell](SonicTerm-and-Shell-zh-CN.md)。`install.sh`（以及 `uu`）会把 relay 保持在 npm 最新版本。
 
