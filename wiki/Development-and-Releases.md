@@ -84,7 +84,7 @@ ShellCheck checks each shell file separately to bound memory use. Nested `.claud
 CI uses the same script:
 
 - macOS installs native tmux and RMUX, requires both engines, and runs smoke checks, then reruns `scripts/check.sh rmux` through a symlinked checkout with `TMUX`, `TMUX_PANE`, `RMUX` and `RMUX_PANE` set;
-- macOS on both Apple silicon (`macos-latest`) and Intel (`macos-15-intel`) runs `scripts/check.sh shell`, installs Homebrew autojump and fast-syntax-highlighting, and checks that `custom.zsh` loads both from that Mac's Homebrew prefix;
+- on Apple silicon (`macos-latest`), the shell job installs autojump and fast-syntax-highlighting with Homebrew, runs `scripts/check.sh shell`, and checks that `custom.zsh` loads both from the Homebrew prefix;
 - Ubuntu installs ShellCheck and runs the ShellCheck target; on upstream it also checks that `local/` stays untracked.
 
 `local` validates a fork or private overlay and runs its `local/check.sh`; upstream has none, so it does nothing there. Upstream ShellCheck skips `local/`. See [Customization](Customization.md).

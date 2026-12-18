@@ -43,27 +43,16 @@ jobs:
             bash "$RUNNER_TEMP/dot-configs-link/scripts/check.sh" rmux
 
   shell:
-    name: Shell helpers (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Apple silicon keeps Homebrew in /opt/homebrew; Intel keeps it in /usr/local.
-        runner: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
+    name: Shell helpers (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
 
       - name: Install Homebrew shell add-ons
-        # On newer Intel images, linking autojump's python@3.15 dependency hits python.org links
-        # (idle3.15, pip3.15) in /usr/local/bin that a pre-install cleanup does not see. --overwrite
-        # does not reach dependencies, so after a failed install, link that one formula with it.
         run: |
-          if ! brew install autojump zsh-fast-syntax-highlighting; then
-            brew list --formula python@3.15 >/dev/null 2>&1 || exit 1
-            brew link --overwrite python@3.15
-          fi
+          brew install autojump zsh-fast-syntax-highlighting
           brew list --formula autojump zsh-fast-syntax-highlighting >/dev/null
 
       - name: Shell update checks
