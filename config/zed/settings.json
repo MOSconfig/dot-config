@@ -7,6 +7,9 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+  "which_key": {
+    "enabled": false
+  },
   "ui_font_weight": 400.0,
   "proxy": "",
   "on_new_window": "empty_tab",
@@ -18,7 +21,7 @@
     "toggle_relative_line_numbers": false
   },
   "markdown_preview": {
-    "font_size": 14.0
+    "font_size": 13.0
   },
   "agent_buffer_font_size": 15.0,
   "toolbar": {
@@ -58,11 +61,7 @@
     "trust_all_worktrees": true
   },
   "vim_mode": true,
-  "ui_font_size": 15.0,
+  "ui_font_size": 14.0,
   "buffer_font_size": 13.0,
-  "theme": {
-    "mode": "dark",
-    "light": "Ayu Light",
-    "dark": "Ayu Dark",
-  },
+  "theme": "Ayu Dark",
 }

@@ -8,7 +8,7 @@ This repo syncs the Zed and Neovide settings. Neovim itself lives in the separat
 
 `config/zed/settings.json` links to `~/.config/zed/settings.json`. It holds the theme, icon theme, fonts, Vim mode, and agent servers. A new window opens with an empty tab. The editor toolbar is hidden: breadcrumbs, quick actions, the Selections menu, and agent review buttons are all off, and `code_actions` is already off by default. A file's name shows once, in its tab.
 
-Tab titles are larger than the editor text. Zed has no tab font setting: tab titles use its default label size, 14/16 of `ui_font_size`. With `ui_font_size` at `15` and `buffer_font_size` at `13`, tab titles are about 13.1px. `scripts/check.sh editors` checks that tab titles stay larger than the editor text.
+Zed uses Ayu Dark with Which Key turned off. The UI font is 14 px. The editor and Markdown preview both use 13 px. `scripts/check.sh editors` checks these settings.
 
 Zed writes setting changes through the link, so a change made in Zed shows up in this repo as a Git change. Commit it, or drop it with `git checkout`.
 
