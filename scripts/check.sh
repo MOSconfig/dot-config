@@ -4340,8 +4340,10 @@ assert zed['buffer_font_family'] == 'Rec Mono St.Helens'
 assert zed['on_new_window'] == 'empty_tab'
 assert zed['icon_theme'] == {'mode': 'dark', 'light': 'Zed (Default)', 'dark': 'Zed (Default)'}
 assert zed['toolbar'] == {'breadcrumbs': False, 'quick_actions': False, 'selections_menu': False, 'agent_review': False}, zed.get('toolbar')
-# Tab titles are Zed's default label size, 14/16 of ui_font_size: larger than the editor font.
-assert zed['ui_font_size'] * 14 / 16 > zed['buffer_font_size'], (zed['ui_font_size'], zed['buffer_font_size'])
+assert zed['which_key']['enabled'] is False
+assert zed['theme'] == 'Ayu Dark'
+assert zed['ui_font_size'] == 14
+assert zed['buffer_font_size'] == zed['markdown_preview']['font_size'] == 13
 neovide = tomllib.loads(pathlib.Path('config/neovide/config.toml').read_text())
 assert neovide == {'fork': True}, neovide
 PY

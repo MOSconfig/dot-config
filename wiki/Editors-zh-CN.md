@@ -8,7 +8,7 @@
 
 `config/zed/settings.json` 链接到 `~/.config/zed/settings.json`。它包含主题、图标主题、字体、Vim 模式和 agent servers。新窗口会打开一个空标签页。编辑器工具栏整行隐藏：面包屑、快捷操作、Selections 菜单和 agent review 按钮都关闭，`code_actions` 默认已关闭。文件名只在标签页显示一次。
 
-标签页标题比编辑器文字大。Zed 没有单独的标签页字号设置：标签页标题使用默认标签字号，即 `ui_font_size` 的 14/16。`ui_font_size` 为 `15`、`buffer_font_size` 为 `13` 时，标签页标题约为 13.1px。`scripts/check.sh editors` 会检查标签页标题始终大于编辑器文字。
+Zed 使用 Ayu Dark 主题，关闭 Which Key。界面字号为 14 px，编辑器和 Markdown 预览的字号均为 13 px。`scripts/check.sh editors` 会检查这些设置。
 
 Zed 会通过链接写入设置，因此在 Zed 中修改设置后，本仓库会出现 Git 改动。请提交它，或用 `git checkout` 丢弃。
 
