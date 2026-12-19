@@ -84,7 +84,7 @@ ShellCheck 逐个检查 shell 文件，以限制内存占用。`.claude/worktree
 CI 使用同一个脚本：
 
 - macOS 安装原生 tmux 和 RMUX，要求两个引擎都可用，并运行 smoke checks；随后通过符号链接的检出目录，在设置了 `TMUX`、`TMUX_PANE`、`RMUX` 和 `RMUX_PANE` 的情况下再次运行 `scripts/check.sh rmux`；
-- Apple silicon（`macos-latest`）和 Intel（`macos-15-intel`）上的 macOS 都运行 `scripts/check.sh shell`，安装 Homebrew autojump 和 fast-syntax-highlighting，并检查 `custom.zsh` 能从该 Mac 的 Homebrew 前缀加载两者；
+- 在 Apple silicon（`macos-latest`）上，shell 任务用 Homebrew 安装 autojump 和 fast-syntax-highlighting，运行 `scripts/check.sh shell`，并检查 `custom.zsh` 能从 Homebrew 前缀加载两者；
 - Ubuntu 安装 ShellCheck 并运行 ShellCheck target；在上游仓库中还会检查 `local/` 保持未跟踪。
 
 `local` 会验证 fork 或私有 overlay，并运行它的 `local/check.sh`；上游没有 overlay，所以在上游什么也不做。上游 ShellCheck 会跳过 `local/`。请看 [自定义](Customization-zh-CN.md)。
