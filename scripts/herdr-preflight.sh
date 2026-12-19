@@ -42,7 +42,8 @@ targets() {
     "$HOME/.claude/hooks" "$HOME/.claude/hooks/apollo-agent-state.sh" "$HOME/.local/share/wakatime-mcp" \
     "$HOME"/Library/LaunchAgents/com.d0n9x1n.copilot-{api,bridge}.plist "$HOME"/.oh-my-zsh/custom/zzz-local-*.zsh \
     "$root"/config/herdr/user/{settings,keys}.json \
-    "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs"
+    "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs" \
+    "$HOME/.local/bin/ww" "$HOME/.config/zed/settings.json"
   # Each mod folder a copy row fills; rollback removes one it created.
   awk -F'\t' -v h="$HOME" '$1 == "copy" { d = h "/" $3; sub(/\/[^\/]*$/, "", d); if (!seen[d]++) print "legacy\t-\t" d }' \
     "$root/config/manifest.tsv"

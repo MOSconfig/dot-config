@@ -4331,19 +4331,24 @@ config" ]
 run_editors_smoke() {
   python3 - <<'PY'
 import json, pathlib, re, tomllib
-text = pathlib.Path('config/zed/settings.json').read_text()
+text = pathlib.Path('config/worms/settings.json').read_text()
 text = re.sub(r'^\s*//.*$', '', text, flags=re.M)
 text = re.sub(r',(\s*[}\]])', r'\1', text)
-zed = json.loads(text)
-assert zed['vim_mode'] is True
-assert zed['buffer_font_family'] == 'Rec Mono St.Helens'
-assert zed['on_new_window'] == 'empty_tab'
-assert zed['icon_theme'] == {'mode': 'dark', 'light': 'Zed (Default)', 'dark': 'Zed (Default)'}
-assert zed['toolbar'] == {'breadcrumbs': False, 'quick_actions': False, 'selections_menu': False, 'agent_review': False}, zed.get('toolbar')
-assert zed['which_key']['enabled'] is False
-assert zed['theme'] == 'Ayu Dark'
-assert zed['ui_font_size'] == 14
-assert zed['buffer_font_size'] == zed['markdown_preview']['font_size'] == 13
+worms = json.loads(text)
+assert worms['vim_mode'] is True
+assert worms['buffer_font_family'] == 'Rec Mono St.Helens'
+assert worms['ui_font_family'] == 'Rec Sans Mt.Baker'
+assert worms['on_new_window'] == 'empty_tab'
+assert 'icon_theme' not in worms, 'the default icon theme needs no setting'
+assert worms['toolbar'] == {'breadcrumbs': False, 'quick_actions': False, 'selections_menu': False}, worms.get('toolbar')
+assert worms['which_key']['enabled'] is False
+assert worms['theme'] == 'Ayu Dark'
+assert worms['ui_font_size'] == 14
+assert worms['buffer_font_size'] == worms['markdown_preview']['font_size'] == 13
+assert worms['auto_install_extensions'] == {'html': True, 'wakatime': True}, worms.get('auto_install_extensions')
+# Worms has no AI or collaboration features; their settings must not come back.
+for key in ('agent_servers', 'agent_buffer_font_size', 'disable_ai', 'collaboration_panel'):
+    assert key not in worms, key
 neovide = tomllib.loads(pathlib.Path('config/neovide/config.toml').read_text())
 assert neovide == {'fork': True}, neovide
 PY
@@ -4406,49 +4411,71 @@ expect nvim $probe
 expect open -a Neovide
 ZSH
   )
-  echo "Zed, Neovide, and nv ok"
+  echo "Worms, Neovide, and nv ok"
 }
 
-# Zed is the default app for text and code files: install.sh hands the tracked type list to
-# scripts/zed-defaults.js only on macOS with Zed.app present, and never for an unknown type.
-run_zed_defaults_smoke() (
+# Worms is the default app for text and code files: install.sh hands the tracked type list to
+# scripts/worms-defaults.js only on macOS with Worms.app present, and never for an unknown type.
+# It also links ~/.local/bin/ww to the launcher inside Worms.app.
+run_worms_defaults_smoke() (
   set -euo pipefail
-  local t types out
-  types=scripts/zed-default-types.txt
-  [ -f "$types" ] && [ -f scripts/zed-defaults.js ] || { echo "zed defaults: missing $types or scripts/zed-defaults.js" >&2; exit 1; }
-  grep -qxF 'link	config/zed/settings.json	.config/zed/settings.json' config/manifest.tsv
+  local t types
+  types=scripts/worms-default-types.txt
+  [ -f "$types" ] && [ -f scripts/worms-defaults.js ] || { echo "worms defaults: missing $types or scripts/worms-defaults.js" >&2; exit 1; }
+  grep -qxF 'link	config/worms/settings.json	.config/worms/settings.json' config/manifest.tsv
   # One uniform type id per line; comments and blanks allowed; no dynamic ids, no duplicates.
   local ids; ids="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$types" | grep -v '^$')"
-  ! grep -Ev '^[A-Za-z0-9.-]+$' <<<"$ids" || { echo "zed defaults: a line is not a type id" >&2; exit 1; }
-  ! grep -q '^dyn\.' <<<"$ids" || { echo "zed defaults: dynamic ids change per Mac" >&2; exit 1; }
-  [ -z "$(sort <<<"$ids" | uniq -d)" ] || { echo "zed defaults: duplicate type ids" >&2; exit 1; }
+  ! grep -Ev '^[A-Za-z0-9.-]+$' <<<"$ids" || { echo "worms defaults: a line is not a type id" >&2; exit 1; }
+  ! grep -q '^dyn\.' <<<"$ids" || { echo "worms defaults: dynamic ids change per Mac" >&2; exit 1; }
+  [ -z "$(sort <<<"$ids" | uniq -d)" ] || { echo "worms defaults: duplicate type ids" >&2; exit 1; }
   for want in public.plain-text net.daringfireball.markdown public.yaml public.json public.source-code public.script public.xml; do
-    grep -qxF "$want" <<<"$ids" || { echo "zed defaults: $want is missing" >&2; exit 1; }
+    grep -qxF "$want" <<<"$ids" || { echo "worms defaults: $want is missing" >&2; exit 1; }
   done
   # .ts is MPEG-2 video to macOS, and web pages, CSV and logs keep their own apps.
   for not in public.mpeg-2-transport-stream public.html public.comma-separated-values-text com.apple.log; do
-    ! grep -qxF "$not" <<<"$ids" || { echo "zed defaults: $not must not open in Zed" >&2; exit 1; }
+    ! grep -qxF "$not" <<<"$ids" || { echo "worms defaults: $not must not open in Worms" >&2; exit 1; }
   done
   t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
-  mkdir -p "$t/bin" "$t/apps/Zed.app"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$ZED_TEST_LOG"\n' >"$t/bin/osascript"; chmod +x "$t/bin/osascript"
+  mkdir -p "$t/bin" "$t/apps/Worms.app/Contents/MacOS" "$t/home"
+  printf '#!/bin/sh\n' >"$t/apps/Worms.app/Contents/MacOS/cli"; chmod +x "$t/apps/Worms.app/Contents/MacOS/cli"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$WORMS_TEST_LOG"\n' >"$t/bin/osascript"; chmod +x "$t/bin/osascript"
   (
-    export PATH="$t/bin:$PATH" ZED_TEST_LOG="$t/log"
+    export PATH="$t/bin:$PATH" WORMS_TEST_LOG="$t/log"
     DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
     repo_root="$(pwd -P)"
     is_macos() { return 0; }
-    ZED_APP_ROOTS="$t/apps" set_zed_defaults >/dev/null
-    [ "$(sed -n 1,5p "$t/log" | tr '\n' ' ')" = "-l JavaScript $repo_root/scripts/zed-defaults.js dev.zed.Zed apply " ] \
-      || { echo "zed defaults: wrong osascript call: $(head -5 "$t/log" | tr '\n' ' ')" >&2; exit 1; }
-    [ "$(tail -n +6 "$t/log")" = "$ids" ] || { echo "zed defaults: the type list was not passed as is" >&2; exit 1; }
+    WORMS_APP_ROOTS="$t/apps" set_worms_defaults >/dev/null
+    [ "$(sed -n 1,5p "$t/log" | tr '\n' ' ')" = "-l JavaScript $repo_root/scripts/worms-defaults.js org.worms.editor apply " ] \
+      || { echo "worms defaults: wrong osascript call: $(head -5 "$t/log" | tr '\n' ' ')" >&2; exit 1; }
+    [ "$(tail -n +6 "$t/log")" = "$ids" ] || { echo "worms defaults: the type list was not passed as is" >&2; exit 1; }
     rm -f "$t/log"
-    ZED_APP_ROOTS="$t/none" set_zed_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "zed defaults: ran without Zed.app" >&2; exit 1; }
-    SKIP_ZED_DEFAULTS=1 ZED_APP_ROOTS="$t/apps" set_zed_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "zed defaults: ran with SKIP_ZED_DEFAULTS=1" >&2; exit 1; }
+    WORMS_APP_ROOTS="$t/none" set_worms_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "worms defaults: ran without Worms.app" >&2; exit 1; }
+    SKIP_WORMS_DEFAULTS=1 WORMS_APP_ROOTS="$t/apps" set_worms_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "worms defaults: ran with SKIP_WORMS_DEFAULTS=1" >&2; exit 1; }
+    # ww: linked to the bundled launcher, kept when already right, and a real file is never replaced.
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher
+    [ "$(readlink -n "$t/home/.local/bin/ww")" = "$t/apps/Worms.app/Contents/MacOS/cli" ] || { echo "worms defaults: ww was not linked" >&2; exit 1; }
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher
+    [ "$(readlink -n "$t/home/.local/bin/ww")" = "$t/apps/Worms.app/Contents/MacOS/cli" ] || { echo "worms defaults: ww link changed on rerun" >&2; exit 1; }
+    # A link left by an older Worms.app is moved to the current one; anyone else's link stays.
+    ln -sfn "$t/old/Worms.app/Contents/MacOS/cli" "$t/home/.local/bin/ww"
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher
+    [ "$(readlink -n "$t/home/.local/bin/ww")" = "$t/apps/Worms.app/Contents/MacOS/cli" ] || { echo "worms defaults: an older Worms ww link was not updated" >&2; exit 1; }
+    ln -sfn /usr/bin/true "$t/home/.local/bin/ww"
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher 2>/dev/null
+    [ "$(readlink -n "$t/home/.local/bin/ww")" = /usr/bin/true ] || { echo "worms defaults: replaced another tool's ww link" >&2; exit 1; }
+    rm "$t/home/.local/bin/ww"; printf 'mine\n' >"$t/home/.local/bin/ww"
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher 2>/dev/null
+    [ "$(cat "$t/home/.local/bin/ww")" = mine ] || { echo "worms defaults: replaced a ww that was not a link" >&2; exit 1; }
+    rm "$t/home/.local/bin/ww"
+    HOME="$t/home" WORMS_APP_ROOTS="$t/none" link_worms_launcher; [ ! -e "$t/home/.local/bin/ww" ] || { echo "worms defaults: linked ww without Worms.app" >&2; exit 1; }
     is_macos() { return 1; }
-    ZED_APP_ROOTS="$t/apps" set_zed_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "zed defaults: ran off macOS" >&2; exit 1; }
+    WORMS_APP_ROOTS="$t/apps" set_worms_defaults >/dev/null; [ ! -e "$t/log" ] || { echo "worms defaults: ran off macOS" >&2; exit 1; }
+    HOME="$t/home" WORMS_APP_ROOTS="$t/apps" link_worms_launcher; [ ! -e "$t/home/.local/bin/ww" ] || { echo "worms defaults: linked ww off macOS" >&2; exit 1; }
   )
-  grep -qx 'set_zed_defaults' install.sh || { echo "zed defaults: install.sh does not run set_zed_defaults" >&2; exit 1; }
-  echo "zed defaults: ok"
+  grep -qx 'set_worms_defaults' install.sh || { echo "worms defaults: install.sh does not run set_worms_defaults" >&2; exit 1; }
+  grep -qx 'link_worms_launcher' install.sh || { echo "worms defaults: install.sh does not run link_worms_launcher" >&2; exit 1; }
+  grep -q '^remove_repo_symlink "${HOME}/.config/[a-z]*/settings.json"' install.sh || { echo "worms defaults: install.sh does not remove the previous editor settings link" >&2; exit 1; }
+  echo "worms defaults: ok"
 )
 
 # copy rows: installed as files (Herdr does not load mod glyphs through links), never backed up,
@@ -5756,7 +5783,7 @@ run_smoke() {
   run_compdump_smoke
   run_firefox_smoke
   run_editors_smoke
-  run_zed_defaults_smoke
+  run_worms_defaults_smoke
   run_herdr_smoke
   run_herdr_copy_smoke
   run_herdr_install_smoke
@@ -5784,7 +5811,7 @@ case "${1:-all}" in
   shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke; run_compdump_smoke ;;
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
-  editors) run_editors_smoke; run_zed_defaults_smoke ;;
+  editors) run_editors_smoke; run_worms_defaults_smoke ;;
   herdr) run_herdr_smoke; run_herdr_copy_smoke; run_herdr_install_smoke; run_herdr_seed_smoke; run_herdr_adopt_smoke; run_herdr_copy_boundary_smoke; run_herdr_link_fail_smoke; run_herdr_app_smoke; run_herdr_tui_smoke; run_herdr_preflight_smoke ;;
   backups) run_install_backup_smoke ;;
   shellcheck) run_shellcheck ;;

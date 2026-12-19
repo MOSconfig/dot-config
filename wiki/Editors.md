@@ -2,27 +2,35 @@
 
 English | [简体中文](Editors-zh-CN.md)
 
-This repo syncs the Zed and Neovide settings. Neovim itself lives in the separate `nvim-config` repo; this repo never changes it.
+This repo syncs the Worms and Neovide settings. Neovim itself lives in the separate `nvim-config` repo; this repo never changes it.
 
-## Zed
+## Worms
 
-`config/zed/settings.json` links to `~/.config/zed/settings.json`. It holds the theme, icon theme, fonts, Vim mode, and agent servers. A new window opens with an empty tab. The editor toolbar is hidden: breadcrumbs, quick actions, the Selections menu, and agent review buttons are all off, and `code_actions` is already off by default. A file's name shows once, in its tab.
+[Worms](https://github.com/ForYouzi/Worms) is the desktop text editor used here. It has no AI or collaboration features. `install.sh` never installs Worms; download `Worms.app` from its releases and move it to Applications.
 
-Zed uses Ayu Dark with Which Key turned off. The UI font is 14 px. The editor and Markdown preview both use 13 px. `scripts/check.sh editors` checks these settings.
+`config/worms/settings.json` links to `~/.config/worms/settings.json`. It holds the theme, fonts, Vim mode, and the extensions to install. A new window opens with an empty tab. The editor toolbar is hidden: breadcrumbs, quick actions, and the Selections menu are off, and `code_actions` is already off by default. A file's name shows once, in its tab.
 
-Zed writes setting changes through the link, so a change made in Zed shows up in this repo as a Git change. Commit it, or drop it with `git checkout`.
+Worms uses Ayu Dark with Which Key turned off. The UI font is Rec Sans Mt.Baker at 14 px. The editor uses Rec Mono St.Helens, and the editor and Markdown preview both use 13 px. `auto_install_extensions` installs the `html` and `wakatime` extensions on a new Mac. `scripts/check.sh editors` checks these settings.
+
+Worms writes setting changes through the link, so a change made in Worms shows up in this repo as a Git change. Commit it, or drop it with `git checkout`.
+
+### The ww launcher
+
+On macOS, `install.sh` links `~/.local/bin/ww` to the launcher inside `Worms.app`, so `ww .` opens the current folder when `~/.local/bin` is on your `PATH`. This avoids the admin prompt that Worms' own **Install ww** command needs for `/usr/local/bin`. An older link to a `Worms.app` launcher is updated. Any other `ww` file or link is left alone.
+
+`install.sh` also removes the settings link that the previous editor setup left in `~/.config`.
 
 ### Default app for text files
 
-On macOS, `install.sh` makes Zed the default app for text and code files: plain text, Markdown, JSON, YAML, TOML, XML, property lists, and source and script files. The list is `scripts/zed-default-types.txt`, one uniform type id per line. `scripts/zed-defaults.js` (run with `osascript`, no Xcode needed) asks Launch Services only for types Zed does not handle yet. macOS then shows one "Use Zed?" dialog per type; click **Use "Zed"**. Types already set to Zed are left alone, so a later install asks nothing. Skip the step with `SKIP_ZED_DEFAULTS=1`.
+On macOS, `install.sh` makes Worms the default app for text and code files: plain text, Markdown, JSON, YAML, TOML, XML, property lists, and source and script files. The list is `scripts/worms-default-types.txt`, one uniform type id per line. `scripts/worms-defaults.js` (run with `osascript`, no Xcode needed) asks Launch Services only for types Worms does not handle yet. macOS then shows one "Use Worms?" dialog per type; click **Use "Worms"**. Types already set to Worms are left alone, so a later install asks nothing. Skip the step with `SKIP_WORMS_DEFAULTS=1`.
 
 Not in the list on purpose: `.ts` (macOS reads it as MPEG-2 video), web pages, CSV, and logs. To see what opens a type now:
 
 ```sh
-osascript -l JavaScript scripts/zed-defaults.js dev.zed.Zed check public.yaml
+osascript -l JavaScript scripts/worms-defaults.js org.worms.editor check public.yaml
 ```
 
-Not synced: `~/.config/zed/themes/`, which is empty, and `~/.config/zed/prompts/`, which is Zed's local prompt database.
+Not synced: Worms' themes folder and its local data in `~/Library/Application Support/Worms`.
 
 ## Neovide
 
@@ -58,6 +66,6 @@ Neovide starts empty because Neovim startup plugins, such as a dashboard, can re
 
 ```sh
 scripts/check.sh editors
-ls -l ~/.config/zed/settings.json ~/.config/neovide/config.toml
+ls -l ~/.config/worms/settings.json ~/.config/neovide/config.toml ~/.local/bin/ww
 zsh -ic 'type nv'
 ```
