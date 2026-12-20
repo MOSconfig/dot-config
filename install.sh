@@ -1684,23 +1684,58 @@ apollo_dock_icon() {
   return 0
 }
 
-# Zed opens text and code files by default (macOS). For each type in
-# scripts/zed-default-types.txt that Zed does not handle yet, Launch Services shows
-# one "Use Zed?" dialog and the person decides. ZED_APP_ROOTS (colon-separated)
-# overrides the app search for tests; SKIP_ZED_DEFAULTS=1 skips the step.
-set_zed_defaults() {
-  is_macos || return 0
-  [ "${SKIP_ZED_DEFAULTS:-0}" = 1 ] && return 0
-  local IFS=: root found="" types="${repo_root}/scripts/zed-default-types.txt"
-  for root in ${ZED_APP_ROOTS:-${HOME}/Applications:/Applications}; do
-    [ -n "$root" ] && [ -d "$root/Zed.app" ] && { found=1; break; }
+# Worms.app, searched in ~/Applications then /Applications (WORMS_APP_ROOTS,
+# colon-separated, overrides the list for tests). Install never installs Worms.
+worms_app_path() {
+  local IFS=: root
+  for root in ${WORMS_APP_ROOTS:-${HOME}/Applications:/Applications}; do
+    if [ -n "$root" ] && [ -d "$root/Worms.app" ]; then
+      printf '%s\n' "$root/Worms.app"
+      return 0
+    fi
   done
-  [ -n "$found" ] && [ -f "$types" ] || return 0
-  unset IFS
+  return 1
+}
+
+# Worms opens text and code files by default (macOS). For each type in
+# scripts/worms-default-types.txt that Worms does not handle yet, Launch Services
+# shows one "Use Worms?" dialog and the person decides. SKIP_WORMS_DEFAULTS=1
+# skips the step.
+set_worms_defaults() {
+  is_macos || return 0
+  [ "${SKIP_WORMS_DEFAULTS:-0}" = 1 ] && return 0
+  local types="${repo_root}/scripts/worms-default-types.txt"
+  worms_app_path >/dev/null && [ -f "$types" ] || return 0
   # shellcheck disable=SC2046 # one type id per word, by design
-  osascript -l JavaScript "${repo_root}/scripts/zed-defaults.js" dev.zed.Zed apply \
+  osascript -l JavaScript "${repo_root}/scripts/worms-defaults.js" org.worms.editor apply \
     $(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$types" | grep -v '^$') \
-    || echo "Warning: could not set Zed as the default app for text files; skipped."
+    || echo "Warning: could not set Worms as the default app for text files; skipped."
+  return 0
+}
+
+# macOS: link ~/.local/bin/ww to the launcher inside Worms.app, so `ww .` works
+# without the admin prompt that Worms' own Install ww needs for /usr/local/bin.
+# Only a missing ww or an older link to a Worms.app launcher is (re)linked; any
+# other file or link is someone else's and is left alone.
+link_worms_launcher() {
+  is_macos || return 0
+  local app dest="${HOME}/.local/bin/ww" target current
+  app="$(worms_app_path)" || return 0
+  target="$app/Contents/MacOS/cli"
+  [ -x "$target" ] || return 0
+  if [ -L "$dest" ]; then
+    current="$(readlink -n "$dest")"
+    [ "$current" = "$target" ] && return 0
+    case "$current" in
+      */Worms.app/Contents/MacOS/cli) rm -f "$dest" ;;
+      *) echo "Warning: $dest links to $current, not Worms; left it alone." >&2; return 0 ;;
+    esac
+  elif [ -e "$dest" ]; then
+    echo "Warning: $dest is not a link; left it alone." >&2
+    return 0
+  fi
+  mkdir -p "${HOME}/.local/bin" && ln -s "$target" "$dest" \
+    || echo "Warning: could not link $dest to $target; skipped." >&2
   return 0
 }
 
@@ -2557,7 +2592,8 @@ link_manifest_files
 herdr_step copy_manifest_files
 herdr_step herdr_install_report
 herdr_step apollo_dock_icon
-set_zed_defaults
+set_worms_defaults
+link_worms_launcher
 link_local_overlay
 herdr_step herdr_tui_install
 install_firefox_step
@@ -2569,6 +2605,9 @@ if is_macos && have_cmd python3 && have_cmd rmux; then
   }
 fi
 remove_repo_symlink "${HOME}/.gitignore" "${repo_root}/.gitignore" "old global Git ignore"
+# Worms replaced the previous editor; its settings link pointed into this repo.
+remove_repo_symlink "${HOME}/.config/zed/settings.json" \
+  "${repo_root}/config/zed/settings.json" "previous editor settings"
 remove_legacy_claude_subagent_hook
 install_apollo_claude_hook
 remove_repo_symlink "${HOME}/.copilot/AGENTS.md" \

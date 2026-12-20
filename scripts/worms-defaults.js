@@ -1,6 +1,6 @@
-// Zed opens text and code files by default (macOS).
+// Worms opens text and code files by default (macOS).
 //
-// osascript -l JavaScript scripts/zed-defaults.js <bundle id> <check|apply> <uti>...
+// osascript -l JavaScript scripts/worms-defaults.js <bundle id> <check|apply> <uti>...
 //
 // check prints one "<uti> <handler>" line per type and exits 0. apply asks Launch
 // Services to make the bundle the handler only for types it does not already handle;
@@ -15,7 +15,7 @@ function handler(uti) {
 function run(argv) {
   const [bundle, mode, ...utis] = argv;
   if (!bundle || (mode !== 'check' && mode !== 'apply')) {
-    throw new Error('usage: zed-defaults.js <bundle id> <check|apply> <uti>...');
+    throw new Error('usage: worms-defaults.js <bundle id> <check|apply> <uti>...');
   }
   const out = [];
   for (const uti of utis) {

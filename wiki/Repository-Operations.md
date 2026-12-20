@@ -62,7 +62,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | `config/claude/**` | `~/.claude/` |
 | `config/copilot/**` | `~/.copilot/` |
 | `config/copilot-relay/config.yaml` | `~/.copilot-relay/config.yaml` |
-| `config/zed/settings.json` | `~/.config/zed/settings.json` |
+| `config/worms/settings.json` | `~/.config/worms/settings.json` |
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | merge into local Copilot MCP data |
 | `config/launchd/*.plist` | render into `~/Library/LaunchAgents/` |

@@ -1,4 +1,4 @@
-# File types Zed opens by default on macOS (install.sh -> scripts/zed-defaults.js).
+# File types Worms opens by default on macOS (install.sh -> scripts/worms-defaults.js).
 # One uniform type id per line. Find one with:
 #   osascript -l JavaScript -e 'ObjC.import("CoreServices"); ObjC.unwrap(ObjC.castRefToObject($.UTTypeCreatePreferredIdentifierForTag($.kUTTagClassFilenameExtension, $("yaml"), $())))'
 # Not here on purpose: .ts (macOS reads it as MPEG-2 video), web pages, CSV, and logs.
