@@ -65,9 +65,9 @@ Important values:
 
 ```yaml
 models:
+  - claude-opus-5.5
   - gpt-6.3-astra
   - gemini-4-neon
-  - claude-opus-5.5
   - mai-code-2.1
 logRetentionDays: 1
 thinkEffort: high
@@ -76,7 +76,7 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Fable use GPT-6.3 Astra by default. Opus uses Claude Opus 5.5, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
+`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Opus use Claude Opus 5.5 by default. Fable uses GPT-6.3 Astra, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
 
 `captureFailures: true` keeps raw failure and indeterminate bodies privately under `~/.copilot-relay/failures`. Success bodies are temporarily written, then deleted without secure erasure. Bodies may contain secrets; never commit them. Set it to `false` to disable these captures, not debug captures.
 

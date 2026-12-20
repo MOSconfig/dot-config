@@ -42,8 +42,8 @@ config/copilot/statusline.sh
 
 保持这些模型路由：
 
-- 将 `gpt-6.3-astra[1m]` 放在选择器首行，作为保存的默认模型和 Fable 的目标。
-- Opus 指向 `claude-opus-5.5[1m]`，Sonnet 指向 `gemini-4-neon[1m]`，Haiku 和 small-fast 指向 `mai-code-2.1[1m]`（MAI Code 2.1）。
+- 将 `claude-opus-5.5[1m]` 放在选择器首行，作为保存的默认模型和 Opus 的目标。
+- Fable 指向 `gpt-6.3-astra[1m]`，Sonnet 指向 `gemini-4-neon[1m]`，Haiku 和 small-fast 指向 `mai-code-2.1[1m]`（MAI Code 2.1）。
 
 Relay 列表必须与选择器顺序一致，且不带 `[1m]` 后缀。
 

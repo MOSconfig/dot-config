@@ -65,9 +65,9 @@ http://127.0.0.1:4142
 
 ```yaml
 models:
+  - claude-opus-5.5
   - gpt-6.3-astra
   - gemini-4-neon
-  - claude-opus-5.5
   - mai-code-2.1
 logRetentionDays: 1
 thinkEffort: high
@@ -76,7 +76,7 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` 是 copilot-relay 0.9.9 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Fable 默认使用 GPT-6.3 Astra。Opus 使用 Claude Opus 5.5，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
+`models:` 是 copilot-relay 0.9.9 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Opus 默认使用 Claude Opus 5.5。Fable 使用 GPT-6.3 Astra，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
 
 `captureFailures: true` 将失败和结果未定的原始正文私下保存在 `~/.copilot-relay/failures`。成功正文也会临时写入，然后删除，不做安全擦除。正文可能含有秘密，切勿提交。设为 `false` 可停用这些捕获，但不会停用 debug 捕获。
 
