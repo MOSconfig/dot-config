@@ -443,11 +443,18 @@ kill() {
         self.run_watchdog(health=['000'], after_term='same', marker_at='kill')
         self.assertEqual(self.kills(), ['-TERM'])
 
+    def test_failed_curl_logs_one_000_code(self):
+        self.mark_ready()
+        log = self.run_watchdog(health=['000'], curl_rc=7)
+        self.assertIn('local health 000;', log)
+        self.assertNotIn('000000', log)
+
     def test_stalled_200_is_not_healthy(self):
         self.mark_ready()
         log = self.run_watchdog(health=['200'], curl_rc=28)
         self.assertEqual(self.kills(), ['-TERM'])
         self.assertNotIn('recovered', log)
+        self.assertIn('local health 000;', log)
 
     def test_bound_relay_that_never_became_healthy_is_recovered(self):
         log = self.run_watchdog(health=['000'], owners=['12345'])
