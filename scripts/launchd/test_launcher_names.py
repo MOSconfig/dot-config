@@ -75,6 +75,27 @@ class LauncherTests(unittest.TestCase):
                     '& <xml> "quotes"'])
 
 
+MARKER_CHECK = r'''launchctl() {
+    if [ "$1" = bootout ] && [ ! -f "$HOME/Library/Caches/copilot-relay-healthcheck.maintenance" ]; then
+        record marker-missing "$@"
+    fi
+    record launchctl "$@"
+    case "$1" in
+        print) test -f "$HOME/loaded" ;;
+        bootout) rm -f "$HOME/loaded" "$HOME/started" ;;
+        bootstrap) touch "$HOME/loaded" "$HOME/started" ;;
+        list) printf '4242\t0\tcom.d0n9x1n.copilot-relay\n' ;;
+    esac
+}
+'''
+WRONG_OWNER = r'''lsof() {
+    record lsof "$@"
+    [ -f "$HOME/started" ] || return 1
+    printf '777\n'
+}
+'''
+
+
 class ScopedInstallerTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='launcher-install-')
@@ -100,7 +121,8 @@ class ScopedInstallerTests(unittest.TestCase):
         self.env = {key: value for key, value in os.environ.items() if key != 'BASH_ENV'}
         self.env.update(HOME=str(self.home), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
                         TEST_PYTHON=sys.executable, HEALTH_CODE='200', MISSING_CLI='0',
-                        RECOVER='0', SKIP_NPM_GLOBALS='0')
+                        RECOVER='0', SKIP_NPM_GLOBALS='0', FOREIGN_LISTENER='0',
+                        OTHER_LISTENER='0', STOP_RC='0', CURL_RC='0', STUCK_JOB='0')
 
     def run_installer(self, commands):
         script = '''set -euo pipefail
@@ -115,9 +137,9 @@ launchctl() {
     record launchctl "$@"
     case "$1" in
         print) test -f "$HOME/loaded" ;;
-        bootout) rm -f "$HOME/loaded" ;;
-        bootstrap) touch "$HOME/loaded" ;;
-        kickstart) return 0 ;;
+        bootout) [ "$STUCK_JOB" = 1 ] || rm -f "$HOME/loaded" "$HOME/started" ;;
+        bootstrap) touch "$HOME/loaded" "$HOME/started" ;;
+        list) [ ! -f "$HOME/started" ] || printf '4242\\t0\\tcom.d0n9x1n.copilot-relay\\n' ;;
         *) return 98 ;;
     esac
 }
@@ -129,10 +151,24 @@ curl() {
         printf '%s' "$HEALTH_CODE"
     fi
     touch "$HOME/health-checked"
+    return "$CURL_RC"
 }
 sleep() { record sleep "$@"; }
+lsof() {
+    record lsof "$@"
+    if [ "$OTHER_LISTENER" = 1 ] || { [ "$FOREIGN_LISTENER" = 1 ] && [ ! -f "$HOME/stopped" ]; }; then
+        printf '777\\n'
+    elif [ -f "$HOME/started" ]; then
+        printf '4242\\n'
+    else
+        return 1
+    fi
+}
 npm() { record forbidden npm "$@"; return 99; }
-copilot-relay() { record forbidden copilot-relay "$@"; return 99; }
+copilot-relay() {
+    if [ "$1" = stop ]; then record copilot-relay "$@"; touch "$HOME/stopped"; return "$STOP_RC"; fi
+    record forbidden copilot-relay "$@"; return 99
+}
 ''' + commands
         result = subprocess.run(['/bin/bash', '-c', script, 'test', str(self.repo)],
                                 env=self.env, capture_output=True, text=True, timeout=15)
@@ -197,24 +233,77 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         self.assertEqual([p.name for p in (self.home / 'Library/LaunchAgents').iterdir()],
                          ['com.d0n9x1n.npm-cache-clean.plist'])
 
-    def test_relay_normal_healthy_twice_leaves_service_untouched(self):
-        self.run_installer('install_copilot_relay 501\ninstall_copilot_relay 501\n')
-        self.assert_installed('copilot-relay')
-        self.assertEqual(self.calls('launchctl'), [])
-        self.assertEqual(len(self.calls('curl')), 2)
+    def events_of(self, *kinds):
+        rows = map(json.loads, self.events.read_text().splitlines())
+        return [row for row in rows if row[0] in kinds]
 
-    def test_relay_normal_unhealthy_recovers(self):
-        self.env.update(HEALTH_CODE='000', RECOVER='1')
+    def test_relay_force_restart_even_when_healthy(self):
         (self.home / 'loaded').touch()
-        result = self.run_installer('install_copilot_relay 501\n')
+        result = self.run_installer('install_copilot_relay 501\ninstall_copilot_relay 501\n')
         self.assert_installed('copilot-relay')
         label = 'gui/501/com.d0n9x1n.copilot-relay'
         plist = str(self.home / 'Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist')
-        self.assertEqual(self.calls('launchctl'), [
-            ['print', label], ['bootout', label], ['print', label],
-            ['bootstrap', 'gui/501', plist], ['kickstart', '-k', label]])
-        self.assertEqual(len(self.calls('curl')), 2)
-        self.assertIn('copilot-relay is healthy at', result.stdout)
+        steps = [row for row in self.events_of('launchctl', 'copilot-relay')
+                 if row[1] in ('bootout', 'bootstrap', 'stop', 'kickstart')]
+        once = [['launchctl', 'bootout', label], ['copilot-relay', 'stop'],
+                ['launchctl', 'bootout', label], ['launchctl', 'bootstrap', 'gui/501', plist]]
+        self.assertEqual(steps, once * 2)
+        self.assertIn('copilot-relay restarted and healthy', result.stdout)
+        self.assertFalse((self.home / 'Library/Caches/copilot-relay-healthcheck.maintenance').exists())
+
+    def test_relay_marker_is_written_before_any_stop(self):
+        self.run_installer(MARKER_CHECK + 'install_copilot_relay 501\n')
+        self.assertFalse((self.home / 'Library/Caches/copilot-relay-healthcheck.maintenance').exists())
+        self.assertEqual(self.calls('marker-missing'), [])
+
+    def test_relay_foreign_instance_is_stopped_then_managed_one_starts(self):
+        self.env.update(FOREIGN_LISTENER='1')
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertEqual(self.calls('copilot-relay'), [['stop']])
+        self.assertIn('bootstrap', [call[0] for call in self.calls('launchctl')])
+        self.assertIn('restarted and healthy', result.stdout)
+
+    def test_relay_port_still_held_after_stop_does_not_start(self):
+        self.env.update(OTHER_LISTENER='1')
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertNotIn('bootstrap', [call[0] for call in self.calls('launchctl')])
+        self.assertIn('still in use', result.stdout)
+
+    def test_relay_stop_failure_still_starts_but_is_reported(self):
+        self.env.update(STOP_RC='1')
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertIn('bootstrap', [call[0] for call in self.calls('launchctl')])
+        self.assertIn('could not stop every copilot-relay instance', result.stdout)
+        self.assertNotIn('restarted and healthy', result.stdout)
+
+    def test_relay_still_registered_after_bootout_stops_without_start(self):
+        self.env.update(STUCK_JOB='1')
+        (self.home / 'loaded').touch()
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertNotIn('bootstrap', [call[0] for call in self.calls('launchctl')])
+        self.assertEqual(self.calls('copilot-relay'), [])
+        self.assertIn('could not unload', result.stdout)
+
+    def test_relay_waits_bounded_for_health(self):
+        self.env.update(HEALTH_CODE='000', RECOVER='1')
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertIn('restarted and healthy', result.stdout)
+        self.env.update(RECOVER='0')
+        self.events.unlink()
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertEqual(len(self.calls('curl')), 20)
+        self.assertNotIn('restarted and healthy', result.stdout)
+        self.assertIn('not healthy after 20s', result.stdout)
+
+    def test_relay_stalled_200_is_not_healthy(self):
+        self.env.update(CURL_RC='28')
+        result = self.run_installer('install_copilot_relay 501\n')
+        self.assertNotIn('restarted and healthy', result.stdout)
+
+    def test_relay_healthy_listener_must_be_the_managed_pid(self):
+        result = self.run_installer(WRONG_OWNER + 'install_copilot_relay 501\n')
+        self.assertNotIn('restarted and healthy', result.stdout)
+        self.assertIn('not owned by launchd', result.stdout)
 
     def test_relay_normal_missing_cli_skips_render_and_services(self):
         self.env['MISSING_CLI'] = '1'

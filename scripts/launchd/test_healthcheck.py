@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -14,29 +15,74 @@ LAUNCHER = SCRIPT.with_name('Copilot Relay Health Check')
 REPO = SCRIPT.parents[2]
 
 
+def lstart(seconds):
+    return ' '.join(time.strftime('%a %b %e %H:%M:%S %Y', time.localtime(seconds)).split())
+
+
 def stub(kind):
     root = Path(os.environ['WATCHDOG_TEST_ROOT'])
     fixture = json.loads((root / 'fixture.json').read_text())
     events = root / 'events'
     previous = events.read_text().splitlines() if events.exists() else []
+    if kind == 'kill' and sys.argv[-1] != fixture.get('pid', '12345'):
+        raise SystemExit(3)
     with events.open('a') as log:
         log.write(json.dumps([kind, *sys.argv[3:]]) + '\n')
+    with (root / 'times').open('a') as log:
+        log.write(json.dumps([time.monotonic(), kind, *sys.argv[3:]]) + '\n')
     if kind == 'curl':
         count = sum(json.loads(line)[0] == 'curl' for line in previous)
         codes = fixture['health']
         print(codes[min(count, len(codes) - 1)], end='')
+        raise SystemExit(fixture.get('curl_rc', 0))
     elif kind == 'probe':
         (root / 'probe.pid').write_text(str(os.getpid()))
         if fixture.get('hang'):
-            import time
             time.sleep(30)
+        time.sleep(fixture.get('probe_sleep', 0))
         print(fixture.get('output', '{}'))
         raise SystemExit(fixture['rc'])
     elif kind == 'launchctl':
         if sys.argv[3] == 'print':
             raise SystemExit(0 if fixture.get('loaded', True) else 1)
+        if sys.argv[3] == 'list' and fixture.get('loaded', True):
+            pid = fixture.get('pid', '12345')
+            if killed(previous, fixture) and fixture.get('after_term') == 'replaced':
+                pid = '45678'
+            print(f'{pid}\t{fixture.get("last_exit", 0)}\t'
+                  'com.d0n9x1n.copilot-relay')
+        if sys.argv[3] in ('kickstart', 'bootstrap'):
+            raise SystemExit(fixture.get('restart_rc', 0))
+    elif kind == 'lsof':
+        count = sum(json.loads(line)[0] == 'curl' for line in previous)
+        code = fixture['health'][min(max(count - 1, 0), len(fixture['health']) - 1)]
+        owners = fixture.get('owners', [fixture.get('pid', '12345')] if code == '200' else [])
+        if fixture.get('owners_after_first') is not None and any(
+                json.loads(line)[0] == 'lsof' for line in previous):
+            owners = fixture['owners_after_first']
+        if killed(previous, fixture) and fixture.get('after_term', 'gone') == 'gone':
+            owners = []
+        for pid in owners:
+            print(f'p{pid}')
+        raise SystemExit(0 if owners else 1)
+    elif kind == 'ps':
+        signals = [json.loads(line)[1] for line in previous if json.loads(line)[0] == 'kill']
+        after = fixture.get('after_term', 'gone')
+        if '-KILL' in signals or (signals and after in ('gone', 'replaced')):
+            raise SystemExit(1)
+        print(fixture['generation'])
+    elif kind == 'kill':
+        target = sys.argv[-1]
+        if target != fixture.get('pid', '12345'):
+            raise SystemExit(3)
+    elif kind == 'osascript':
+        raise SystemExit(fixture.get('notification_rc', 0))
     else:
         raise AssertionError(kind)
+
+
+def killed(previous, fixture):
+    return any(json.loads(line)[0] == 'kill' for line in previous)
 
 
 class LauncherTests(unittest.TestCase):
@@ -47,12 +93,12 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(job['ProgramArguments'], [
             '__HOME__/.local/libexec/Copilot Relay Health Check',
             '__REPO_ROOT__/scripts/launchd/copilot-relay-healthcheck.sh'])
-        self.assertEqual(job['StartInterval'], 60)
+        self.assertEqual(job['StartInterval'], 15)
         self.assertIs(job['RunAtLoad'], True)
         self.assertEqual(job['EnvironmentVariables']['PATH'],
                          '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')
         self.assertEqual(job['WorkingDirectory'], '__HOME__')
-        self.assertEqual(job['ProcessType'], 'Background')
+        self.assertEqual(job['ProcessType'], 'Standard')
         for key, suffix in [('StandardOutPath', 'out'), ('StandardErrorPath', 'err')]:
             self.assertEqual(job[key], f'__HOME__/Library/Logs/copilot-relay-healthcheck.{suffix}.log')
         self.assertIn('link\tscripts/launchd/Copilot Relay Health Check\t'
@@ -105,7 +151,7 @@ install_copilot_relay_healthcheck 501
             self.assertEqual(job['ProgramArguments'], [str(installed), str(SCRIPT)])
             calls = (home / 'calls').read_text().splitlines()
             self.assertEqual(sum(call.startswith('bootstrap ') for call in calls), 2)
-            self.assertEqual(sum(call.startswith('kickstart ') for call in calls), 2)
+            self.assertEqual(sum(call.startswith('kickstart ') for call in calls), 0)
             for call in calls:
                 self.assertIn('com.d0n9x1n.copilot-relay-healthcheck', call)
 
@@ -121,7 +167,16 @@ class WatchdogTests(unittest.TestCase):
         bootstrap = self.root / 'stubs.bash'
         bootstrap.write_text('''curl() { "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub curl "$@"; }
 launchctl() { "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub launchctl "$@"; }
+lsof() { "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub lsof "$@"; }
+ps() { "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub ps "$@"; }
+osascript() { "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub osascript "$@"; }
 copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
+kill() {
+    local rc=0
+    "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub kill "$@" || rc=$?
+    [ "$rc" = 3 ] || return "$rc"
+    builtin kill "$@"
+}
 ''')
         self.env = dict(os.environ, HOME=str(self.root), BASH_ENV=str(bootstrap),
                         WATCHDOG_TEST_ROOT=str(self.root), WATCHDOG_PYTHON=sys.executable,
@@ -131,6 +186,9 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
                         COPILOT_RELAY_DEEP_INTERVAL='900', COPILOT_RELAY_DEEP_MAX_TIME='5',
                         COPILOT_RELAY_PLIST=str(self.root / 'relay.plist'))
         Path(self.env['COPILOT_RELAY_PLIST']).touch()
+        (self.root / '.copilot-relay').mkdir()
+        (self.root / '.copilot-relay/github_token').touch()
+        self.fresh = lstart(time.time())
         self.work = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])
         self.addCleanup(self.stop_work)
 
@@ -138,18 +196,33 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
         self.work.terminate()
         self.work.wait(timeout=5)
 
-    def run_watchdog(self, rc=2, health=None, **extra):
+    def run_watchdog(self, rc=2, health=None, expected_rc=0, timeout=15, **extra):
         fixture = dict(rc=rc, health=health or ['200'], **extra)
+        fixture.setdefault('generation', self.fresh)
         (self.root / 'fixture.json').write_text(json.dumps(fixture))
         result = subprocess.run([str(LAUNCHER), str(SCRIPT)], env=self.env, text=True,
-                                capture_output=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
+                                capture_output=True, timeout=timeout)
+        self.assertEqual(result.returncode, expected_rc, result.stderr)
         self.assertIsNone(self.work.poll(), 'in-flight work was terminated')
         return self.log.read_text() if self.log.exists() else ''
 
     def calls(self, kind):
+        if not self.events.exists():
+            return []
         rows = [json.loads(line) for line in self.events.read_text().splitlines()]
         return [row[1:] for row in rows if row[0] == kind]
+
+    def recovery_calls(self):
+        return [call for call in self.calls('launchctl') if call[0] not in ('list', 'print')]
+
+    def kills(self):
+        return [call[0] for call in self.calls('kill')]
+
+    def mark_ready(self, generation=None):
+        generation = generation or self.fresh
+        state = self.root / 'Library/Caches/copilot-relay-healthcheck.ready'
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(f'12345 {generation}\n')
 
     def test_healthy_relay_survives_every_deep_result(self):
         for rc in (0, 1, 2, 124, 9):
@@ -157,9 +230,9 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
                 self.stamp.unlink(missing_ok=True)
                 self.events.unlink(missing_ok=True)
                 log = self.run_watchdog(rc)
-                self.assertEqual(self.calls('launchctl'), [])
+                self.assertEqual(self.recovery_calls(), [])
                 self.assertEqual(len(self.calls('probe')), 1)
-                self.assertEqual(len(self.calls('curl')), 1 if rc == 0 else 2)
+                self.assertEqual(len(self.calls('curl')), 3)
                 if rc:
                     self.assertIn(f'exit {rc}', log)
                     self.assertIn('leaving', log)
@@ -169,7 +242,7 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
         self.assertTrue(self.stamp.exists())
         self.run_watchdog(2)
         self.assertEqual(len(self.calls('probe')), 1)
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
 
     def test_disabled_deep_check(self):
         self.env['COPILOT_RELAY_DEEP_INTERVAL'] = '0'
@@ -177,29 +250,32 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
         self.assertEqual(self.calls('probe'), [])
         self.assertFalse(self.stamp.exists())
 
-    def test_initial_dead_service_recovers_without_probe(self):
-        self.run_watchdog(health=['000', '200'])
+    def test_crashed_service_uses_keepalive_without_duplicate_start(self):
+        log = self.run_watchdog(health=['000'], pid='-', last_exit=1)
         self.assertEqual(self.calls('probe'), [])
-        self.assertTrue(any(call[0] == 'kickstart' for call in self.calls('launchctl')))
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertIn('KeepAlive', log)
+        self.assertEqual(len(self.calls('osascript')), 1)
 
     def test_service_dies_during_probe(self):
         for rc in (1, 2, 124, 9):
             with self.subTest(rc=rc):
                 self.stamp.unlink(missing_ok=True)
                 self.events.unlink(missing_ok=True)
-                self.run_watchdog(rc, health=['200', '000', '200'])
-                self.assertTrue(any(call[0] == 'kickstart' for call in self.calls('launchctl')))
+                self.run_watchdog(rc, health=['200', '000'])
+                self.assertEqual(self.kills(), ['-TERM'])
+                self.assertEqual(self.recovery_calls(), [])
                 self.assertEqual(len(self.calls('probe')), 1)
 
     def test_unloaded_service_bootstraps(self):
         self.run_watchdog(health=['000', '200'], loaded=False)
-        self.assertTrue(any(call[0] == 'bootstrap' for call in self.calls('launchctl')))
+        self.assertEqual([call[0] for call in self.recovery_calls()], ['bootstrap'])
 
     def test_timeout_only_stops_diagnostic(self):
         self.env['COPILOT_RELAY_DEEP_MAX_TIME'] = '1'
         log = self.run_watchdog(hang=True)
         self.assertIn('exit 124', log)
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
         self.assertTrue(self.stamp.exists())
         with self.assertRaises(ProcessLookupError):
             os.kill(int((self.root / 'probe.pid').read_text()), 0)
@@ -220,7 +296,7 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
             self.assertNotIn(secret, log)
         self.assertLess(len(log), 512)
         self.assertEqual(self.calls('probe'), [['status', '--deep', '--json']])
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
 
     def test_untrusted_field_types_are_discarded(self):
         output = json.dumps({'running': True, 'health': {'ok': 'SECRET_TOKEN', 'ms': -1},
@@ -230,14 +306,14 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
             self.assertIn(f'"{field}":null', log)
         self.assertNotIn('SECRET_TOKEN', log)
         self.assertLess(len(log), 512)
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
 
     def test_multiple_diagnostic_documents_are_rejected(self):
         output = '{"running":true,"health":{"ok":true}}\n{"running":true,"health":{"ok":false}}'
         log = self.run_watchdog(output=output)
         self.assertIn('diagnostic=unavailable', log)
         self.assertNotIn('"running"', log)
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
 
     def test_missing_or_invalid_running_is_rejected(self):
         for output in ('{}', '{"running":"true"}', '{"running":1}', '[]'):
@@ -246,14 +322,144 @@ copilot-relay() { exec "$WATCHDOG_PYTHON" "$WATCHDOG_STUB" stub probe "$@"; }
                 self.log.unlink(missing_ok=True)
                 log = self.run_watchdog(output=output)
                 self.assertIn('diagnostic=unavailable', log)
-                self.assertEqual(self.calls('launchctl'), [])
+                self.assertEqual(self.recovery_calls(), [])
 
     def test_malformed_diagnostic_is_not_logged(self):
         log = self.run_watchdog(output='SECRET_TOKEN\n\x1b[31m private prompt')
         self.assertNotIn('SECRET_TOKEN', log)
         self.assertNotIn('private prompt', log)
         self.assertIn('diagnostic=unavailable', log)
-        self.assertEqual(self.calls('launchctl'), [])
+        self.assertEqual(self.recovery_calls(), [])
+
+    def test_foreign_listener_notifies_once_without_starting(self):
+        self.run_watchdog(health=['000', '200'], loaded=False, owners=['777'])
+        self.run_watchdog(health=['200'], loaded=False, owners=['777'])
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(len(self.calls('osascript')), 1)
+        self.assertIn('Another process is using the relay port.', self.calls('osascript')[0][1])
+
+    def test_managed_recovery_rearms_failure_notification(self):
+        self.run_watchdog(health=['000'], pid='-', last_exit=1)
+        self.run_watchdog(health=['200'])
+        self.run_watchdog(health=['000'], pid='-', last_exit=1)
+        self.assertEqual(len(self.calls('osascript')), 2)
+
+    def test_fresh_start_and_stale_exit_status_are_not_restarted(self):
+        self.run_watchdog(health=['000'], last_exit=1)
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(self.calls('osascript'), [])
+
+    def test_pid_reuse_does_not_kill_a_new_start(self):
+        self.mark_ready(lstart(time.time() - 86400))
+        self.run_watchdog(health=['000'])
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(self.kills(), [])
+
+    def test_startup_warning_grace_does_not_reset_with_pid(self):
+        state = self.root / 'Library/Caches/copilot-relay-healthcheck.starting'
+        state.parent.mkdir(parents=True)
+        state.write_text(f'{int(time.time()) - 31}\n')
+        self.run_watchdog(health=['000'], pid='23456')
+        self.run_watchdog(health=['000'], pid='34567')
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(len(self.calls('osascript')), 1)
+        self.assertIn('taking longer than expected', self.calls('osascript')[0][1])
+
+    def test_successful_probe_still_rechecks_local_health(self):
+        self.run_watchdog(0, health=['200', '000'])
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_notification_failure_is_logged_and_does_not_repeat(self):
+        log = self.run_watchdog(health=['000'], pid='-', last_exit=1, notification_rc=1)
+        self.assertIn('notification failed', log)
+        self.run_watchdog(health=['000'], pid='-', last_exit=1, notification_rc=1)
+        self.assertEqual(len(self.calls('osascript')), 1)
+
+    def test_local_checks_continue_during_hung_deep_probe(self):
+        self.env['COPILOT_RELAY_DEEP_MAX_TIME'] = '20'
+        self.run_watchdog(health=['200', '000'], hang=True, timeout=30)
+        events = [json.loads(line) for line in (self.root / 'times').read_text().splitlines()]
+        began = next(row[0] for row in events if row[1] == 'curl')
+        dispatched = next(row[0] for row in events if row[1:3] == ['kill', '-TERM'])
+        self.assertLess(dispatched - began, 15)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.root / 'probe.pid').read_text()), 0)
+
+    def test_probe_success_between_polls_detects_health_loss(self):
+        self.run_watchdog(0, health=['200', '000'], probe_sleep=0.3)
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_multiple_listeners_are_not_restarted(self):
+        self.run_watchdog(health=['000'], owners=['12345', '777'])
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(len(self.calls('osascript')), 1)
+
+    def test_foreign_takeover_before_restart_is_left_untouched(self):
+        self.mark_ready()
+        self.run_watchdog(health=['000'], owners=[], owners_after_first=['777'])
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(len(self.calls('osascript')), 1)
+
+    def test_relay_ignoring_term_is_killed_after_grace(self):
+        self.mark_ready()
+        log = self.run_watchdog(health=['000'], after_term='same')
+        self.assertEqual(self.kills(), ['-TERM', '-KILL'])
+        self.assertIn('recovery requested', log)
+        self.assertEqual(self.recovery_calls(), [])
+
+    def test_replacement_during_grace_is_never_killed(self):
+        self.mark_ready()
+        self.run_watchdog(health=['000'], after_term='replaced')
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_stalled_200_is_not_healthy(self):
+        self.mark_ready()
+        log = self.run_watchdog(health=['200'], curl_rc=28)
+        self.assertEqual(self.kills(), ['-TERM'])
+        self.assertNotIn('recovered', log)
+
+    def test_bound_relay_that_never_became_healthy_is_recovered(self):
+        log = self.run_watchdog(health=['000'], owners=['12345'])
+        self.assertEqual(self.kills(), ['-TERM'])
+        self.assertIn('never became healthy', log)
+        self.assertEqual(len(self.calls('osascript')), 1)
+
+    def test_unbound_relay_gets_the_preflight_budget_before_recovery(self):
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 1000))
+        self.assertEqual(self.kills(), [])
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 1021))
+        self.assertEqual(self.kills(), ['-TERM'])
+        self.assertEqual(self.recovery_calls(), [])
+
+    def test_unbound_deadline_follows_relay_config(self):
+        config = self.root / '.copilot-relay/config.yaml'
+        config.write_text('logRetentionDays: 1\nupstreamTimeoutSeconds: 30\n')
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 140))
+        self.assertEqual(self.kills(), [])
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 151))
+        self.assertEqual(self.kills(), ['-TERM'])
+        self.events.unlink()
+        config.write_text('upstreamTimeoutSeconds: 0\n')
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 86400))
+        self.assertEqual(self.kills(), [])
+
+    def test_fresh_maintenance_marker_pauses_recovery(self):
+        marker = self.root / 'Library/Caches/copilot-relay-healthcheck.maintenance'
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        log = self.run_watchdog(health=['000'], loaded=False)
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertIn('restart by uu in progress', log)
+        old = time.time() - 121
+        os.utime(marker, (old, old))
+        self.run_watchdog(health=['000'], loaded=False)
+        self.assertEqual([call[0] for call in self.recovery_calls()], ['bootstrap'])
+
+    def test_bootstrap_failure_is_not_reported_as_success(self):
+        log = self.run_watchdog(health=['000'], loaded=False, restart_rc=7, expected_rc=1)
+        self.assertIn('bootstrap failed', log)
+        self.assertEqual([call[0] for call in self.recovery_calls()], ['bootstrap'])
+        self.assertEqual(len(self.calls('osascript')), 1)
 
 
 if __name__ == '__main__':

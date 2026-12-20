@@ -227,8 +227,10 @@ echo 'ok: managed links, Firefox branches, and private MCP merges'
   repo_root="$t/service-source"; scripts_root="$repo_root/scripts"; manifest="$repo_root/manifest"
   mkdir -p "$scripts_root" "$repo_root/config"; cp -R "$repo/scripts/launchd" "$scripts_root/"; cp -R "$repo/config/launchd" "$repo_root/config/"; cp "$repo/config/manifest.tsv" "$manifest"
   have_cmd() { if [ "$1" = copilot-relay ]; then declare -F copilot-relay >/dev/null; else command -v "$1" >/dev/null 2>&1; fi; }
-  launchctl() { case "$1" in print) return 1 ;; bootstrap) return "${bootstrap_rc:-0}" ;; esac; }
-  sleep() { :; }; curl() { echo "${health:-200}"; }
+  # A successful bootstrap starts the fake relay listener; bootout stops it.
+  launchctl() { case "$1" in print) return 1 ;; list) printf '4242\t0\tcom.d0n9x1n.copilot-relay\n' ;;
+    bootout) rm -f "$t/listening" ;; bootstrap) [ "${bootstrap_rc:-0}" != 0 ] || touch "$t/listening"; return "${bootstrap_rc:-0}" ;; esac; }
+  sleep() { :; }; curl() { echo "${health:-200}"; }; lsof() { [ -f "$t/listening" ] || return 1; echo 4242; }
   install_copilot_relay 501 >"$out" 2>"$err"; item skipped 'launchd copilot-relay (CLI unavailable)'
   copilot-relay() { :; }
   install_copilot_relay 501 >"$out" 2>"$err"; item skipped 'launchd copilot-relay (not authenticated)'
@@ -236,11 +238,16 @@ echo 'ok: managed links, Firefox branches, and private MCP merges'
   mkdir -p "$HOME/.copilot-relay"; echo private-key >"$HOME/.copilot-relay/github_token"
   install_copilot_relay 501 >"$out" 2>"$err"; item healthy 'launchd copilot-relay'
   health=503 install_copilot_relay 501 >"$out" 2>"$err"; item failed 'launchd copilot-relay (health check)'
+  copilot-relay() { return 1; }
+  install_copilot_relay 501 >"$out" 2>"$err"; item failed 'launchd copilot-relay (stop)'
+  copilot-relay() { touch "$t/listening"; }
+  install_copilot_relay 501 >"$out" 2>"$err"; item failed 'launchd copilot-relay (port occupied)'
+  copilot-relay() { :; }; rm -f "$t/listening"
   ! grep -Fq 'Item: healthy' "$err" || fail 'unhealthy relay reported healthy'
   install_copilot_relay_healthcheck 501 >"$out" 2>"$err"; item loaded 'launchd copilot-relay-healthcheck'
   install_copilot_relay 501 stage-only >"$out" 2>"$err"; item ready 'launchd copilot-relay (staged)'
   launchctl() { case "$1" in print) return 1 ;; kickstart) return 7 ;; bootstrap) return "${bootstrap_rc:-0}" ;; esac; }
-  install_copilot_relay_healthcheck 501 >"$out" 2>"$err"; item failed 'launchd copilot-relay-healthcheck (kickstart)'
+  install_copilot_relay_healthcheck 501 >"$out" 2>"$err"; item loaded 'launchd copilot-relay-healthcheck'
   install_npm_cache_clean 501 >"$out" 2>"$err"; item loaded 'launchd npm-cache-clean'
   for service in install_copilot_relay install_copilot_relay_healthcheck install_npm_cache_clean; do
     health=503 bootstrap_rc=9 "$service" 501 >"$out" 2>"$err"
