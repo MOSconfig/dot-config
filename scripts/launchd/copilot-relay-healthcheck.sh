@@ -145,7 +145,9 @@ generation_age() {
 preflight_deadline() {
   local budget
   budget="$(awk -F': *' '$1 == "upstreamTimeoutSeconds" { print $2; exit }' "$relay_config" 2>/dev/null)" || budget=""
-  case "$budget" in ''|*[!0-9]*) budget=900 ;; ??????????*) budget=999999999 ;; esac
+  case "$budget" in ''|*[!0-9]*) budget=900 ;; esac
+  budget="${budget#"${budget%%[!0]*}"}"
+  case "$budget" in '') budget=0 ;; ??????????*) budget=999999999 ;; esac
   budget=$((10#$budget))
   [ "$budget" -gt 0 ] || return 1
   printf '%s\n' $((budget + 120))
@@ -225,13 +227,14 @@ record_healthy() {
 # runs start every 15s, so a longer gap means sleep or missed runs. Measuring
 # from the run start keeps a slow probe from expiring its own streak.
 note_miss() {
-  local count=0 at=0 seen=""
+  local count=0 at=0 seen="" age
   if [ -f "$misses" ]; then
     read -r count at seen <"$misses" || true
   fi
   case "$count" in ''|*[!0-9]*|?????*) count=0 ;; esac
   case "$at" in ''|*[!0-9]*|?????????????*) count=0; at=0 ;; esac
-  if [ "$seen" != "$generation" ] || [ $((run_start - 10#$at)) -gt 60 ]; then
+  age=$((run_start - 10#$at))
+  if [ "$seen" != "$generation" ] || [ "$age" -lt 0 ] || [ "$age" -gt 60 ]; then
     count=0
   fi
   count=$((10#$count + 1))

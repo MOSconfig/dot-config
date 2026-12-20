@@ -672,6 +672,20 @@ kill() {
         self.run_watchdog(health=['000'], owners=[])
         self.assertEqual(self.kills(), [])
 
+    def test_future_miss_time_starts_a_new_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time()) + 3600} 12345 {self.fresh}\n')
+        log = self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), [])
+        self.assertIn('(1/3)', log)
+
+    def test_zero_padded_long_preflight_budget_is_not_capped(self):
+        config = self.root / '.copilot-relay/config.yaml'
+        config.write_text('upstreamTimeoutSeconds: 0000000090\n')
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 220))
+        self.assertEqual(self.kills(), ['-TERM'])
+
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'stub':
