@@ -107,11 +107,13 @@ run_with_timeout() {
 
 # 200 counts only when the whole response arrived.
 health_code() {
-  curl -sS -o /dev/null \
+  local code
+  code="$(curl -sS -o /dev/null \
     --connect-timeout "$connect_timeout" \
     --max-time "$max_time" \
     -w '%{http_code}' \
-    "$url" 2>/dev/null || printf '000'
+    "$url" 2>/dev/null)" || code=000
+  printf '%s' "$code"
 }
 
 # uu writes this marker while it restarts the relay. It expires on its own, so
