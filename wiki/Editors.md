@@ -10,7 +10,7 @@ This repo syncs the Worms and Neovide settings. Neovim itself lives in the separ
 
 `config/worms/settings.json` links to `~/.config/worms/settings.json`. It holds the theme, fonts, Vim mode, and the extensions to install. A new window opens with an empty tab. The editor toolbar is hidden: breadcrumbs, quick actions, and the Selections menu are off, and `code_actions` is already off by default. A file's name shows once, in its tab.
 
-Worms uses Ayu Dark with Which Key turned off. The UI font is Rec Sans Mt.Baker at 14 px. The editor uses Rec Mono St.Helens, and the editor and Markdown preview both use 13 px. `auto_install_extensions` installs the `html` and `wakatime` extensions on a new Mac. `scripts/check.sh editors` checks these settings.
+Worms uses Apollo Dark, the palette the rest of these configs use, with Which Key turned off. The UI font is Rec Sans Mt.Baker at 14 px. The editor uses Rec Mono St.Helens, and the editor and Markdown preview both use 13 px. `auto_install_extensions` installs the `html` and `wakatime` extensions on a new Mac. `scripts/check.sh editors` checks these settings.
 
 Worms writes setting changes through the link, so a change made in Worms shows up in this repo as a Git change. Commit it, or drop it with `git checkout`.
 

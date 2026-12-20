@@ -10,7 +10,7 @@
 
 `config/worms/settings.json` 链接到 `~/.config/worms/settings.json`。它包含主题、字体、Vim 模式和要安装的扩展。新窗口会打开一个空标签页。编辑器工具栏整行隐藏：面包屑、快捷操作和 Selections 菜单都关闭，`code_actions` 默认已关闭。文件名只在标签页显示一次。
 
-Worms 使用 Ayu Dark 主题，关闭 Which Key。界面字体为 Rec Sans Mt.Baker，字号 14 px。编辑器使用 Rec Mono St.Helens，编辑器和 Markdown 预览的字号均为 13 px。`auto_install_extensions` 会在新 Mac 上安装 `html` 和 `wakatime` 扩展。`scripts/check.sh editors` 会检查这些设置。
+Worms 使用 Apollo Dark 主题（与本仓库其他配置相同的配色），关闭 Which Key。界面字体为 Rec Sans Mt.Baker，字号 14 px。编辑器使用 Rec Mono St.Helens，编辑器和 Markdown 预览的字号均为 13 px。`auto_install_extensions` 会在新 Mac 上安装 `html` 和 `wakatime` 扩展。`scripts/check.sh editors` 会检查这些设置。
 
 Worms 会通过链接写入设置，因此在 Worms 中修改设置后，本仓库会出现 Git 改动。请提交它，或用 `git checkout` 丢弃。
 

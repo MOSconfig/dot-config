@@ -4342,7 +4342,7 @@ assert worms['on_new_window'] == 'empty_tab'
 assert 'icon_theme' not in worms, 'the default icon theme needs no setting'
 assert worms['toolbar'] == {'breadcrumbs': False, 'quick_actions': False, 'selections_menu': False}, worms.get('toolbar')
 assert worms['which_key']['enabled'] is False
-assert worms['theme'] == 'Ayu Dark'
+assert worms['theme'] == 'Apollo Dark'
 assert worms['ui_font_size'] == 14
 assert worms['buffer_font_size'] == worms['markdown_preview']['font_size'] == 13
 assert worms['auto_install_extensions'] == {'html': True, 'wakatime': True}, worms.get('auto_install_extensions')
