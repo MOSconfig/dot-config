@@ -31,7 +31,11 @@ port="${url#http://127.0.0.1:}"
 port="${port%/healthz}"
 umask 077
 run_start="$(date +%s)"
-case "$health_failures" in ''|*[!0-9]*|0) health_failures=3 ;; esac
+# A positive count of up to four digits; leading zeros are decimal. Anything
+# else falls back to 3, so a bad value can never shorten the wait.
+case "$health_failures" in ''|*[!0-9]*|?????*) health_failures=3 ;; esac
+health_failures=$((10#$health_failures))
+[ "$health_failures" -gt 0 ] || health_failures=3
 
 mkdir -p "$(dirname "$log_file")"
 mkdir -p "$(dirname "$deep_stamp")"
@@ -142,6 +146,7 @@ preflight_deadline() {
   local budget
   budget="$(awk -F': *' '$1 == "upstreamTimeoutSeconds" { print $2; exit }' "$relay_config" 2>/dev/null)" || budget=""
   case "$budget" in ''|*[!0-9]*) budget=900 ;; esac
+  budget=$((10#$budget))
   [ "$budget" -gt 0 ] || return 1
   printf '%s\n' $((budget + 120))
 }
@@ -214,7 +219,7 @@ record_healthy() {
 
 # Records one failed run for the inspected generation and prints the streak.
 # The file holds "<count> <epoch> <generation>". A run extends the streak only
-# when the previous miss was recorded less than 60s before this run started:
+# when the previous miss was recorded no more than 60s before this run started:
 # runs start every 15s, so a longer gap means sleep or missed runs. Measuring
 # from the run start keeps a slow probe from expiring its own streak.
 note_miss() {
@@ -222,8 +227,8 @@ note_miss() {
   if [ -f "$misses" ]; then
     read -r count at seen <"$misses" || true
   fi
-  case "$count" in ''|*[!0-9]*) count=0 ;; esac
-  case "$at" in ''|*[!0-9]*) count=0; at=0 ;; esac
+  case "$count" in ''|*[!0-9]*|?????*) count=0 ;; esac
+  case "$at" in ''|*[!0-9]*|?????????????*) count=0; at=0 ;; esac
   if [ "$seen" != "$generation" ] || [ $((run_start - 10#$at)) -gt 60 ]; then
     count=0
   fi
@@ -295,6 +300,8 @@ check_local_health() {
   fi
   if [ -n "$stuck" ]; then
     # A starved relay can miss one probe; only a streak of failed runs is a hang.
+    # A run paused by uu is no evidence either way.
+    in_maintenance && return 0
     streak="$(note_miss)" || { log "could not record failed health check"; return 1; }
     if [ "$streak" -lt "$health_failures" ]; then
       log "copilot-relay slow: local health ${code:-no_response} (${streak}/${health_failures}); waiting"

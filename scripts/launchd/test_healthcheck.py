@@ -594,6 +594,61 @@ kill() {
                 log = self.run_watchdog(health=['000'])
                 self.assertIn('(1/3)', log.splitlines()[-1])
 
+    def test_failed_inspection_keeps_the_count_within_five_seconds(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['000'])
+        log = self.run_watchdog(health=['000'], lsof_sleep=6, timeout=40, expected_rc=1)
+        self.assertIn('inspection failed; no recovery requested', log)
+        self.assertEqual(self.misses_file().read_text().split()[0], '2')
+        self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_uu_starting_mid_run_keeps_the_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['000'], marker_at='lsof')
+        self.assertEqual(self.misses_file().read_text().split()[0], '1')
+        self.assertEqual(self.kills(), [])
+
+    def test_bound_relay_that_never_became_healthy_waits_for_three_runs(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        for expected in ([], [], ['-TERM']):
+            self.run_watchdog(health=['000'], owners=['12345'])
+            self.assertEqual(self.kills(), expected)
+
+    def test_recheck_200_at_threshold_keeps_the_relay(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        log = self.run_watchdog(health=['000', '200'])
+        self.assertEqual(self.kills(), [])
+        self.assertNotIn('recovery requested', log)
+        self.assertFalse(self.misses_file().exists())
+
+    def test_out_of_range_values_never_shorten_the_wait(self):
+        self.mark_ready()
+        for threshold, misses in (('00', None), ('99999999999999999999', None),
+                                  ('3', f'9223372036854775807 {int(time.time())} 12345 {self.fresh}')):
+            with self.subTest(threshold=threshold, misses=misses):
+                self.env['COPILOT_RELAY_HEALTH_FAILURES'] = threshold
+                self.misses_file().unlink(missing_ok=True)
+                if misses:
+                    self.misses_file().write_text(misses + '\n')
+                log = self.run_watchdog(health=['000'])
+                self.assertEqual(self.kills(), [])
+                self.assertIn('(1/3)', log.splitlines()[-1])
+
+    def test_padded_preflight_budget_is_decimal(self):
+        config = self.root / '.copilot-relay/config.yaml'
+        config.write_text('upstreamTimeoutSeconds: 090\n')
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 200))
+        self.assertEqual(self.kills(), [])
+        self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 220))
+        self.assertEqual(self.kills(), ['-TERM'])
+
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'stub':

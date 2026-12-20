@@ -207,13 +207,13 @@ lsof -nP -iTCP:4142 -sTCP:LISTEN
 
 `/healthz` 返回 200 只表示有 socket 在监听，不证明它属于 launchd。其他进程或归属未知的监听进程会保持运行；watchdog 不会启动与它竞争的 relay。Deep check 还会检查认证和上游访问。
 
-relay 变慢不等于挂起。一次失败的运行只记录 `slow: local health 000 (1/3); waiting`，不做其他操作。同一进程连续第三次运行失败，并且再探测一次也失败时，才开始恢复。收到 200 会清零计数。新进程重新计数。两次失败之间间隔超过 60 秒（例如睡眠）也会重新计数。无法完成检查的运行保持计数不变。`COPILOT_RELAY_HEALTH_FAILURES` 设置次数；不是正整数的值按 3 处理。
+relay 变慢不等于挂起。一次失败的运行只记录 `slow: local health 000 (1/3); waiting`，不做其他操作。同一进程连续第三次运行失败，并且再探测一次也失败时，才开始恢复。收到 200 会清零计数。新进程重新计数。某次运行开始时，距离上次记录失败超过 60 秒（例如睡眠后），也会重新计数。无法完成检查的运行，或被 `uu` 暂停的运行，保持计数不变。`COPILOT_RELAY_HEALTH_FAILURES` 设置次数；不是正整数的值按 3 处理。
 
 使用受管默认值、Mac 保持唤醒且系统正常调度时，挂起的受管 relay 大约在一分钟内开始恢复。原生状态检查的期限为五秒。Watchdog 恢复后不等待启动完成。睡眠、系统调度延迟、其他监听进程或上游不可用，可能使该时限或就绪目标无法达到；这不是硬实时保证。进程崩溃继续使用 launchd 原有的十秒重试节流。
 
 受管进程已持有 4142 端口，但 `/healthz` 一直失败时，就是挂起，因为端口打开后 `/healthz` 是静态处理。它会在同样连续三次运行失败后，以同样方式恢复。
 
-尚未打开端口的进程仍在执行上游 preflight。它可以使用 relay 自己的 preflight 预算再加 120 秒：`~/.copilot-relay/config.yaml` 中的 `upstreamTimeoutSeconds`（受管配置为 900），即 1020 秒。超过后才会恢复。`upstreamTimeoutSeconds: 0` 会关闭此期限。进程年龄来自 `ps` 启动时间，因此睡眠时间也计入。观察到启动未就绪满 30 秒后，watchdog 只警告一次。宽限时间不会随每次重试重置。存活进程保留的上次退出状态，不会被当作新的失败。
+尚未打开端口的进程仍在执行上游 preflight。它可以使用 relay 自己的 preflight 预算再加 120 秒：`~/.copilot-relay/config.yaml` 中的 `upstreamTimeoutSeconds`（受管配置为 900），即 1020 秒。超过该期限后，每次失败的运行都计入同样的三次限制。`upstreamTimeoutSeconds: 0` 会关闭此期限。进程年龄来自 `ps` 启动时间，因此睡眠时间也计入。观察到启动未就绪满 30 秒后，watchdog 只警告一次。宽限时间不会随每次重试重置。存活进程保留的上次退出状态，不会被当作新的失败。
 
 `uu` 重启 relay 期间，维护标记会让 watchdog 不做任何操作。Watchdog 在启动 relay 或发信号之前，会再次检查该标记。
 
