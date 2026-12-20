@@ -365,7 +365,7 @@ SH
 run_model_default_smoke() {
   jq -e '
     (.env | has("ANTHROPIC_MODEL") | not) and
-    .model == "gpt-6.3-astra[1m]" and
+    .model == "claude-opus-5.5[1m]" and
     .model == .modelPicker.options[0].model and
     (has("effortLevel") | not) and
     .env.MODEL_REASONING_EFFORT == "high" and
@@ -374,16 +374,17 @@ run_model_default_smoke() {
     .modelSettings["gpt-6.3-astra"].effortLevel == "high" and
     .modelPicker.replaceBuiltInOptions == true and
     ([.modelPicker.options[] | [.model, .label]]
-      == [["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"],
+      == [["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
+          ["gpt-6.3-astra[1m]", "GPT-6.3 Astra (1M context)"],
           ["gemini-4-neon[1m]", "Gemini 4 Neon (1M context)"],
-          ["claude-opus-5.5[1m]", "Claude Opus 5.5 (1M context)"],
           ["mai-code-2.1[1m]", "MAI Code 2.1 (Early Access) (1M context)"]]) and
     (.modelPicker.options | all(has("behavesAs") | not)) and
     (.modelPicker.options | all(.description | type == "string" and startswith("Via Copilot Relay · "))) and
     (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | type == "string" and test("\\A[0-9a-f]{64}( [0-9a-f]{64})*\\z")) and
+    (.env.COPILOT_RELAY_MANAGED_DESCRIPTIONS | split(" ") | length) == (.modelPicker.options | length) and
     (has("availableModels") | not) and
     .env.ANTHROPIC_DEFAULT_OPUS_MODEL == "claude-opus-5.5[1m]" and
-    .env.ANTHROPIC_DEFAULT_FABLE_MODEL == .model and
+    .env.ANTHROPIC_DEFAULT_FABLE_MODEL == "gpt-6.3-astra[1m]" and
     .env.ANTHROPIC_DEFAULT_SONNET_MODEL == "gemini-4-neon[1m]" and
     .env.ANTHROPIC_DEFAULT_HAIKU_MODEL == "mai-code-2.1[1m]" and
     .env.ANTHROPIC_SMALL_FAST_MODEL == .env.ANTHROPIC_DEFAULT_HAIKU_MODEL and
@@ -481,9 +482,9 @@ run_model_default_smoke() {
   grep -Fq -- "--effort \"\${DOT_CONFIGS_CLAUDE_EFFORT:-high}\"" config/zsh/claude.zsh
   grep -Fq -- "--context long_context --effort xhigh" config/zsh/gg.zsh
   # The Wiki's tracked-default summary names the same effort, in both languages.
-  grep -Eq '^Saved Astra effort: +high$' wiki/Claude-Code.md
+  grep -Eq '^Saved Opus effort: +high$' wiki/Claude-Code.md
   grep -Eq '^Launcher effort: +high$' wiki/Claude-Code.md
-  grep -Eq '^Astra 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
+  grep -Eq '^Opus 保存偏好： +high$' wiki/Claude-Code-zh-CN.md
   grep -Eq '^启动器 effort： +high$' wiki/Claude-Code-zh-CN.md
   if grep -Fq 'gpt-6-astra' config/zsh/claude.zsh config/zsh/cc.zsh; then
     echo "Claude launchers must not pin the Copilot CLI model id" >&2
@@ -630,7 +631,7 @@ SH
       "${base[@]}" --effort bogus
   )
 
-  echo "model defaults ok: saved GPT-6.3 Astra; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Claude Opus 5.5, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (mai-code-2.1)"
+  echo "model defaults ok: saved Claude Opus 5.5; no launcher model flags or managed ANTHROPIC_MODEL; high Claude effort; four relay picker rows; aliases map Opus->Claude Opus 5.5, Fable->GPT-6.3 Astra, Sonnet->Gemini 4 Neon, Haiku/small-fast->MAI Code 2.1 (mai-code-2.1)"
 }
 
 run_mcp_default_smoke() {
@@ -794,13 +795,13 @@ run_global_instructions_smoke() {
     grep -Fq 'globally synced' "$file"
     grep -Fq 'repo-only' "$file"
     grep -Fq 'Opus to `claude-opus-5.5[1m]`' "$file"
-    grep -Fq 'saved `model` is `gpt-6.3-astra[1m]`' "$file"
-    grep -Fq 'GPT-6.3 Astra, Gemini 4 Neon, Claude Opus 5.5, and MAI Code 2.1 (Early Access)' "$file"
+    grep -Fq 'saved `model` is `claude-opus-5.5[1m]`' "$file"
+    grep -Fq 'Claude Opus 5.5, GPT-6.3 Astra, Gemini 4 Neon, and MAI Code 2.1 (Early Access)' "$file"
     grep -Fq 'Fable to `gpt-6.3-astra[1m]`' "$file"
     grep -Fq 'gemini-4-neon[1m]' "$file"
     grep -Fq 'Haiku and small-fast to `mai-code-2.1[1m]`' "$file"
     grep -Fq '`models:`' "$file"
-    grep -Fq '`gpt-6.3-astra`, `gemini-4-neon`, `claude-opus-5.5`, `mai-code-2.1`' "$file"
+    grep -Fq '`claude-opus-5.5`, `gpt-6.3-astra`, `gemini-4-neon`, `mai-code-2.1`' "$file"
     if grep -Eq 'gptModel|opusModel' "$file"; then
       echo "$file still names the pre-0.9.1 relay model slots" >&2
       return 1
