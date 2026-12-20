@@ -145,7 +145,7 @@ generation_age() {
 preflight_deadline() {
   local budget
   budget="$(awk -F': *' '$1 == "upstreamTimeoutSeconds" { print $2; exit }' "$relay_config" 2>/dev/null)" || budget=""
-  case "$budget" in ''|*[!0-9]*) budget=900 ;; esac
+  case "$budget" in ''|*[!0-9]*) budget=900 ;; ??????????*) budget=999999999 ;; esac
   budget=$((10#$budget))
   [ "$budget" -gt 0 ] || return 1
   printf '%s\n' $((budget + 120))
@@ -217,7 +217,9 @@ record_healthy() {
   healthy=1
 }
 
-# Records one failed run for the inspected generation and prints the streak.
+# Prints the streak of failed runs for the inspected generation, including this
+# one. Below the threshold it saves the streak; at the threshold it does not, so
+# a recovery run that ends without a decision leaves the count as it was.
 # The file holds "<count> <epoch> <generation>". A run extends the streak only
 # when the previous miss was recorded no more than 60s before this run started:
 # runs start every 15s, so a longer gap means sleep or missed runs. Measuring
@@ -233,8 +235,10 @@ note_miss() {
     count=0
   fi
   count=$((10#$count + 1))
-  printf '%s %s %s\n' "$count" "$(date +%s)" "$generation" >"${misses}.tmp" || return 1
-  mv "${misses}.tmp" "$misses" || return 1
+  if [ "$count" -lt "$health_failures" ]; then
+    printf '%s %s %s\n' "$count" "$(date +%s)" "$generation" >"${misses}.tmp" || return 1
+    mv "${misses}.tmp" "$misses" || return 1
+  fi
   printf '%s\n' "$count"
 }
 
@@ -327,6 +331,11 @@ check_local_health() {
     if [ "$generation" != "$original" ]; then
       log "copilot-relay generation changed; leaving the new process untouched"
       return 0
+    fi
+    if [ "$code" = "200" ]; then
+      log "copilot-relay listener ownership could not be verified"
+      notify_failure "Relay status could not be checked. Check the health log."
+      return 1
     fi
     stop_generation "$original" || return 0
     rm -f "$misses" || log "could not clear failed health checks"

@@ -649,6 +649,29 @@ kill() {
         self.run_watchdog(health=['000'], owners=[], generation=lstart(time.time() - 220))
         self.assertEqual(self.kills(), ['-TERM'])
 
+    def test_recheck_200_with_unverified_listener_sends_no_signal(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        log = self.run_watchdog(health=['000', '200'], owners_after_first=[], expected_rc=1)
+        self.assertEqual(self.kills(), [])
+        self.assertIn('ownership could not be verified', log)
+
+    def test_inconclusive_recheck_at_threshold_keeps_the_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        log = self.run_watchdog(health=['000'], owners_after_first=['abc'], expected_rc=1)
+        self.assertIn('recovery inspection failed', log)
+        self.assertEqual(self.kills(), [])
+        self.assertEqual(self.misses_file().read_text().split()[0], '2')
+
+    def test_huge_preflight_budget_keeps_a_new_relay(self):
+        config = self.root / '.copilot-relay/config.yaml'
+        config.write_text('upstreamTimeoutSeconds: 9223372036854775807\n')
+        self.run_watchdog(health=['000'], owners=[])
+        self.assertEqual(self.kills(), [])
+
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'stub':
