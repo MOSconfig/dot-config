@@ -31,6 +31,7 @@ def stub(kind):
     with (root / 'times').open('a') as log:
         log.write(json.dumps([time.monotonic(), kind, *sys.argv[3:]]) + '\n')
     if kind == 'curl':
+        time.sleep(fixture.get('curl_sleep', 0))
         count = sum(json.loads(line)[0] == 'curl' for line in previous)
         codes = fixture['health']
         print(codes[min(count, len(codes) - 1)], end='')
@@ -54,6 +55,7 @@ def stub(kind):
         if sys.argv[3] in ('kickstart', 'bootstrap'):
             raise SystemExit(fixture.get('restart_rc', 0))
     elif kind == 'lsof':
+        time.sleep(fixture.get('lsof_sleep', 0))
         if fixture.get('marker_at') == 'lsof':
             touch_marker(root)
         count = sum(json.loads(line)[0] == 'curl' for line in previous)
@@ -111,6 +113,12 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('link\tscripts/launchd/Copilot Relay Health Check\t'
                       '.local/libexec/Copilot Relay Health Check\n',
                       (REPO / 'config/manifest.tsv').read_text())
+
+    def test_relay_template_runs_at_interactive_priority(self):
+        template = REPO / 'config/launchd/com.d0n9x1n.copilot-relay.plist'
+        job = plistlib.loads(template.read_bytes())
+        self.assertEqual(job['ProcessType'], 'Interactive')
+        self.assertNotIn('Nice', job)
 
     def test_launcher_preserves_bash_arguments_exit_and_pid(self):
         env = {k: v for k, v in os.environ.items() if k != 'BASH_ENV'}
@@ -191,6 +199,7 @@ kill() {
                         COPILOT_RELAY_HEALTH_LOG=str(self.log),
                         COPILOT_RELAY_DEEP_STAMP=str(self.stamp),
                         COPILOT_RELAY_DEEP_INTERVAL='900', COPILOT_RELAY_DEEP_MAX_TIME='5',
+                        COPILOT_RELAY_HEALTH_FAILURES='1',
                         COPILOT_RELAY_PLIST=str(self.root / 'relay.plist'))
         Path(self.env['COPILOT_RELAY_PLIST']).touch()
         (self.root / '.copilot-relay').mkdir()
@@ -498,6 +507,92 @@ kill() {
         self.assertIn('bootstrap failed', log)
         self.assertEqual([call[0] for call in self.recovery_calls()], ['bootstrap'])
         self.assertEqual(len(self.calls('osascript')), 1)
+
+    def misses_file(self):
+        return self.root / 'Library/Caches/copilot-relay-healthcheck.misses'
+
+    def test_probe_and_inspections_allow_five_seconds(self):
+        self.run_watchdog(lsof_sleep=2)
+        self.assertIn(['--max-time', '5'], [call[i:i + 2] for call in self.calls('curl')
+                                            for i in range(len(call) - 1)])
+        self.assertTrue((self.root / 'Library/Caches/copilot-relay-healthcheck.ready').exists())
+
+    def test_slow_relay_is_recovered_only_after_three_failed_runs(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        log = self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), [])
+        self.assertIn('slow: local health 000 (1/3); waiting', log)
+        self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), [])
+        log = self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), ['-TERM'])
+        self.assertIn('recovery requested', log)
+        self.assertEqual(len(self.calls('osascript')), 1)
+        self.assertFalse(self.misses_file().exists())
+
+    def test_waiting_runs_do_not_notify(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['000'])
+        self.assertEqual(self.calls('osascript'), [])
+
+    def test_healthy_run_resets_the_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['200'])
+        self.assertFalse(self.misses_file().exists())
+        log = self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), [])
+        self.assertIn('(1/3)', log)
+
+    def test_new_generation_resets_the_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time())} 12345 {lstart(time.time() - 86400)}\n')
+        log = self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), [])
+        self.assertIn('(1/3)', log)
+
+    def test_stale_or_malformed_count_restarts(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        for content in (f'2 {int(time.time()) - 61} 12345 {self.fresh}\n', 'garbage\n'):
+            with self.subTest(content=content):
+                self.misses_file().write_text(content)
+                log = self.run_watchdog(health=['000'])
+                self.assertEqual(self.kills(), [])
+                self.assertIn('(1/3)', log.splitlines()[-1])
+
+    def test_staleness_is_measured_from_the_run_start(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.misses_file().write_text(f'2 {int(time.time()) - 58} 12345 {self.fresh}\n')
+        self.run_watchdog(health=['000'], curl_sleep=3, timeout=30)
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_inconclusive_run_keeps_the_count(self):
+        del self.env['COPILOT_RELAY_HEALTH_FAILURES']
+        self.mark_ready()
+        self.run_watchdog(health=['000'])
+        self.run_watchdog(health=['000'])
+        log = self.run_watchdog(health=['000'], owners=['12345', '777'])
+        self.assertEqual(self.kills(), [])
+        self.assertNotIn('(3/3)', log)
+        self.run_watchdog(health=['000'])
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_invalid_threshold_falls_back_to_three(self):
+        for value in ('0', 'x'):
+            with self.subTest(value=value):
+                self.misses_file().unlink(missing_ok=True)
+                self.env['COPILOT_RELAY_HEALTH_FAILURES'] = value
+                self.mark_ready()
+                log = self.run_watchdog(health=['000'])
+                self.assertIn('(1/3)', log.splitlines()[-1])
 
 
 if __name__ == '__main__':

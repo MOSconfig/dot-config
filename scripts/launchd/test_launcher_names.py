@@ -34,7 +34,7 @@ def expected_job(job, home='__HOME__', repo='__REPO_ROOT__'):
         'ProcessType': 'Background',
     }
     if job == 'copilot-relay':
-        expected.update(KeepAlive=True, ThrottleInterval=10)
+        expected.update(KeepAlive=True, ThrottleInterval=10, ProcessType='Interactive')
     else:
         expected['StartCalendarInterval'] = {'Weekday': 0, 'Hour': 3, 'Minute': 17}
     return expected

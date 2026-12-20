@@ -14,7 +14,8 @@ plist="${COPILOT_RELAY_PLIST:-${HOME}/Library/LaunchAgents/${label}.plist}"
 log_file="${COPILOT_RELAY_HEALTH_LOG:-${HOME}/Library/Logs/copilot-relay-healthcheck.log}"
 log_max_lines="${COPILOT_RELAY_HEALTH_LOG_MAX_LINES:-500}"
 connect_timeout="${COPILOT_RELAY_HEALTH_CONNECT_TIMEOUT:-1}"
-max_time="${COPILOT_RELAY_HEALTH_MAX_TIME:-2}"
+max_time="${COPILOT_RELAY_HEALTH_MAX_TIME:-5}"
+health_failures="${COPILOT_RELAY_HEALTH_FAILURES:-3}"
 deep_interval="${COPILOT_RELAY_DEEP_INTERVAL:-900}"
 deep_max_time="${COPILOT_RELAY_DEEP_MAX_TIME:-45}"
 deep_stamp="${COPILOT_RELAY_DEEP_STAMP:-${HOME}/Library/Caches/copilot-relay-healthcheck.deep}"
@@ -24,10 +25,13 @@ incident="${state}.failed"
 ready="${state}.ready"
 starting="${state}.starting"
 maintenance="${state}.maintenance"
+misses="${state}.misses"
 relay_config="${HOME}/.copilot-relay/config.yaml"
 port="${url#http://127.0.0.1:}"
 port="${port%/healthz}"
 umask 077
+run_start="$(date +%s)"
+case "$health_failures" in ''|*[!0-9]*|0) health_failures=3 ;; esac
 
 mkdir -p "$(dirname "$log_file")"
 mkdir -p "$(dirname "$deep_stamp")"
@@ -174,7 +178,7 @@ notify_failure() {
 
 inspect_relay() {
   local row raw rc=0 started
-  row="$(run_with_timeout 1 0 launchctl list 2>/dev/null | awk -v label="$label" '
+  row="$(run_with_timeout 5 0 launchctl list 2>/dev/null | awk -v label="$label" '
     $3 == label { count++; row = $1 " " $2 }
     END { if (count > 1) exit 1; if (count) print row }
   ')" || return 1
@@ -184,13 +188,13 @@ inspect_relay() {
     case "$managed_pid" in -) ;; ''|*[!0-9]*) return 1 ;; esac
     case "${last_exit#-}" in ''|*[!0-9]*) return 1 ;; esac
   fi
-  raw="$(run_with_timeout 1 0 lsof -nP "-iTCP:$port" -sTCP:LISTEN -Fp 2>/dev/null)" || rc=$?
+  raw="$(run_with_timeout 5 0 lsof -nP "-iTCP:$port" -sTCP:LISTEN -Fp 2>/dev/null)" || rc=$?
   [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || return 1
   owners="$(printf '%s\n' "$raw" | sed -n 's/^p//p' | sort -u)"
   printf '%s\n' "$owners" | awk 'NF && $0 !~ /^[0-9]+$/ { exit 1 }' || return 1
   if [ -n "$managed_pid" ] && [ "$managed_pid" != "-" ] \
     && { [ -z "$owners" ] || [ "$owners" = "$managed_pid" ]; }; then
-    started="$(run_with_timeout 1 0 ps -p "$managed_pid" -o lstart= 2>/dev/null)" || return 1
+    started="$(run_with_timeout 5 0 ps -p "$managed_pid" -o lstart= 2>/dev/null)" || return 1
     [ -n "$started" ] || return 1
     generation="$managed_pid $(printf '%s\n' "$started" | awk '{$1=$1; print}')"
   fi
@@ -199,6 +203,7 @@ inspect_relay() {
 record_healthy() {
   printf '%s\n' "$generation" >"${ready}.tmp" || { log "could not record managed health"; return 1; }
   mv "${ready}.tmp" "$ready" || { log "could not save managed health"; return 1; }
+  rm -f "$misses" || { log "could not clear failed health checks"; return 1; }
   rm -f "$starting" || { log "could not clear startup state"; return 1; }
   if [ -d "$incident" ]; then
     rmdir "$incident" || { log "could not clear notification incident"; return 1; }
@@ -207,8 +212,29 @@ record_healthy() {
   healthy=1
 }
 
+# Records one failed run for the inspected generation and prints the streak.
+# The file holds "<count> <epoch> <generation>". A run extends the streak only
+# when the previous miss was recorded less than 60s before this run started:
+# runs start every 15s, so a longer gap means sleep or missed runs. Measuring
+# from the run start keeps a slow probe from expiring its own streak.
+note_miss() {
+  local count=0 at=0 seen=""
+  if [ -f "$misses" ]; then
+    read -r count at seen <"$misses" || true
+  fi
+  case "$count" in ''|*[!0-9]*) count=0 ;; esac
+  case "$at" in ''|*[!0-9]*) count=0; at=0 ;; esac
+  if [ "$seen" != "$generation" ] || [ $((run_start - 10#$at)) -gt 60 ]; then
+    count=0
+  fi
+  count=$((10#$count + 1))
+  printf '%s %s %s\n' "$count" "$(date +%s)" "$generation" >"${misses}.tmp" || return 1
+  mv "${misses}.tmp" "$misses" || return 1
+  printf '%s\n' "$count"
+}
+
 check_local_health() {
-  local code="$1" previous="" observed now original stuck deadline age
+  local code="$1" previous="" observed now original stuck deadline age streak
   healthy=0
   if ! inspect_relay; then
     log "copilot-relay inspection failed; no recovery requested"
@@ -261,13 +287,19 @@ check_local_health() {
   if [ -n "$generation" ] && [ "$generation" = "$previous" ]; then
     stuck="stopped responding"
   elif [ -n "$generation" ] && [ "$owners" = "$managed_pid" ]; then
-    # /healthz is static: a bound relay that fails it twice is hung.
+    # /healthz is static: a bound relay that keeps failing it is hung.
     stuck="never became healthy"
   elif [ -n "$generation" ] && deadline="$(preflight_deadline)" \
     && age="$(generation_age)" && [ "$age" -ge "$deadline" ]; then
     stuck="never became healthy"
   fi
   if [ -n "$stuck" ]; then
+    # A starved relay can miss one probe; only a streak of failed runs is a hang.
+    streak="$(note_miss)" || { log "could not record failed health check"; return 1; }
+    if [ "$streak" -lt "$health_failures" ]; then
+      log "copilot-relay slow: local health ${code:-no_response} (${streak}/${health_failures}); waiting"
+      return 0
+    fi
     original="$generation"
     code="$(health_code)"
     if ! inspect_relay; then
@@ -290,6 +322,7 @@ check_local_health() {
       return 0
     fi
     stop_generation "$original" || return 0
+    rm -f "$misses" || log "could not clear failed health checks"
     log "copilot-relay ${stuck}: local health ${code:-no_response}; recovery requested"
     notify_failure "Relay ${stuck}. Recovery was requested. Check the health log."
     return 0

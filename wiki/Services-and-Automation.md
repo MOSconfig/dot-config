@@ -154,6 +154,8 @@ All three names have been verified in Background Task Management (BTM). BTM can 
 
 `com.d0n9x1n.copilot-relay` starts the relay at login. It starts again after a crash, with a ten-second throttle.
 
+It uses `ProcessType: Interactive`, the highest priority a user agent can request. It has the same CPU and I/O limits as an app. With `Background`, macOS ran the relay at its lowest priority, and a busy Mac could stall it for seconds.
+
 Check it:
 
 ```sh
@@ -200,14 +202,16 @@ Its executable entry point is `~/.local/libexec/Copilot Relay Health Check`, lin
 
 It has two checks:
 
-1. `GET /healthz` on every run, with a two-second timeout. A 200 counts only when the whole response arrived. Verify that the listener belongs to the exact launchd job. A managed process that stops answering is stopped by PID: TERM, then KILL five seconds later if the same process is still there. launchd `KeepAlive` starts the next one. Before each signal, the watchdog re-checks the PID, its start time, and the port owner, so it never signals a replacement.
+1. `GET /healthz` on every run, with a five-second timeout. A 200 counts only when the whole response arrived. Verify that the listener belongs to the exact launchd job. A managed process that fails three runs in a row is stopped by PID: TERM, then KILL five seconds later if the same process is still there. launchd `KeepAlive` starts the next one. Before each signal, the watchdog re-checks the PID, its start time, and the port owner, so it never signals a replacement.
 2. `copilot-relay status --deep --json` every 900 seconds, with a 45-second timeout. This sends a real request through Copilot. While it runs, local checks continue every ten seconds. Every completion, including success, gets a final local check.
 
 A 200 from `/healthz` only means a socket is listening. It does not prove launchd owns it. A foreign or unknown listener is left untouched; the watchdog does not start a competing relay. The deep check also tests auth and upstream access.
 
-With managed defaults on an awake, normally scheduled Mac, recovery of a hung managed relay starts in less than 30 seconds. Native inspections have one-second deadlines. The watchdog does not wait for startup after recovery. Sleep, delayed OS scheduling, a foreign listener, or upstream availability can prevent this timing or readiness; this is not a hard real-time guarantee. Process crashes use launchd's existing ten-second retry throttle.
+A slow relay is not a hung one. A failed run logs `slow: local health 000 (1/3); waiting` and does nothing else. Recovery starts only on the third failed run in a row for the same process, after one more probe also fails. A 200 clears the count. A new process starts a new count. So does a gap of more than 60 seconds between failed runs, such as sleep. A run that cannot finish its checks leaves the count as it is. `COPILOT_RELAY_HEALTH_FAILURES` sets the number of runs; a value that is not a positive whole number means 3.
 
-A managed process that holds port 4142 but fails `/healthz` twice is hung, because `/healthz` is static once the port is open. It is recovered the same way.
+With managed defaults on an awake, normally scheduled Mac, recovery of a hung managed relay starts in about a minute. Native inspections have five-second deadlines. The watchdog does not wait for startup after recovery. Sleep, delayed OS scheduling, a foreign listener, or upstream availability can prevent this timing or readiness; this is not a hard real-time guarantee. Process crashes use launchd's existing ten-second retry throttle.
+
+A managed process that holds port 4142 but keeps failing `/healthz` is hung, because `/healthz` is static once the port is open. It is recovered the same way, after the same three failed runs.
 
 A process that has not opened the port yet is still in upstream preflight. It gets the relay's own preflight budget plus 120 seconds: `upstreamTimeoutSeconds` from `~/.copilot-relay/config.yaml` (900 in the managed config), so 1020 seconds. Then it is recovered. `upstreamTimeoutSeconds: 0` turns this limit off. Process age comes from the `ps` start time, so sleep counts toward it. After 30 seconds of observed unready startup, the watchdog warns once. Its grace does not reset on each retry. A live process's stale last-exit status is not treated as a fresh failure.
 

@@ -13,6 +13,7 @@
   What the agent does once loaded:
     - Runs scripts/launchd/copilot-relay-healthcheck.sh at load and every 15 seconds.
     - Checks local health and ownership before requesting a managed restart.
+      A restart needs three failed runs in a row (COPILOT_RELAY_HEALTH_FAILURES).
       Foreign listeners and live startup are left untouched.
     - Sends one native notification per failure incident.
     - Probes Copilot every 900s and checks local health while the probe runs.
