@@ -142,9 +142,10 @@ preflight_deadline() {
 
 # Stop exactly the inspected generation. launchd KeepAlive starts the next one.
 # Every step re-inspects, so a replacement process is never signalled.
+# Returns 2 when uu took over before any signal was sent.
 stop_generation() {
   local expected="$1" pid="${1%% *}" waited=0
-  in_maintenance && return 0
+  in_maintenance && return 2
   kill -TERM "$pid" 2>/dev/null || return 0
   while [ "$waited" -lt 5 ]; do
     sleep 1
@@ -286,7 +287,7 @@ check_local_health() {
       log "copilot-relay generation changed; leaving the new process untouched"
       return 0
     fi
-    stop_generation "$original"
+    stop_generation "$original" || return 0
     log "copilot-relay ${stuck}: local health ${code:-no_response}; recovery requested"
     notify_failure "Relay ${stuck}. Recovery was requested. Check the health log."
     return 0

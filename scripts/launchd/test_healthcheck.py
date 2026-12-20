@@ -54,6 +54,8 @@ def stub(kind):
         if sys.argv[3] in ('kickstart', 'bootstrap'):
             raise SystemExit(fixture.get('restart_rc', 0))
     elif kind == 'lsof':
+        if fixture.get('marker_at') == 'lsof':
+            touch_marker(root)
         count = sum(json.loads(line)[0] == 'curl' for line in previous)
         code = fixture['health'][min(max(count - 1, 0), len(fixture['health']) - 1)]
         owners = fixture.get('owners', [fixture.get('pid', '12345')] if code == '200' else [])
@@ -68,17 +70,22 @@ def stub(kind):
     elif kind == 'ps':
         signals = [json.loads(line)[1] for line in previous if json.loads(line)[0] == 'kill']
         after = fixture.get('after_term', 'gone')
-        if '-KILL' in signals or (signals and after in ('gone', 'replaced')):
+        if '-KILL' in signals or (signals and after == 'gone'):
             raise SystemExit(1)
         print(fixture['generation'])
     elif kind == 'kill':
-        target = sys.argv[-1]
-        if target != fixture.get('pid', '12345'):
-            raise SystemExit(3)
+        if fixture.get('marker_at') == 'kill':
+            touch_marker(root)
     elif kind == 'osascript':
         raise SystemExit(fixture.get('notification_rc', 0))
     else:
         raise AssertionError(kind)
+
+
+def touch_marker(root):
+    marker = root / 'Library/Caches/copilot-relay-healthcheck.maintenance'
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
 
 
 def killed(previous, fixture):
@@ -410,6 +417,30 @@ kill() {
     def test_replacement_during_grace_is_never_killed(self):
         self.mark_ready()
         self.run_watchdog(health=['000'], after_term='replaced')
+        self.assertEqual(self.kills(), ['-TERM'])
+
+    def test_replacement_check_uses_a_live_new_generation(self):
+        self.mark_ready()
+        self.run_watchdog(health=['000'], after_term='replaced')
+        pids = [call[1] for call in self.calls('ps')]
+        self.assertIn('45678', pids)
+
+    def test_uu_starting_mid_run_stops_recovery_silently(self):
+        self.mark_ready()
+        log = self.run_watchdog(health=['000'], marker_at='lsof')
+        self.assertEqual(self.kills(), [])
+        self.assertEqual(self.calls('osascript'), [])
+        self.assertNotIn('recovery requested', log)
+        self.assertFalse((self.root / 'Library/Caches/copilot-relay-healthcheck.failed').exists())
+
+    def test_uu_starting_mid_run_prevents_bootstrap(self):
+        self.run_watchdog(health=['000'], loaded=False, marker_at='lsof')
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(self.calls('osascript'), [])
+
+    def test_uu_starting_during_grace_prevents_kill(self):
+        self.mark_ready()
+        self.run_watchdog(health=['000'], after_term='same', marker_at='kill')
         self.assertEqual(self.kills(), ['-TERM'])
 
     def test_stalled_200_is_not_healthy(self):
