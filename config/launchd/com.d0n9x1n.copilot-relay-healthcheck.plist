@@ -11,12 +11,12 @@
   ~/Library/LaunchAgents/com.d0n9x1n.copilot-relay-healthcheck.plist.
 
   What the agent does once loaded:
-    - Runs scripts/launchd/copilot-relay-healthcheck.sh at load and every 60 seconds.
-    - Tier 1, every run: GET http://127.0.0.1:4142/healthz. Anything but 200
-      triggers launchctl kickstart -k gui/<uid>/com.d0n9x1n.copilot-relay.
-      /healthz is a static handler in copilot-relay that never contacts
-      Copilot, so 200 proves only that a socket is listening.
-    - Tier 2 probes Copilot every 900s; failures restart only if fresh local liveness also fails.
+    - Runs scripts/launchd/copilot-relay-healthcheck.sh at load and every 15 seconds.
+    - Checks local health and ownership before requesting a managed restart.
+      Foreign listeners and live startup are left untouched.
+    - Sends one native notification per failure incident.
+    - Probes Copilot every 900s and checks local health while the probe runs.
+      Upstream-only failures never restart a locally healthy relay.
     - Tune via COPILOT_RELAY_DEEP_INTERVAL (0 disables the deep tier) and
       COPILOT_RELAY_DEEP_MAX_TIME.
 
@@ -44,7 +44,7 @@
     </dict>
 
     <key>StartInterval</key>
-    <integer>60</integer>
+    <integer>15</integer>
 
     <key>RunAtLoad</key>
     <true/>
@@ -59,6 +59,6 @@
     <string>__HOME__</string>
 
     <key>ProcessType</key>
-    <string>Background</string>
+    <string>Standard</string>
 </dict>
 </plist>

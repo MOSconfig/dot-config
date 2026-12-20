@@ -2288,13 +2288,7 @@ bootstrap_launchd_agent() {
     echo "Starting launchd agent ${label}."
   fi
 
-  launchctl bootout "gui/${uid}/${label}" 2>/dev/null || true
-  for attempt in 1 2 3 4 5; do
-    if ! launchctl print "gui/${uid}/${label}" >/dev/null 2>&1; then
-      break
-    fi
-    sleep 1
-  done
+  bootout_launchd_agent "$uid" "$label" || true
 
   for attempt in 1 2 3 4 5; do
     if log_command launchctl bootstrap "gui/${uid}" "$plist"; then
@@ -2308,6 +2302,18 @@ bootstrap_launchd_agent() {
   [ "$loaded" = "1" ]
 }
 
+# Unload a launchd job. Returns 1 if it is still registered after 5s.
+bootout_launchd_agent() {
+  local uid="$1" label="$2" attempt
+  launchctl bootout "gui/${uid}/${label}" 2>/dev/null || true
+  for attempt in 1 2 3 4 5; do
+    launchctl print "gui/${uid}/${label}" >/dev/null 2>&1 || return 0
+    sleep 1
+  done
+  return 1
+}
+
+# 200 counts only when the whole response arrived.
 copilot_relay_health_ok() {
   local code
   have_cmd curl || return 1
@@ -2316,8 +2322,81 @@ copilot_relay_health_ok() {
     --max-time 3 \
     -w '%{http_code}' \
     http://127.0.0.1:4142/healthz \
-    2>/dev/null || true)"
+    2>/dev/null)" || return 1
   [ "$code" = "200" ]
+}
+
+# True when the launchd-managed relay process is the only listener on 4142.
+copilot_relay_owned_by_launchd() {
+  local pid owners
+  pid="$(launchctl list 2>/dev/null | awk '$3 == "com.d0n9x1n.copilot-relay" { print $1 }')" || pid=""
+  owners="$(lsof -nP -iTCP:4142 -sTCP:LISTEN -t 2>/dev/null | sort -u)" || owners=""
+  [ -n "$pid" ] && [ "$owners" = "$pid" ]
+}
+
+# uu always restarts the relay: stop every instance, managed or manual, then
+# start one launchd-managed relay. The marker pauses the watchdog meanwhile and
+# expires after 120s, so an interrupted run cannot pause it for good.
+restart_copilot_relay() {
+  local uid="$1" plist="$2" item="$3"
+  local label="com.d0n9x1n.copilot-relay" owners="" owner_rc=0 stop_ok=1 ready=0 attempt=1
+  local marker="${HOME}/Library/Caches/copilot-relay-healthcheck.maintenance"
+
+  mkdir -p "${marker%/*}" && : >"$marker"
+  install_item running "$item (restart)"
+  if ! bootout_launchd_agent "$uid" "$label"; then
+    rm -f "$marker"
+    install_item failed "$item (unload)"
+    echo "Warning: could not unload $label; leaving the current relay running."
+    return 0
+  fi
+  if ! log_command copilot-relay stop; then
+    stop_ok=0
+    echo "Warning: could not stop every copilot-relay instance; starting the managed relay anyway."
+  fi
+  owners="$(lsof -nP -iTCP:4142 -sTCP:LISTEN -t 2>/dev/null)" || owner_rc=$?
+  if [ "$owner_rc" -gt 1 ] || [ -n "$owners" ]; then
+    rm -f "$marker"
+    install_item failed "$item (port occupied)"
+    if [ -n "$owners" ]; then
+      echo "Warning: port 4142 is still in use after copilot-relay stop; not starting another relay."
+    else
+      echo "Warning: could not check port 4142; not starting another relay."
+    fi
+    return 0
+  fi
+  if ! bootstrap_launchd_agent "$uid" "$label" "$plist"; then
+    rm -f "$marker"
+    install_item failed "$item"
+    echo "Warning: launchctl bootstrap failed for $label"
+    return 0
+  fi
+
+  install_item checking "$item (health check)"
+  while :; do
+    if copilot_relay_health_ok; then
+      ready=1
+      break
+    fi
+    [ "$attempt" -lt 20 ] || break
+    sleep 1
+    attempt=$((attempt + 1))
+  done
+  rm -f "$marker"
+
+  if [ "$ready" != 1 ]; then
+    install_item failed "$item (health check)"
+    echo "Warning: copilot-relay is not healthy after 20s; the watchdog keeps checking it."
+    echo "If authentication expired, run 'npx copilot-relay auth', then re-run install.sh."
+  elif ! copilot_relay_owned_by_launchd; then
+    install_item failed "$item (port owner)"
+    echo "Warning: the relay on port 4142 is not owned by launchd."
+  elif [ "$stop_ok" != 1 ]; then
+    install_item failed "$item (stop)"
+  else
+    install_item healthy "$item"
+    echo "copilot-relay restarted and healthy at http://127.0.0.1:4142/healthz"
+  fi
 }
 
 install_copilot_relay_healthcheck() {
@@ -2350,12 +2429,8 @@ install_copilot_relay_healthcheck() {
 
   install_item running "$item"
   if bootstrap_launchd_agent "$uid" "$label" "$plist"; then
-    if log_command launchctl kickstart -k "gui/${uid}/${label}"; then
-      install_item loaded "$item"
-    else
-      install_item failed "$item (kickstart)"
-    fi
-    echo "Loaded launchd agent $label (GET /healthz every 60s; logs: ~/Library/Logs/copilot-relay-healthcheck.log)"
+    install_item loaded "$item"
+    echo "Loaded launchd agent $label (GET /healthz every 15s; logs: ~/Library/Logs/copilot-relay-healthcheck.log)"
   else
     install_item failed "$item"
     echo "Warning: launchctl bootstrap failed for $label"
@@ -2369,7 +2444,7 @@ install_copilot_relay() {
   local launchd_src=""
   local launcher_dest=".local/libexec/Copilot Relay"
   local launcher=""
-  local relay_ready=0 attempt=1 item="launchd copilot-relay"
+  local item="launchd copilot-relay"
   install_item checking "$item"
 
   launchd_src="$(manifest_source_for_destination render Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist)"
@@ -2404,33 +2479,7 @@ install_copilot_relay() {
     action_required "copilot-relay is installed but not authenticated."
     action_required "Run 'npx copilot-relay auth', then re-run install.sh to start the launchd agent."
   else
-    if copilot_relay_health_ok; then
-      install_item healthy "$item"
-      echo "copilot-relay /healthz is healthy; leaving the running process untouched."
-    elif install_item running "$item (restart)" && bootstrap_launchd_agent "$uid" "com.d0n9x1n.copilot-relay" "$launchd_dest" " after failed /healthz"; then
-      log_command launchctl kickstart -k "gui/${uid}/com.d0n9x1n.copilot-relay" || true
-      install_item checking "$item (health check)"
-      while [ "$attempt" -le 20 ]; do
-        if copilot_relay_health_ok; then
-          relay_ready=1
-          break
-        fi
-        sleep 1
-        attempt=$((attempt + 1))
-      done
-      if [ "$relay_ready" = "1" ]; then
-        install_item healthy "$item"
-        echo "copilot-relay is healthy at http://127.0.0.1:4142/healthz"
-      else
-        install_item failed "$item (health check)"
-        echo "Warning: copilot-relay launchd agent loaded, but /healthz is not healthy yet"
-        echo "If authentication expired, run 'npx copilot-relay auth', then re-run install.sh."
-      fi
-      echo "Loaded launchd agent com.d0n9x1n.copilot-relay (logs: ~/Library/Logs/copilot-relay.{out,err}.log, ~/.copilot-relay/logs/copilot-relay.log)"
-    else
-      install_item failed "$item"
-      echo "Warning: launchctl bootstrap failed for com.d0n9x1n.copilot-relay"
-    fi
+    restart_copilot_relay "$uid" "$launchd_dest" "$item"
   fi
 }
 
