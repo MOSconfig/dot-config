@@ -80,7 +80,7 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 | `statusLine.refreshInterval` | `2`; seconds, so mermaid-tty's `/btw` item shows while the answer runs. The script takes about 30 ms |
 | `theme` | `custom:apollo`; generated theme assets stay local |
 | `CLAUDE_CODE_TMUX_TRUECOLOR` | `"1"`; skip Claude's tmux 256-color cap |
-| `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`; show image thumbnails in the fullscreen transcript. Claude Code turns them off for third-party providers, and the relay counts as one. Needs Claude Code 2.1.353 or later; older versions show `[Image #1]` as text |
+| `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`; show image thumbnails in the fullscreen transcript. Claude Code turns them off for third-party providers, and the relay counts as one. Needs Claude Code 2.1.346 or later; without it a pasted image shows as `[Image #1]` text |
 | `autoCompactEnabled` | `true` |
 | `autoCompactWindow` | `770000`; retained configured window, not a measured trigger |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | `"100"`; retained percentage override |
