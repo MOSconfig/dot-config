@@ -80,7 +80,7 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 | `statusLine.refreshInterval` | `2`；单位为秒，使 mermaid-tty 的 `/btw` 项在回答期间显示。脚本约需 30 毫秒 |
 | `theme` | `custom:apollo`；生成的主题资源仍保留在本机 |
 | `CLAUDE_CODE_TMUX_TRUECOLOR` | `"1"`；跳过 Claude 的 tmux 256 色限制 |
-| `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`；在全屏对话中显示图片缩略图。Claude Code 对第三方提供方关闭缩略图，relay 也算第三方。需要 Claude Code 2.1.353 或更新版本；旧版本把图片显示为文字 `[Image #1]` |
+| `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`；在全屏对话中显示图片缩略图。Claude Code 对第三方提供方关闭缩略图，relay 也算第三方。需要 Claude Code 2.1.346 或更新版本；没有缩略图时，粘贴的图片显示为文字 `[Image #1]` |
 | `autoCompactEnabled` | `true` |
 | `autoCompactWindow` | `770000`；保留的配置窗口，不是实测触发阈值 |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | `"100"`；保留的百分比覆盖值 |
