@@ -8,10 +8,10 @@
   "which_key": {
     "enabled": false
   },
-  "ui_font_weight": 400.0,
+  "ui_font_weight": 500.0,
   "proxy": "",
   "on_new_window": "empty_tab",
-  "buffer_font_weight": 400.0,
+  "buffer_font_weight": 500.0,
   "tab_size": 4,
   "vim": {
     "use_smartcase_find": true,
@@ -44,7 +44,7 @@
     "trust_all_worktrees": true
   },
   "vim_mode": true,
-  "ui_font_size": 14.0,
+  "ui_font_size": 13.0,
   "buffer_font_size": 13.0,
   "theme": "Apollo Dark"
 }
