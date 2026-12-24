@@ -65,7 +65,7 @@ Important values:
 
 ```yaml
 models:
-  - claude-opus-5.5
+  - claude-opus-5.6
   - gpt-6.3-astra
   - gemini-4-neon
   - mai-code-2.1
@@ -76,13 +76,13 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Opus use Claude Opus 5.5 by default. Fable uses GPT-6.3 Astra, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
+`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Opus use Claude Opus 5.6 by default. Fable uses GPT-6.3 Astra, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
 
 `captureFailures: true` keeps raw failure and indeterminate bodies privately under `~/.copilot-relay/failures`. Success bodies are temporarily written, then deleted without secure erasure. Bodies may contain secrets; never commit them. Set it to `false` to disable these captures, not debug captures.
 
 `youngGenerationMiB: 4` sets the size, in MiB, of each of V8's two young-generation semi-spaces. A smaller size uses less memory for slightly more garbage collection; `0` keeps Node's own size. It is the relay's own default, written by copilot-relay, and takes effect on restart.
 
-`claudeUpstreamApi: auto` is the relay's own default. It sends Claude requests to Copilot's native Messages API (`/v1/messages`) when the model catalog lists it, as it does for Claude Opus 5.5. If the catalog stops listing it, the relay uses the translated route the catalog still lists (`/chat/completions` or `/responses`); with neither, the request fails. `messages` would force the native route, and `chat-completions` would pin the translated Chat route.
+`claudeUpstreamApi: auto` is the relay's own default. It sends Claude requests to Copilot's native Messages API (`/v1/messages`) when the model catalog lists it, as it does for Claude Opus 5.6. If the catalog stops listing it, the relay uses the translated route the catalog still lists (`/chat/completions` or `/responses`); with neither, the request fails. `messages` would force the native route, and `chat-completions` would pin the translated Chat route.
 
 The native route caches better. On 2026-12-18, the same Claude Code work on Claude Opus 5.5 read 88.88% of its prompt tokens from the cache on Messages (92.71% warm), against 85.49% on Chat (89.37% warm). Follow-up calls within a session hit 97–99% on both. The difference is a new session: in another folder, its first call reused 69% on Messages and 0% on Chat. Messages also keeps thinking signed.
 
