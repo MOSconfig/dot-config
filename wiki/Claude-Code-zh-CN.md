@@ -27,28 +27,28 @@ Claude Code 第一次启动时会问是否允许自定义 `dummy` API key。请�
 受管默认值：
 
 ```text
-Claude 端名称： claude-opus-5.5[1m]
-保存的选择：   claude-opus-5.5[1m]
+Claude 端名称： claude-opus-5.6[1m]
+保存的选择：   claude-opus-5.6[1m]
 Opus 保存偏好： high
 启动器 effort： high
 Relay 匹配：    完整模型 ID
-上游模型：      claude-opus-5.5
+上游模型：      claude-opus-5.6
 ```
 
-Claude Code、`claude` 和 `cc` 使用保存的 `model`，默认是 Claude Opus 5.5（`claude-opus-5.5[1m]`）。受管配置不设置 `ANTHROPIC_MODEL`，启动器也不添加模型 flag。`/model` 可以修改保存的选择；`copilot-relay setup` 可能把它重置为选择器第一行。显式的 CLI 模型 flag 或调用方设置的 `ANTHROPIC_MODEL` 仍优先于保存的设置。
+Claude Code、`claude` 和 `cc` 使用保存的 `model`，默认是 Claude Opus 5.6（`claude-opus-5.6[1m]`）。受管配置不设置 `ANTHROPIC_MODEL`，启动器也不添加模型 flag。`/model` 可以修改保存的选择；`copilot-relay setup` 可能把它重置为选择器第一行。显式的 CLI 模型 flag 或调用方设置的 `ANTHROPIC_MODEL` 仍优先于保存的设置。
 
 copilot-relay 0.9.9 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
 
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|
-| 1（设置和预检） | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`；Claude 保存的默认值和 Opus |
+| 1（设置和预检） | `claude-opus-5.6` | Claude Opus 5.6 (1M context) | `claude-opus-5.6[1m]`；Claude 保存的默认值和 Opus |
 | 2 | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`；Fable |
 | 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`；Sonnet |
 | 4 | `mai-code-2.1` | MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]`；Haiku 和 small-fast |
 
 Claude Code 在发送请求前解析别名。Relay 对未列出的 ID 返回 HTTP 400。MAI Code 2.1 标为 **Early Access**。它的 ID 是 `mai-code-2.1`，能否使用取决于账号权限。
 
-`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 Claude Opus 5.5；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: high` 回退值。
+`[1m]` 后缀让 Claude Code 使用一百万 token 的 context 计数；relay 向上游发送不带该后缀的规范 ID。Context 计数不保证保留完整的 1M-token 对话历史；自动压缩还取决于模型和输出预算。Claude 保存的 `modelSettings` effort 为 `high`（包括 Claude Opus 5.6；不设置顶层 `effortLevel`）；启动器传入 `--effort high`，除非 `DOT_CONFIGS_CLAUDE_EFFORT` 或显式的 `--effort` 覆盖它（见[启动器](#启动器)），状态栏回退值使用 `high`，只有请求不带 effort 时，relay 才使用 `thinkEffort: high` 回退值。
 
 修改保存的模型只需编辑 `config/claude/settings.json`。修改 effort 时仍需同步 `config/zsh/claude.zsh` 和 `config/zsh/cc.zsh`；它们的 `--effort` 默认值仍优先于保存的 effort 偏好。Relay 的 `thinkEffort`（`high`）是未指定 effort 的请求的独立回退值。空白的 `webSearchBackend` 使用 `models:` 中第一个兼容的模型。
 
@@ -64,14 +64,14 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | 本机占位符 `dummy` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`；将 Opus 解析为 Claude Opus 5.5 |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.6[1m]`；将 Opus 解析为 Claude Opus 5.6 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`；解析 Fable 别名 |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`；解析 Sonnet 别名 |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2.1[1m]`；解析 Haiku 别名 |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2.1[1m]`；与 Haiku 别名一致 |
-| `model` | `claude-opus-5.5[1m]`；保存的启动默认值，除非显式提供 CLI 或环境变量覆盖 |
+| `model` | `claude-opus-5.6[1m]`；保存的启动默认值，除非显式提供 CLI 或环境变量覆盖 |
 | `modelPicker` | 四个 relay 行；替换内置列表 |
-| `modelSettings.claude-opus-5-5.effortLevel` | `high`；Opus 5.5 保存的 effort 偏好 |
+| `modelSettings.claude-opus-5-6.effortLevel` | `high`；Opus 5.6 保存的 effort 偏好 |
 | `modelSettings.gpt-6.3-astra.effortLevel` | `high`；GPT-6.3 Astra 保存的 effort 偏好 |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`；Sonnet 5 保存的 effort 偏好 |
 | `MODEL_REASONING_EFFORT` | `high`；状态栏回退值，与启动器的受管默认值 `--effort high` 保持一致 |
@@ -101,12 +101,12 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 
 | 行 | 模型 | 说明 |
 |---|---|---|
-| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
+| Claude Opus 5.6 (1M context) | `claude-opus-5.6[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 | MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的选择是 Claude Opus 5.5 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
+`modelPicker.replaceBuiltInOptions` 隐藏内置行，包括 Haiku 和 `opusplan`。Claude Code 还会添加无法隐藏的内置 **Default** 行。保存的选择是 Claude Opus 5.6 行，不是内置 Default 行。没有任何行设置 `behavesAs`。
 
 Relay 会把自己写入的每条说明记录到 `COPILOT_RELAY_MANAGED_DESCRIPTIONS`。之后再运行 `setup` 会刷新带标记的行，保留你改过的说明。这只改变选择器，不是硬性禁止。没有设置 `availableModels`。`modelPicker` 需要 Claude Code 2.1.242 或更高版本。
 

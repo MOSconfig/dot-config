@@ -15,7 +15,7 @@ copilotBaseUrl: https://api.githubcopilot.com
 # Clients must request a listed ID. Unlisted IDs return HTTP 400.
 # copilot-relay setup writes the matching Claude picker rows.
 models:
-  - claude-opus-5.5
+  - claude-opus-5.6
   - gpt-6.3-astra
   - gemini-4-neon
   - mai-code-2.1

@@ -42,7 +42,7 @@ Keep the same two-line shape (a padding row, then two lines), palette, and per-d
 
 Keep these model routes:
 
-- Keep `claude-opus-5.5[1m]` first in the picker, as the saved default and Opus.
+- Keep `claude-opus-5.6[1m]` first in the picker, as the saved default and Opus.
 - Map Fable to `gpt-6.3-astra[1m]`, Sonnet to `gemini-4-neon[1m]`, and Haiku and small-fast to `mai-code-2.1[1m]` (MAI Code 2.1).
 
 The relay list must match the picker order without the `[1m]` suffix.

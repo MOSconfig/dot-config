@@ -3,7 +3,7 @@
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
     "ANTHROPIC_AUTH_TOKEN": "dummy",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.5[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.6[1m]",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.3-astra[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "gemini-4-neon[1m]",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "mai-code-2.1[1m]",
@@ -17,18 +17,18 @@
     "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
     "CLAUDE_CODE_IMAGE_THUMBNAILS": "1",
     "MERMAID_TTY_BTW_STATUS": "file",
-    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "8e9c526459900f794e8ed16734f81d3c785a9ce5d2daa47cb22a59d595dae5c1 4f47cb26480c250dde5c219c62f00fa55680e7f1cbc9009967f7446944f17c64 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 01388c1d496fa3cf65e5363318ff65749b724e74475d54e4672de6d229be5c16"
+    "COPILOT_RELAY_MANAGED_DESCRIPTIONS": "8377d5b1eb2ba6b14aef370c525886f2c43bd70f7bd775f1bd0f993b9344d26c 4f47cb26480c250dde5c219c62f00fa55680e7f1cbc9009967f7446944f17c64 d3cd6c565a3c7aeef5de04672b493c9370b22498f858dcdd6b57857ff6e2e877 01388c1d496fa3cf65e5363318ff65749b724e74475d54e4672de6d229be5c16"
   },
   "permissions": {
     "allow": [],
     "defaultMode": "auto"
   },
-  "model": "claude-opus-5.5[1m]",
+  "model": "claude-opus-5.6[1m]",
   "modelPicker": {
     "options": [
       {
-        "model": "claude-opus-5.5[1m]",
-        "label": "Claude Opus 5.5 (1M context)",
+        "model": "claude-opus-5.6[1m]",
+        "label": "Claude Opus 5.6 (1M context)",
         "description": "Via Copilot Relay · $4 input / $20 output per 1M tokens"
       },
       {
@@ -148,7 +148,7 @@
     "claude-sonnet-5": {
       "effortLevel": "high"
     },
-    "claude-opus-5-5": {
+    "claude-opus-5-6": {
       "effortLevel": "high"
     },
     "gpt-6.3-astra": {

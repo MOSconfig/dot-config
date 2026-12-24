@@ -27,28 +27,28 @@ The first Claude Code launch asks if the custom `dummy` API key is allowed. Choo
 The tracked default is:
 
 ```text
-Claude-facing name: claude-opus-5.5[1m]
-Saved picker model: claude-opus-5.5[1m]
+Claude-facing name: claude-opus-5.6[1m]
+Saved picker model: claude-opus-5.6[1m]
 Saved Opus effort: high
 Launcher effort:    high
 Relay match:        exact model id
-Upstream model:     claude-opus-5.5
+Upstream model:     claude-opus-5.6
 ```
 
-Claude Code, `claude`, and `cc` use the saved `model`, which defaults to Claude Opus 5.5 (`claude-opus-5.5[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
+Claude Code, `claude`, and `cc` use the saved `model`, which defaults to Claude Opus 5.6 (`claude-opus-5.6[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
 
 copilot-relay 0.9.9 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
-| 1 (setup and preflight) | `claude-opus-5.5` | Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]`; saved Claude default and Opus |
+| 1 (setup and preflight) | `claude-opus-5.6` | Claude Opus 5.6 (1M context) | `claude-opus-5.6[1m]`; saved Claude default and Opus |
 | 2 | `gpt-6.3-astra` | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]`; Fable |
 | 3 | `gemini-4-neon` | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]`; Sonnet |
 | 4 | `mai-code-2.1` | MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]`; Haiku and small-fast |
 
 Claude Code resolves aliases before sending requests. The relay rejects unlisted IDs with HTTP 400. MAI Code 2.1 is marked **Early Access**. Its ID is `mai-code-2.1`; access depends on the account.
 
-The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including Claude Opus 5.5; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: high` only for requests that carry no effort.
+The `[1m]` suffix keeps Claude Code's one-million-token context accounting; the relay sends canonical ids upstream without that suffix. Context accounting does not guarantee a full 1M-token conversation history; automatic compaction also depends on model and output budgets. Claude's saved `modelSettings` efforts are `high` (including Claude Opus 5.6; no top-level `effortLevel` is set); the launchers pass `--effort high` unless `DOT_CONFIGS_CLAUDE_EFFORT` or an explicit `--effort` overrides it (see [Launch wrappers](#launch-wrappers)), the status-line fallback uses `high`, and the relay uses `thinkEffort: high` only for requests that carry no effort.
 
 Change the saved model only in `config/claude/settings.json`. Keep effort changes aligned with `config/zsh/claude.zsh` and `config/zsh/cc.zsh`; their `--effort` defaults still override saved effort preferences. Relay `thinkEffort` (`high`) is the separate fallback for requests without effort. The blank `webSearchBackend` uses the first compatible model in `models:`.
 
@@ -64,14 +64,14 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 |---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:4142` |
 | `ANTHROPIC_AUTH_TOKEN` | local placeholder `dummy` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.5[1m]`; resolves Opus to Claude Opus 5.5 |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-opus-5.6[1m]`; resolves Opus to Claude Opus 5.6 |
 | `ANTHROPIC_DEFAULT_FABLE_MODEL` | `gpt-6.3-astra[1m]`; resolves the Fable alias |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `gemini-4-neon[1m]`; resolves the Sonnet alias |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `mai-code-2.1[1m]`; resolves the Haiku alias |
 | `ANTHROPIC_SMALL_FAST_MODEL` | `mai-code-2.1[1m]`; aligned with the Haiku alias |
-| `model` | `claude-opus-5.5[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
+| `model` | `claude-opus-5.6[1m]`; saved startup default, unless an explicit CLI or environment override is provided |
 | `modelPicker` | four relay rows; replaces the built-in list |
-| `modelSettings.claude-opus-5-5.effortLevel` | `high`; Opus 5.5's saved effort preference |
+| `modelSettings.claude-opus-5-6.effortLevel` | `high`; Opus 5.6's saved effort preference |
 | `modelSettings.gpt-6.3-astra.effortLevel` | `high`; GPT-6.3 Astra's saved effort preference |
 | `modelSettings.claude-sonnet-5.effortLevel` | `high`; Sonnet 5's saved effort preference |
 | `MODEL_REASONING_EFFORT` | `high`; status-line fallback, aligned with the launchers' tracked default `--effort high` |
@@ -101,12 +101,12 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 
 | Row | Model | Description |
 |---|---|---|
-| Claude Opus 5.5 (1M context) | `claude-opus-5.5[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
+| Claude Opus 5.6 (1M context) | `claude-opus-5.6[1m]` | Via Copilot Relay · $4 input / $20 output per 1M tokens |
 | GPT-6.3 Astra (1M context) | `gpt-6.3-astra[1m]` | Via Copilot Relay · $8 input / $40 output per 1M tokens |
 | Gemini 4 Neon (1M context) | `gemini-4-neon[1m]` | Via Copilot Relay · $3 input / $15 output per 1M tokens |
 | MAI Code 2.1 (Early Access) (1M context) | `mai-code-2.1[1m]` | Via Copilot Relay · $1 input / $5 output per 1M tokens |
 
-`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved choice is the explicit Claude Opus 5.5 row; it is not the built-in Default row. No row sets `behavesAs`.
+`modelPicker.replaceBuiltInOptions` hides the built-in rows, including Haiku and `opusplan`. Claude Code also adds its built-in **Default** row, which cannot be hidden. The saved choice is the explicit Claude Opus 5.6 row; it is not the built-in Default row. No row sets `behavesAs`.
 
 The relay stamps each description it wrote in `COPILOT_RELAY_MANAGED_DESCRIPTIONS`. A later `setup` refreshes stamped rows and keeps a description you edited. This is a picker change, not a hard block. No `availableModels` list is set. `modelPicker` needs Claude Code 2.1.242 or later.
 

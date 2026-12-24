@@ -65,7 +65,7 @@ http://127.0.0.1:4142
 
 ```yaml
 models:
-  - claude-opus-5.5
+  - claude-opus-5.6
   - gpt-6.3-astra
   - gemini-4-neon
   - mai-code-2.1
@@ -76,13 +76,13 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` 是 copilot-relay 0.9.9 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Opus 默认使用 Claude Opus 5.5。Fable 使用 GPT-6.3 Astra，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
+`models:` 是 copilot-relay 0.9.9 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Opus 默认使用 Claude Opus 5.6。Fable 使用 GPT-6.3 Astra，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
 
 `captureFailures: true` 将失败和结果未定的原始正文私下保存在 `~/.copilot-relay/failures`。成功正文也会临时写入，然后删除，不做安全擦除。正文可能含有秘密，切勿提交。设为 `false` 可停用这些捕获，但不会停用 debug 捕获。
 
 `youngGenerationMiB: 4` 设置 V8 两个新生代半空间各自的大小（MiB）。值越小，内存占用越少，垃圾回收略多；`0` 保留 Node 自己的大小。这是 relay 自己的默认值，由 copilot-relay 写入，重启后生效。
 
-`claudeUpstreamApi: auto` 是 relay 自带的默认值。模型目录列出 Copilot 原生 Messages API（`/v1/messages`）时，Claude 请求走这条路由；Claude Opus 5.5 目前就是这样。如果目录不再列出它，relay 改用目录仍列出的转换路由（`/chat/completions` 或 `/responses`）；两者都没有时，请求失败。`messages` 会固定使用原生路由，`chat-completions` 会固定使用转换后的 Chat 路由。
+`claudeUpstreamApi: auto` 是 relay 自带的默认值。模型目录列出 Copilot 原生 Messages API（`/v1/messages`）时，Claude 请求走这条路由；Claude Opus 5.6 目前就是这样。如果目录不再列出它，relay 改用目录仍列出的转换路由（`/chat/completions` 或 `/responses`）；两者都没有时，请求失败。`messages` 会固定使用原生路由，`chat-completions` 会固定使用转换后的 Chat 路由。
 
 原生路由的缓存效果更好。2026-12-18，同一组 Claude Code 工作在 Claude Opus 5.5 上：Messages 有 88.88% 的提示 token 来自缓存（warm 为 92.71%），Chat 为 85.49%（warm 为 89.37%）。同一会话内的后续调用，两条路由都命中 97–99%。差别在于新会话：在另一个文件夹中，它的第一次调用在 Messages 上复用了 69%，在 Chat 上为 0%。Messages 还会保留思考内容的签名。
 
