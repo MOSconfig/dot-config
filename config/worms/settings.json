@@ -5,6 +5,7 @@
 // Run "open default settings" from the command palette
 // (cmd-shift-p) to see every default.
 {
+  "buffer_line_height": "comfortable",
   "which_key": {
     "enabled": false
   },
