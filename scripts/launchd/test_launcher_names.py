@@ -99,12 +99,13 @@ class ScopedInstallerTests(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, dest)
         (self.home / '.copilot-relay').mkdir()
-        (self.home / '.copilot-relay/github_token').touch()
+        (self.home / '.copilot-relay/github_token').write_text('token\n')
         self.events = self.home / 'events.jsonl'
         self.env = {key: value for key, value in os.environ.items() if key != 'BASH_ENV'}
         self.env.update(HOME=str(self.home), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
                         TEST_PYTHON=sys.executable, MISSING_CLI='0', SKIP_NPM_GLOBALS='0',
-                        BACKGROUND='1', START_RC='0', RESTART_RC='0', STOP_RC='0', STUCK_JOB='')
+                        BACKGROUND='1', START_RC='0', RESTART_RC='0', STOP_RC='0', STATUS_RC='0',
+                        STUCK_JOB='')
         self.jobs = self.home / 'jobs'
         self.jobs.mkdir()
 
@@ -128,6 +129,7 @@ launchctl() {
     esac
 }
 sleep() { record sleep "$@"; }
+run_with_deadline() { record deadline "$@"; shift; "$@"; }
 npm() { record forbidden npm "$@"; return 99; }
 curl() { record forbidden curl "$@"; return 99; }
 copilot-relay() {
@@ -137,6 +139,7 @@ copilot-relay() {
     record copilot-relay "$@"
     case "$*" in
         stop) return "$STOP_RC" ;;
+        status) return "$STATUS_RC" ;;
         restart)
             # Without its job a real restart would run in the foreground and never return.
             [ -f "$HOME/jobs/copilot-relay-background" ] || { record forbidden restart; return 99; }
@@ -220,7 +223,7 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         self.assertTrue(ok)
         self.assertEqual([call[1] for call in self.calls('launchctl') if call[0] == 'bootout'],
                          [f'gui/501/{label}' for label in OLD_JOBS])
-        self.assertEqual(self.calls('copilot-relay'), [['stop'], ['start', '--background']])
+        self.assertEqual(self.calls('copilot-relay'), [['stop'], ['start', '--background'], ['status']])
         self.assertEqual(self.old_leftovers(), [])
         self.assertEqual([path.name for path in self.jobs.iterdir()], [NEW_JOB])
 
@@ -228,7 +231,7 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         self.assertTrue(self.install()[0])
         self.events.unlink()
         self.assertTrue(self.install()[0])
-        self.assertEqual(self.calls('copilot-relay'), [['restart']])
+        self.assertEqual(self.calls('copilot-relay'), [['restart'], ['status']])
 
     def test_relay_keeps_files_it_did_not_write(self):
         libexec = self.home / '.local/libexec'
@@ -237,9 +240,12 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         agents.mkdir(parents=True)
         (libexec / 'Copilot Relay').write_text('mine')
         (agents / 'org.example.plist').write_text('mine')
+        cache = self.home / 'Library/Caches/copilot-relay-healthcheck.mine'
+        cache.mkdir(parents=True)
         self.assertTrue(self.install()[0])
         self.assertEqual((libexec / 'Copilot Relay').read_text(), 'mine')
         self.assertTrue((agents / 'org.example.plist').exists())
+        self.assertTrue(cache.exists())
 
     def test_relay_old_job_that_stays_loaded_fails_without_a_start(self):
         for label in OLD_JOBS:
@@ -277,21 +283,58 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         # start --background itself refuses while the port is in use.
         self.env['STOP_RC'] = '1'
         self.assertTrue(self.install()[0])
-        self.assertEqual(self.calls('copilot-relay'), [['stop'], ['start', '--background']])
+        self.assertEqual(self.calls('copilot-relay'), [['stop'], ['start', '--background'], ['status']])
+
+    def test_relay_that_does_not_answer_after_a_start_fails(self):
+        # start --background returns 0 without a check when its job already runs.
+        self.env['STATUS_RC'] = '2'
+        for loaded in (False, True):
+            with self.subTest(loaded=loaded):
+                ok, result = self.install()
+                self.assertFalse(ok)
+                self.assertIn('does not answer', result.stdout)
+
+    def test_relay_commands_have_a_deadline(self):
+        self.assertTrue(self.install()[0])
+        self.assertTrue(self.install()[0])
+        self.assertEqual([call[1:] for call in self.calls('deadline')],
+                         [['copilot-relay', 'stop'], ['copilot-relay', 'start', '--background'],
+                          ['copilot-relay', 'restart']])
+
+    def test_deadline_ends_a_command_that_stays_in_the_foreground(self):
+        script = 'DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$1/install.sh"; shift; run_with_deadline "$@"'
+        for command, expected in ((['1', '/bin/sleep', '30'], 142), (['9', '/bin/sh', '-c', 'exit 3'], 3)):
+            result = subprocess.run(['/bin/bash', '-c', script, 'test', str(self.repo), *command],
+                                    env=self.env, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, expected)
+
+    def test_relay_cleanup_that_cannot_delete_fails(self):
+        self.add_old_jobs()
+        agents = self.home / 'Library/LaunchAgents'
+        agents.chmod(0o500)
+        self.addCleanup(agents.chmod, 0o700)
+        ok, _ = self.install()
+        self.assertFalse(ok)
+        self.assertEqual(self.calls('copilot-relay'), [])
 
     def test_relay_missing_cli_fails_unless_npm_was_skipped(self):
         self.env['MISSING_CLI'] = '1'
+        self.add_old_jobs()
         for skip, expected in (('0', False), ('1', True)):
             with self.subTest(skip=skip):
                 self.env['SKIP_NPM_GLOBALS'] = skip
                 ok, result = self.install()
                 self.assertEqual(ok, expected)
                 self.assertIn('not on PATH', result.stdout)
-                self.assertEqual(self.calls('launchctl'), [])
+                self.assertEqual(self.old_leftovers(), [])
+                self.assertEqual(list(self.jobs.iterdir()), [])
 
     def test_relay_missing_auth_fails_and_never_starts_a_sign_in(self):
         self.add_old_jobs()
-        (self.home / '.copilot-relay/github_token').unlink()
+        token = self.home / '.copilot-relay/github_token'
+        token.write_text(' \n')
+        self.assertFalse(self.install()[0])
+        token.unlink()
         ok, result = self.install()
         self.assertFalse(ok)
         self.assertEqual(self.calls('copilot-relay'), [])

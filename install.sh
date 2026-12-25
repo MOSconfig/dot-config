@@ -2317,19 +2317,26 @@ bootout_launchd_agent() {
 # its own job, which refuses to start beside them. The watchdog goes first: it
 # would load the relay job again.
 remove_old_copilot_relay_jobs() {
-  local uid="$1" label name
+  local uid="$1" label name state="${HOME}/Library/Caches/copilot-relay-healthcheck"
   for label in com.d0n9x1n.copilot-relay-healthcheck com.d0n9x1n.copilot-relay; do
     if ! bootout_launchd_agent "$uid" "$label"; then
-      echo "Warning: could not unload $label; copilot-relay was not changed. Run install.sh again."
+      echo "Warning: could not unload $label; the old relay may still run. Run install.sh again."
       return 1
     fi
-    rm -f "${HOME}/Library/LaunchAgents/${label}.plist"
+    rm -f "${HOME}/Library/LaunchAgents/${label}.plist" || return 1
   done
   for name in "Copilot Relay" "Copilot Relay Health Check"; do
-    remove_repo_symlink "${HOME}/.local/libexec/${name}" "${repo_root}/scripts/launchd/${name}" "$name"
+    remove_repo_symlink "${HOME}/.local/libexec/${name}" "${repo_root}/scripts/launchd/${name}" "$name" || return 1
   done
-  rm -f "${HOME}"/Library/Logs/copilot-relay.{out,err}.log "${HOME}"/Library/Logs/copilot-relay-healthcheck{,.out,.err}.log
-  rm -rf "${HOME}"/Library/Caches/copilot-relay-healthcheck.*
+  rm -f "${HOME}"/Library/Logs/copilot-relay.{out,err}.log "${HOME}"/Library/Logs/copilot-relay-healthcheck{,.out,.err}.log || return 1
+  rm -f "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
+  if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi
+}
+
+# Run a command and end it with SIGALRM after this many seconds. macOS has no
+# timeout command.
+run_with_deadline() {
+  /usr/bin/perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
 }
 
 # Run the relay with its own background job. Returns 0 only when the relay
@@ -2339,6 +2346,11 @@ install_copilot_relay() {
   install_item checking "$item"
 
   if ! have_cmd copilot-relay; then
+    # Without the CLI the old jobs cannot run a relay either.
+    if ! remove_old_copilot_relay_jobs "$uid"; then
+      install_item failed "$item (old jobs)"
+      return 1
+    fi
     if [ "${SKIP_NPM_GLOBALS:-0}" = "1" ]; then
       install_item skipped "$item (CLI unavailable)"
       echo "Skipping $item: SKIP_NPM_GLOBALS=1 and copilot-relay is not on PATH."
@@ -2349,7 +2361,8 @@ install_copilot_relay() {
     return 1
   fi
 
-  # An older relay ignores the flag and would run in the foreground for good.
+  # An older relay ignores the flag and would run in the foreground for good. Its
+  # old jobs stay, because they are the only way it can run.
   help="$(copilot-relay start --help 2>&1)" || help=""
   case "$help" in
     *--background*) ;;
@@ -2361,28 +2374,33 @@ install_copilot_relay() {
   esac
 
   if ! remove_old_copilot_relay_jobs "$uid"; then
-    install_item failed "$item (unload)"
+    install_item failed "$item (old jobs)"
     return 1
   fi
 
   # Without a token the relay would start a sign-in here.
-  if [ ! -f "${HOME}/.copilot-relay/github_token" ]; then
+  if ! grep -q '[^[:space:]]' "${HOME}/.copilot-relay/github_token" 2>/dev/null; then
     install_item failed "$item (not authenticated)"
     action_required "copilot-relay is installed but not authenticated."
     action_required "Run 'copilot-relay auth', then run install.sh again to start it."
     return 1
   fi
 
-  # Both commands return 0 only after the relay reached Copilot and answers.
-  # restart keeps the job when that fails, so the system tries again; without a
-  # loaded job it would run in the foreground.
+  # start and restart wait until the relay reached Copilot. When it does not,
+  # restart keeps the job, so the system tries again. Without a loaded job restart
+  # runs in the foreground; the deadline ends that if the job goes away just now.
   install_item running "$item"
   if launchctl print "gui/${uid}/copilot-relay-background" >/dev/null 2>&1; then
-    log_command copilot-relay restart || { install_item failed "$item"; echo "Warning: copilot-relay did not start; see copilot-relay status."; return 1; }
+    log_command run_with_deadline 240 copilot-relay restart || { install_item failed "$item"; echo "Warning: copilot-relay did not start; see copilot-relay status."; return 1; }
   else
     # Ends a relay that someone started by hand and that holds the port.
-    log_command copilot-relay stop || true
-    log_command copilot-relay start --background || { install_item failed "$item"; echo "Warning: copilot-relay did not start; run install.sh again."; return 1; }
+    log_command run_with_deadline 240 copilot-relay stop || true
+    log_command run_with_deadline 240 copilot-relay start --background || { install_item failed "$item"; echo "Warning: copilot-relay did not start; run install.sh again."; return 1; }
+  fi
+  if ! copilot-relay status >/dev/null 2>&1; then
+    install_item failed "$item (health check)"
+    echo "Warning: copilot-relay runs but does not answer; see copilot-relay status."
+    return 1
   fi
   install_item healthy "$item"
 }

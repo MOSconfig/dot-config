@@ -229,7 +229,7 @@ echo 'ok: managed links, Firefox branches, and private MCP merges'
   have_cmd() { if [ "$1" = copilot-relay ]; then declare -F copilot-relay >/dev/null; else command -v "$1" >/dev/null 2>&1; fi; }
   relay='copilot-relay background job'; loaded=1
   launchctl() { case "$1/$2" in print/*background) return "$loaded" ;; print/*) return 1 ;; bootstrap/*) return "${bootstrap_rc:-0}" ;; esac; }
-  sleep() { :; }
+  sleep() { :; }; run_with_deadline() { shift; "$@"; }
   ! install_copilot_relay 501 >"$out" 2>"$err" || fail 'missing relay reported success'; item failed "$relay (CLI unavailable)"
   SKIP_NPM_GLOBALS=1 install_copilot_relay 501 >"$out" 2>"$err" || fail 'skipped relay reported failure'; item skipped "$relay (CLI unavailable)"
   copilot-relay() { :; }

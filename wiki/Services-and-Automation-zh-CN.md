@@ -167,9 +167,9 @@ copilot-relay start --background
 2. 移除本仓库以前使用的 relay 任务和健康检查，以及它们的文件和日志。
 3. 后台任务已加载时，运行 `copilot-relay restart`。否则先运行 `copilot-relay stop`，结束你手动启动的 relay，再运行 `copilot-relay start --background`。
 
-这两条命令只在 relay 已连上 Copilot 并在端口上应答后才成功返回。它们失败时，其他安装步骤仍会运行，但安装以错误结束。因此 `uu: done` 表示 relay 正常工作。relay 未登录或版本低于 1.0.0 时，安装同样以错误结束。唯一的例外是在没有 copilot-relay 的机器上使用 `SKIP_NPM_GLOBALS=1`。
+这两条命令会等到 relay 连上 Copilot。安装器给每条命令四分钟，然后检查 `copilot-relay status`。其中任何一项失败时，其他安装步骤仍会运行，但安装以错误结束。因此 `uu: done` 表示 relay 正常工作。relay 未登录或版本低于 1.0.0 时，安装同样以错误结束。版本过低时会保留旧任务，因为它们仍在运行那个 relay。唯一的例外是在没有 copilot-relay 的机器上使用 `SKIP_NPM_GLOBALS=1`。
 
-如果首次启动失败，copilot-relay 会再次移除该任务。解决它打印的原因，然后重新运行 `uu`。如果重启失败，任务会保留，并每分钟重试一次。
+如果首次启动失败，copilot-relay 会再次移除该任务。解决它打印的原因，然后重新运行 `uu`。如果重启后的 relay 无法连上 Copilot，任务会保留，并每分钟重试一次。如果此时 `copilot-relay status` 没有显示登录任务（login job），请再次运行 `uu`。
 
 正在运行但不应答的 relay 不会自动重启，也没有失败通知。用 `copilot-relay status` 检查，然后运行 `copilot-relay restart`。
 
