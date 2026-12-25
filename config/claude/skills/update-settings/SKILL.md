@@ -143,7 +143,7 @@ ls -l ~/.local/bin/tmux-store ~/.local/lib/tmux-store/store.py \
   ~/.local/lib/mux/workspace.py ~/.config/tmux-apollo-theme/apollo.tmux
 zsh -ic 'type tt tr tl td th ts rr rd rl rh rs cc gg'
 grep -Fq 'term_program = "SonicTerm"' ~/.sonicterm/sonicterm.toml
-launchctl print "gui/$(id -u)/com.d0n9x1n.copilot-relay"
+copilot-relay status
 ```
 
 Claude settings need a new Claude Code session. Installation never reloads or stops live tmux or RMUX servers. New servers read the installed config. Reload an existing server only when explicitly requested; see the engine's Wiki page. Do not use `ts` or `rs` to apply config. SonicTerm and copilot-relay can reload their config.

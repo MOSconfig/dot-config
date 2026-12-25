@@ -65,7 +65,7 @@ merge_shared_mcp	temp-only	rm -f "$tmp_mcp"
 migrate_managed_link	journaled	rm -f "$dest"
 remove_backups_of	journaled	rm -rf -- "$backup" || status=1
 remove_legacy_claude_subagent_hook	journaled	rmdir "$hooks_dir" 2>/dev/null || true
-remove_repo_symlink	journaled	rm -f "$path"
+remove_repo_symlink	journaled	rm -f "$path" || return 1
 render_launchd_template	journaled	"$template" >"$dest"
 setup_logging	package	done | tee -a "$install_log") 2>&1
 herdr_tui_generate	temp-only	} >"$out" || return 1
@@ -80,5 +80,7 @@ herdr_tui_install	temp-only	rm -f "$snap"; echo "Warning: Herdr TUI: could not r
 herdr_tui_install	temp-only	rm -f "$tmp" "$snap"
 herdr_tui_install	temp-only	tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
 herdr_tui_install	journaled	if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-restart_copilot_relay	package	mkdir -p "${marker%/*}" && : >"$marker"
-restart_copilot_relay	package	rm -f "$marker"
+remove_old_copilot_relay_jobs	package	rm -f "${HOME}/Library/Logs/${name}".{out,err}.log || return 1
+remove_old_copilot_relay_jobs	package	rm -f "${HOME}/Library/Logs/${name}.log" "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
+remove_old_copilot_relay_jobs	package	if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi
+remove_old_copilot_relay_jobs	journaled	rm -f "$plist" || return 1

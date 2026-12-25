@@ -275,7 +275,7 @@ Deep relay 检查退出码为 2 时，一般需要重新登录，不是重启。
 ## 检查
 
 ```sh
-launchctl print "gui/$(id -u)/com.d0n9x1n.copilot-relay" | grep state
+copilot-relay status
 curl -fsS http://127.0.0.1:4142/healthz
 scripts/check.sh instructions
 scripts/check.sh all

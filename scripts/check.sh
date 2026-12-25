@@ -19,9 +19,7 @@ run_bash_syntax() {
     echo "bash -n $file"
     bash -n "$file" || fail=1
   done < <(git ls-files '*.sh' | sort -u)
-  for file in "scripts/launchd/Copilot Relay" "scripts/launchd/Copilot Relay Health Check" "scripts/launchd/Weekly npm Cache Cleanup"; do
-    bash -n "$file" || fail=1
-  done
+  bash -n "scripts/launchd/Weekly npm Cache Cleanup" || fail=1
   [ "$fail" -eq 0 ]
 }
 
@@ -249,7 +247,7 @@ run_shellcheck() {
     shellcheck -S error -e SC1090 -e SC1091 -e SC2155 -e SC2148 "$file" || return 1
   done || return 1
   shellcheck -S error scripts/rmux/rmux-store scripts/tmux/tmux-store
-  shellcheck -S error "scripts/launchd/Copilot Relay" "scripts/launchd/Copilot Relay Health Check" "scripts/launchd/Weekly npm Cache Cleanup"
+  shellcheck -S error "scripts/launchd/Weekly npm Cache Cleanup"
 }
 
 run_zsh_syntax() {
@@ -1311,7 +1309,7 @@ TSV
 
 run_launchd_template_smoke() {
   (
-    local test_root original_repo template rendered file fake_bin capture
+    local test_root original_repo template rendered file
     DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
     test_root="$(mktemp -d)"
     trap 'rm -rf "$test_root"' EXIT
@@ -1354,27 +1352,8 @@ PLIST
         plutil -lint "$rendered" >/dev/null
       fi
     done
-    grep -Fq "$original_repo/scripts/launchd/copilot-relay-healthcheck.sh" \
-      "$test_root/com.d0n9x1n.copilot-relay-healthcheck.plist"
     grep -Fq "$original_repo/scripts/launchd/clean-npm-caches.sh" \
       "$test_root/com.d0n9x1n.npm-cache-clean.plist"
-
-    fake_bin="$test_root/bin"
-    capture="$test_root/launchctl"
-    mkdir -p "$fake_bin"
-    cat >"$fake_bin/launchctl" <<'SH'
-#!/bin/sh
-printf '%s\n' "$*" >>"$LAUNCHCTL_CAPTURE"
-[ "$1" = "print" ]
-SH
-    chmod +x "$fake_bin/launchctl"
-    HOME="$test_root/missing-relay-home"
-    mkdir -p "$HOME"
-    PATH="$fake_bin:/usr/bin:/bin" LAUNCHCTL_CAPTURE="$capture" \
-      install_copilot_relay_healthcheck 501 >/dev/null
-    grep -Fq 'bootout gui/501/com.d0n9x1n.copilot-relay-healthcheck' "$capture"
-    grep -Fq "$original_repo/scripts/launchd/copilot-relay-healthcheck.sh" \
-      "$HOME/Library/LaunchAgents/com.d0n9x1n.copilot-relay-healthcheck.plist"
   )
 
   echo "launchd templates render valid paths"
@@ -5759,7 +5738,6 @@ run_smoke() {
   run_manifest_smoke
   run_install_backup_smoke
   run_launchd_template_smoke
-  python3 -B scripts/launchd/test_healthcheck.py
   python3 -B scripts/launchd/test_launcher_names.py
   python3 -B scripts/launchd/test_vendor_names.py
   run_subagent_smoke

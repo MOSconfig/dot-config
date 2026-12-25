@@ -2239,7 +2239,7 @@ remove_repo_symlink() {
   if [ -L "$path" ]; then
     target="$(readlink "$path")"
     if [ "$target" = "$former_target" ]; then
-      rm -f "$path"
+      rm -f "$path" || return 1
       echo "Migration: removed retired ${label} symlink."
     fi
   fi
@@ -2313,174 +2313,105 @@ bootout_launchd_agent() {
   return 1
 }
 
-# 200 counts only when the whole response arrived.
-copilot_relay_health_ok() {
-  local code
-  have_cmd curl || return 1
-  code="$(curl -sS -o /dev/null \
-    --connect-timeout 1 \
-    --max-time 3 \
-    -w '%{http_code}' \
-    http://127.0.0.1:4142/healthz \
-    2>/dev/null)" || return 1
-  [ "$code" = "200" ]
-}
-
-# True when the launchd-managed relay process is the only listener on 4142.
-copilot_relay_owned_by_launchd() {
-  local pid owners
-  pid="$(launchctl list 2>/dev/null | awk '$3 == "com.d0n9x1n.copilot-relay" { print $1 }')" || pid=""
-  owners="$(lsof -nP -iTCP:4142 -sTCP:LISTEN -t 2>/dev/null | sort -u)" || owners=""
-  [ -n "$pid" ] && [ "$owners" = "$pid" ]
-}
-
-# uu always restarts the relay: stop every instance, managed or manual, then
-# start one launchd-managed relay. The marker pauses the watchdog meanwhile and
-# expires after 120s, so an interrupted run cannot pause it for good.
-restart_copilot_relay() {
-  local uid="$1" plist="$2" item="$3"
-  local label="com.d0n9x1n.copilot-relay" owners="" owner_rc=0 stop_ok=1 ready=0 attempt=1
-  local marker="${HOME}/Library/Caches/copilot-relay-healthcheck.maintenance"
-
-  mkdir -p "${marker%/*}" && : >"$marker"
-  install_item running "$item (restart)"
-  if ! bootout_launchd_agent "$uid" "$label"; then
-    rm -f "$marker"
-    install_item failed "$item (unload)"
-    echo "Warning: could not unload $label; leaving the current relay running."
-    return 0
-  fi
-  if ! log_command copilot-relay stop; then
-    stop_ok=0
-    echo "Warning: could not stop every copilot-relay instance; starting the managed relay anyway."
-  fi
-  owners="$(lsof -nP -iTCP:4142 -sTCP:LISTEN -t 2>/dev/null)" || owner_rc=$?
-  if [ "$owner_rc" -gt 1 ] || [ -n "$owners" ]; then
-    rm -f "$marker"
-    install_item failed "$item (port occupied)"
-    if [ -n "$owners" ]; then
-      echo "Warning: port 4142 is still in use after copilot-relay stop; not starting another relay."
-    else
-      echo "Warning: could not check port 4142; not starting another relay."
+# Remove the relay job and watchdog this repo ran before copilot-relay 1.0.0 had
+# its own job, which refuses to start beside them. The watchdog goes first: it
+# would load the relay job again.
+remove_old_copilot_relay_jobs() {
+  local uid="$1" name label plist state="${HOME}/Library/Caches/copilot-relay-healthcheck"
+  for name in copilot-relay-healthcheck copilot-relay; do
+    label="com.d0n9x1n.${name}"
+    plist="${HOME}/Library/LaunchAgents/${label}.plist"
+    if ! bootout_launchd_agent "$uid" "$label"; then
+      echo "Warning: could not unload $label; the old relay may still run. Run install.sh again."
+      return 1
     fi
-    return 0
-  fi
-  if ! bootstrap_launchd_agent "$uid" "$label" "$plist"; then
-    rm -f "$marker"
-    install_item failed "$item"
-    echo "Warning: launchctl bootstrap failed for $label"
-    return 0
-  fi
-
-  install_item checking "$item (health check)"
-  while :; do
-    if copilot_relay_health_ok; then
-      ready=1
-      break
+    # The plist shows that the logs and state are this job's; it goes last, so a
+    # run that stops here is finished by the next one.
+    [ -f "$plist" ] || continue
+    rm -f "${HOME}/Library/Logs/${name}".{out,err}.log || return 1
+    if [ "$name" = copilot-relay-healthcheck ]; then
+      rm -f "${HOME}/Library/Logs/${name}.log" "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
+      if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi
     fi
-    [ "$attempt" -lt 20 ] || break
-    sleep 1
-    attempt=$((attempt + 1))
+    rm -f "$plist" || return 1
   done
-  rm -f "$marker"
-
-  if [ "$ready" != 1 ]; then
-    install_item failed "$item (health check)"
-    echo "Warning: copilot-relay is not healthy after 20s; the watchdog keeps checking it."
-    echo "If authentication expired, run 'npx copilot-relay auth', then re-run install.sh."
-  elif ! copilot_relay_owned_by_launchd; then
-    install_item failed "$item (port owner)"
-    echo "Warning: the relay on port 4142 is not owned by launchd."
-  elif [ "$stop_ok" != 1 ]; then
-    install_item failed "$item (stop)"
-  else
-    install_item healthy "$item"
-    echo "copilot-relay restarted and healthy at http://127.0.0.1:4142/healthz"
-  fi
+  for name in "Copilot Relay" "Copilot Relay Health Check"; do
+    remove_repo_symlink "${HOME}/.local/libexec/${name}" "${repo_root}/scripts/launchd/${name}" "$name" || return 1
+  done
 }
 
-install_copilot_relay_healthcheck() {
-  local uid="$1"
-  local label="com.d0n9x1n.copilot-relay-healthcheck" item="launchd copilot-relay-healthcheck"
-  install_item checking "$item"
-  local plist="${HOME}/Library/LaunchAgents/${label}.plist"
-  local template=""
-  local script="${scripts_root}/launchd/copilot-relay-healthcheck.sh"
-  local launcher_dest=".local/libexec/Copilot Relay Health Check"
-  local launcher=""
-
-  template="$(manifest_source_for_destination render "Library/LaunchAgents/${label}.plist")"
-  launcher="$(manifest_source_for_destination link "$launcher_dest")"
-  [ -f "$template" ] && [ -f "$script" ] && [ -f "$launcher" ] || { install_item skipped "$item (files unavailable)"; return 0; }
-
-  chmod +x "$launcher"
-  link_file "$launcher" "${HOME}/${launcher_dest}"
-  chmod +x "$script" 2>/dev/null || true
-  render_launchd_template "$template" "$plist"
-
-  if ! have_cmd copilot-relay || [ ! -f "${HOME}/.copilot-relay/github_token" ]; then
-    if launchctl print "gui/${uid}/${label}" >/dev/null 2>&1; then
-      launchctl bootout "gui/${uid}/${label}" 2>/dev/null || true
-    fi
-    install_item skipped "$item (relay unavailable)"
-    echo "Skipping copilot-relay healthcheck until the relay is installed and authenticated."
-    return 0
-  fi
-
-  install_item running "$item"
-  if bootstrap_launchd_agent "$uid" "$label" "$plist"; then
-    install_item loaded "$item"
-    echo "Loaded launchd agent $label (GET /healthz every 15s; logs: ~/Library/Logs/copilot-relay-healthcheck.log)"
-  else
-    install_item failed "$item"
-    echo "Warning: launchctl bootstrap failed for $label"
-  fi
+# Run a command and end it with SIGALRM after this many seconds. macOS has no
+# timeout command.
+run_with_deadline() {
+  /usr/bin/perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
 }
 
+# Run the relay with its own background job. Returns 0 only when the relay
+# answers, or when the user skipped the npm CLIs and has no relay.
 install_copilot_relay() {
-  local uid="$1"
-  local mode="${2:-normal}"
-  local launchd_dest="${HOME}/Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist"
-  local launchd_src=""
-  local launcher_dest=".local/libexec/Copilot Relay"
-  local launcher=""
-  local item="launchd copilot-relay"
+  local uid="$1" item="copilot-relay background job" help=""
   install_item checking "$item"
 
-  launchd_src="$(manifest_source_for_destination render Library/LaunchAgents/com.d0n9x1n.copilot-relay.plist)"
-  launcher="$(manifest_source_for_destination link "$launcher_dest")"
-  [ -f "$launchd_src" ] && [ -f "$launcher" ] || { install_item skipped "$item (files unavailable)"; return 0; }
-
-  if [ "$mode" != "stage-only" ] && ! have_cmd copilot-relay; then
-    install_item skipped "$item (CLI unavailable)"
+  if ! have_cmd copilot-relay; then
+    # Without the CLI the old jobs cannot run a relay either.
+    if ! remove_old_copilot_relay_jobs "$uid"; then
+      install_item failed "$item (old jobs)"
+      return 1
+    fi
     if [ "${SKIP_NPM_GLOBALS:-0}" = "1" ]; then
-      echo "Skipping copilot-relay launchd agent: SKIP_NPM_GLOBALS=1 and copilot-relay is not on PATH."
-    else
-      echo "Warning: copilot-relay not on PATH — skipping agent install (fix npm/global CLI install, then re-run install.sh)"
+      install_item skipped "$item (CLI unavailable)"
+      echo "Skipping $item: SKIP_NPM_GLOBALS=1 and copilot-relay is not on PATH."
+      return 0
     fi
-    return 0
+    install_item failed "$item (CLI unavailable)"
+    echo "Warning: copilot-relay is not on PATH; fix the npm install, then run install.sh again."
+    return 1
   fi
 
-  chmod +x "$launcher"
-  link_file "$launcher" "${HOME}/${launcher_dest}"
-  render_launchd_template "$launchd_src" "$launchd_dest"
+  # An older relay ignores the flag and would run in the foreground for good. Do
+  # not end an old relay that still runs: nothing here can start it again.
+  help="$(copilot-relay start --help 2>&1)" || help=""
+  case "$help" in
+    *--background*) ;;
+    *)
+      install_item failed "$item (needs copilot-relay 1.0.0)"
+      echo "Warning: copilot-relay 1.0.0 or later is needed for its background job; run npm install -g copilot-relay@latest, then install.sh again."
+      return 1
+      ;;
+  esac
 
-  # Scoped naming only stages the next launch; never recover or reload the relay.
-  if [ "$mode" = "stage-only" ]; then
-    install_item ready "$item (staged)"
-    return 0
+  if ! remove_old_copilot_relay_jobs "$uid"; then
+    install_item failed "$item (old jobs)"
+    return 1
   fi
 
-  if [ ! -f "${HOME}/.copilot-relay/github_token" ]; then
-    if launchctl print "gui/${uid}/com.d0n9x1n.copilot-relay" >/dev/null 2>&1; then
-      launchctl bootout "gui/${uid}/com.d0n9x1n.copilot-relay" 2>/dev/null || true
-    fi
-    install_item skipped "$item (not authenticated)"
+  # Without a token the relay would start a sign-in here.
+  if ! grep -q '[^[:space:]]' "${HOME}/.copilot-relay/github_token" 2>/dev/null; then
+    install_item failed "$item (not authenticated)"
     action_required "copilot-relay is installed but not authenticated."
-    action_required "Run 'npx copilot-relay auth', then re-run install.sh to start the launchd agent."
-  else
-    restart_copilot_relay "$uid" "$launchd_dest" "$item"
+    action_required "Run 'copilot-relay auth', then run install.sh again to start it."
+    return 1
   fi
+
+  # start and restart wait until the relay reached Copilot. When it does not,
+  # restart keeps the job, so the system tries again. Without a loaded job restart
+  # runs in the foreground.
+  # shortcut: two installs at the same moment can still get there; the deadline
+  # ends it and the install fails. Add a lock if that ever happens.
+  install_item running "$item"
+  if launchctl print "gui/${uid}/copilot-relay-background" >/dev/null 2>&1; then
+    log_command run_with_deadline 240 copilot-relay restart || { install_item failed "$item"; echo "Warning: copilot-relay did not start; see copilot-relay status."; return 1; }
+  else
+    # Ends a relay that someone started by hand and that holds the port.
+    log_command run_with_deadline 240 copilot-relay stop || true
+    log_command run_with_deadline 240 copilot-relay start --background || { install_item failed "$item"; echo "Warning: copilot-relay did not start; run install.sh again."; return 1; }
+  fi
+  if ! copilot-relay status >/dev/null 2>&1; then
+    install_item failed "$item (health check)"
+    echo "Warning: copilot-relay runs but does not answer; see copilot-relay status."
+    return 1
+  fi
+  install_item healthy "$item"
 }
 
 install_npm_cache_clean() {
@@ -2710,13 +2641,10 @@ report_plugins "$plugins_before" "$(plugin_versions claude; plugin_versions copi
 # Import Copilot's merged MCP server map into Claude Code's local state file.
 import_copilot_mcp_into_claude
 
-# launchd agent: copilot-relay on login (macOS only). Renders the
-# template (substituting absolute $HOME paths — launchd doesn't expand
-# $HOME at runtime) into ~/Library/LaunchAgents and bootstraps it.
-# Also unloads legacy Copilot proxy agents if present.
-# Idempotent: if the agent is already loaded with the same content,
-# bootout+bootstrap is a no-op restart; if content differs, the new
-# version replaces the old.
+# copilot-relay's own background job (macOS only), replacing the jobs this repo
+# wrote before. A failure does not stop the later steps, but the install ends
+# non-zero, so uu reports success only with a relay that answers.
+relay_failed=0
 if is_macos; then
   install_step "Background services"
   uid="$(id -u)"
@@ -2731,8 +2659,7 @@ if is_macos; then
   done
   uninstall_legacy_npm_binary copilot-bridge
 
-  install_copilot_relay "$uid"
-  install_copilot_relay_healthcheck "$uid"
+  install_copilot_relay "$uid" || relay_failed=1
 fi
 
 # launchd agent: weekly npm/npx cache cleaner (macOS only). Renders the
@@ -2758,3 +2685,7 @@ if [ -f "${local_root}/install.sh" ]; then
   fi
 fi
 install_step "done"
+if [ "${relay_failed:-0}" = 1 ]; then
+  echo "Error: copilot-relay is not running; every other step ran. See the relay message above."
+  exit 1
+fi

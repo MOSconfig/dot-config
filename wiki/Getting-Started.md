@@ -35,7 +35,7 @@ npx copilot-relay auth
 ./install.sh
 ```
 
-The second install starts the authenticated launchd service.
+The first install ends with an error that names this step, because the relay cannot start before you sign in. The second install starts it.
 
 Check it:
 
@@ -94,7 +94,7 @@ uu
 
 During an install, `uu` shows the current step, the package or plugin it is working on, and elapsed seconds. Only the bottom line spins. Item results stay on screen under their step. For example, `current  npm @github/copilot 1.0.121` means npm checked that package and found that version current. A plugin row names the CLI as well as the plugin; a successful update command does not by itself mean the version changed. The Plugins recap lists confirmed changes and counts plugins already up to date.
 
-A green `✔` and a time close a clean step. `!` marks a step that reported a problem, and `✘` marks a step that stopped. `ACTION REQUIRED` and errors appear immediately. Warnings are collected under **Needs attention** before the overall result. A failed install returns non-zero and shows the last lines from this run. Raw commands stay in the install log.
+A green `✔` and a time close a clean step. `!` marks a step that reported a problem, and `✘` marks a step that stopped. `ACTION REQUIRED` and errors appear immediately. Warnings are collected under **Needs attention** before the overall result. A failed install, including a copilot-relay that does not start, returns non-zero and shows the last lines from this run. Raw commands stay in the install log.
 
 Pipes, CI, `TERM=dumb`, and nonempty `NO_COLOR` get plain, append-only status lines instead of animation. The spinner yields the terminal for a WakaTime key, Homebrew cask prompts, and the optional Local hook. If the prompt handoff fails, run `./install.sh` directly. A Mac without Homebrew shows the unfiltered first install.
 
