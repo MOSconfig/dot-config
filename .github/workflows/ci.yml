@@ -6,9 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels the run of its older commit. Every other
+# run has its own group, so each commit on main is checked to the end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  smoke:
-    name: Smoke tests (macOS)
+  # One job, because each macOS job can wait minutes for a runner.
+  macos:
+    name: macOS checks
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,23 +49,19 @@ jobs:
           TMUX="$RUNNER_TEMP/caller-tmux,1,0" TMUX_PANE=%0 RMUX="$RUNNER_TEMP/caller-rmux,1,0" RMUX_PANE=%0 \
             bash "$RUNNER_TEMP/dot-configs-link/scripts/check.sh" rmux
 
-  shell:
-    name: Shell helpers (macos-latest)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-
+      # The shell steps also run after a failed step above, so one run shows both results.
       - name: Install Homebrew shell add-ons
+        if: ${{ !cancelled() }}
         run: |
           brew install autojump zsh-fast-syntax-highlighting
           brew list --formula autojump zsh-fast-syntax-highlighting >/dev/null
 
       - name: Shell update checks
+        if: ${{ !cancelled() }}
         run: bash scripts/check.sh shell
 
       - name: Load add-ons from this Mac's Homebrew prefix
+        if: ${{ !cancelled() }}
         run: |
           echo "arch=$(uname -m) prefix=$(brew --prefix)"
           env -u HOMEBREW_PREFIX HOME="$RUNNER_TEMP/home" zsh -f -c '
