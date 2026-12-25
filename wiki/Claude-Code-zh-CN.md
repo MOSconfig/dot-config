@@ -37,7 +37,7 @@ Relay 匹配：    完整模型 ID
 
 Claude Code、`claude` 和 `cc` 使用保存的 `model`，默认是 Claude Opus 5.6（`claude-opus-5.6[1m]`）。受管配置不设置 `ANTHROPIC_MODEL`，启动器也不添加模型 flag。`/model` 可以修改保存的选择；`copilot-relay setup` 可能把它重置为选择器第一行。显式的 CLI 模型 flag 或调用方设置的 `ANTHROPIC_MODEL` 仍优先于保存的设置。
 
-copilot-relay 0.9.9 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
+copilot-relay 读取 `config/copilot-relay/config.yaml` 中一个有序的 `models:` 列表：
 
 | 顺序 | 上游 | 选择器行 | Claude 端名称 |
 |---|---|---|---|

@@ -76,7 +76,7 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` 是 copilot-relay 0.9.9 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Opus 默认使用 Claude Opus 5.6。Fable 使用 GPT-6.3 Astra，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
+`models:` 是 copilot-relay 的有序允许列表。上游 ID 不带 `[1m]`。请求未列出的 ID 会返回 HTTP 400。设置、预检、Claude 启动和 Opus 默认使用 Claude Opus 5.6。Fable 使用 GPT-6.3 Astra，Sonnet 使用 Gemini 4 Neon，Haiku 和 small-fast 使用 MAI Code 2.1（`mai-code-2.1`，抢先体验）。WebSearch 后端为空时使用第一个兼容的模型。完整 ID 见 [Claude Code](Claude-Code-zh-CN.md)。
 
 `captureFailures: true` 将失败和结果未定的原始正文私下保存在 `~/.copilot-relay/failures`。成功正文也会临时写入，然后删除，不做安全擦除。正文可能含有秘密，切勿提交。设为 `false` 可停用这些捕获，但不会停用 debug 捕获。
 
@@ -221,6 +221,8 @@ relay 变慢不等于挂起。一次失败的运行只记录 `slow: local health
 
 Watchdog 会在启动失败、启动缓慢、监听冲突、检查失败或已请求恢复时发送原生 **Copilot Relay** 通知。消息使用固定文本，绝不包含原始日志、token、提示词或上游响应体。
 
+检查失败是指 `launchctl`、`lsof` 或 `ps` 出错，或超过五秒期限。日志会写明是哪个命令。如果 `/healthz` 仍返回 200，watchdog 只记录日志；连续 20 次运行都失败（至少五分钟）后才发送一次通知。一次成功的检查，或超过 60 秒的间隔，会清零计数。如果 `/healthz` 也失败，则立即通知。
+
 私有事件标记会在崩溃循环中抑制重复横幅。只有验证过的受管 HTTP 200 才会清除标记。通知投递的期限为两秒，并且在恢复决定之后进行，因此不会延迟重启。投递错误写入健康日志。macOS 可能将这些横幅归属到 **脚本编辑器**；如果没有出现横幅，在 **系统设置 > 通知** 中允许它发送通知。
 
 Deep 结果：
@@ -254,6 +256,7 @@ COPILOT_RELAY_DEEP_MAX_TIME
 ~/Library/Caches/copilot-relay-healthcheck.ready
 ~/Library/Caches/copilot-relay-healthcheck.starting
 ~/Library/Caches/copilot-relay-healthcheck.failed
+~/Library/Caches/copilot-relay-healthcheck.blind
 ~/Library/Caches/copilot-relay-healthcheck.maintenance
 ```
 

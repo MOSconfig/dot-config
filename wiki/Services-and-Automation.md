@@ -76,7 +76,7 @@ claudeUpstreamApi: auto
 captureFailures: true
 ```
 
-`models:` is the ordered allowlist in copilot-relay 0.9.9. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Opus use Claude Opus 5.6 by default. Fable uses GPT-6.3 Astra, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
+`models:` is copilot-relay's ordered allowlist. Upstream IDs omit `[1m]`. Unlisted IDs return HTTP 400. Setup, preflight, Claude startup, and Opus use Claude Opus 5.6 by default. Fable uses GPT-6.3 Astra, Sonnet uses Gemini 4 Neon, and Haiku and small-fast use MAI Code 2.1 (`mai-code-2.1`, Early Access). A blank WebSearch backend uses the first compatible model. See [Claude Code](Claude-Code.md) for exact IDs.
 
 `captureFailures: true` keeps raw failure and indeterminate bodies privately under `~/.copilot-relay/failures`. Success bodies are temporarily written, then deleted without secure erasure. Bodies may contain secrets; never commit them. Set it to `false` to disable these captures, not debug captures.
 
@@ -221,6 +221,8 @@ While `uu` restarts the relay, its maintenance marker makes the watchdog take no
 
 The watchdog sends a native **Copilot Relay** notification for startup failure, slow startup, a conflicting listener, failed inspection, or requested recovery. Messages are fixed text. They never include raw logs, tokens, prompts, or upstream bodies.
 
+A failed inspection means `launchctl`, `lsof`, or `ps` failed or passed its five-second deadline. The log names the command. If `/healthz` still returns 200, the watchdog only logs it, and sends one notification after 20 failed runs in a row (at least five minutes). A good inspection, or a gap of more than 60 seconds, resets the count. If `/healthz` also fails, it notifies at once.
+
 One private incident marker suppresses repeated banners through a crash loop. Only verified managed HTTP 200 clears it. Notification delivery has a two-second timeout and happens after the recovery decision, so it cannot delay a restart. Delivery errors are written to the health log. macOS may attribute these banners to **Script Editor**; allow its notifications in **System Settings > Notifications** if banners do not appear.
 
 Deep result:
@@ -254,6 +256,7 @@ Health logs and state:
 ~/Library/Caches/copilot-relay-healthcheck.ready
 ~/Library/Caches/copilot-relay-healthcheck.starting
 ~/Library/Caches/copilot-relay-healthcheck.failed
+~/Library/Caches/copilot-relay-healthcheck.blind
 ~/Library/Caches/copilot-relay-healthcheck.maintenance
 ```
 
