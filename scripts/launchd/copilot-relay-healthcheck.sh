@@ -26,6 +26,10 @@ ready="${state}.ready"
 starting="${state}.starting"
 maintenance="${state}.maintenance"
 misses="${state}.misses"
+blind="${state}.blind"
+# Failed inspections in a row, with local health 200, before one notification.
+# Runs start every 15s, so this is at least five minutes.
+blind_limit=20
 relay_config="${HOME}/.copilot-relay/config.yaml"
 port="${url#http://127.0.0.1:}"
 port="${port%/healthz}"
@@ -183,26 +187,38 @@ notify_failure() {
   fi
 }
 
+# Names the inspection command that failed, for the log. No exit code means that
+# it ran, but its output could not be used.
+inspect_failed() {
+  case "${2:-}" in
+    '') inspect_error="$1 unexpected output" ;;
+    124) inspect_error="$1 timed out" ;;
+    *) inspect_error="$1 exit $2" ;;
+  esac
+  return 1
+}
+
 inspect_relay() {
   local row raw rc=0 started
+  inspect_error=""
   row="$(run_with_timeout 5 0 launchctl list 2>/dev/null | awk -v label="$label" '
     $3 == label { count++; row = $1 " " $2 }
     END { if (count > 1) exit 1; if (count) print row }
-  ')" || return 1
+  ')" || { inspect_failed launchctl "$?"; return 1; }
   managed_pid="" last_exit=0 generation=""
   if [ -n "$row" ]; then
     read -r managed_pid last_exit <<<"$row"
-    case "$managed_pid" in -) ;; ''|*[!0-9]*) return 1 ;; esac
-    case "${last_exit#-}" in ''|*[!0-9]*) return 1 ;; esac
+    case "$managed_pid" in -) ;; ''|*[!0-9]*) inspect_failed launchctl; return 1 ;; esac
+    case "${last_exit#-}" in ''|*[!0-9]*) inspect_failed launchctl; return 1 ;; esac
   fi
   raw="$(run_with_timeout 5 0 lsof -nP "-iTCP:$port" -sTCP:LISTEN -Fp 2>/dev/null)" || rc=$?
-  [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || return 1
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || { inspect_failed lsof "$rc"; return 1; }
   owners="$(printf '%s\n' "$raw" | sed -n 's/^p//p' | sort -u)"
-  printf '%s\n' "$owners" | awk 'NF && $0 !~ /^[0-9]+$/ { exit 1 }' || return 1
+  printf '%s\n' "$owners" | awk 'NF && $0 !~ /^[0-9]+$/ { exit 1 }' || { inspect_failed lsof; return 1; }
   if [ -n "$managed_pid" ] && [ "$managed_pid" != "-" ] \
     && { [ -z "$owners" ] || [ "$owners" = "$managed_pid" ]; }; then
-    started="$(run_with_timeout 5 0 ps -p "$managed_pid" -o lstart= 2>/dev/null)" || return 1
-    [ -n "$started" ] || return 1
+    started="$(run_with_timeout 5 0 ps -p "$managed_pid" -o lstart= 2>/dev/null)" || { inspect_failed ps "$?"; return 1; }
+    [ -n "$started" ] || { inspect_failed ps; return 1; }
     generation="$managed_pid $(printf '%s\n' "$started" | awk '{$1=$1; print}')"
   fi
 }
@@ -245,14 +261,45 @@ note_miss() {
   printf '%s\n' "$count"
 }
 
+# Prints how many runs in a row could not inspect a relay that answers 200. The
+# file holds "<count> <epoch>"; as in note_miss, a gap over 60s starts again.
+note_blind() {
+  local count=0 at=0 age
+  if [ -f "$blind" ]; then
+    read -r count at <"$blind" || true
+  fi
+  case "$count" in ''|*[!0-9]*|?????*) count=0 ;; esac
+  case "$at" in ''|*[!0-9]*|?????????????*) count=0; at=0 ;; esac
+  age=$((run_start - 10#$at))
+  if [ "$age" -lt 0 ] || [ "$age" -gt 60 ]; then
+    count=0
+  fi
+  count=$((10#$count + 1))
+  printf '%s %s\n' "$count" "$(date +%s)" >"${blind}.tmp" || return 1
+  mv "${blind}.tmp" "$blind" || return 1
+  printf '%s\n' "$count"
+}
+
+# Logs a failed inspection. A relay that answers 200 is working, so one slow
+# inspection is not worth a banner; only a long streak is.
+report_blind() {
+  local what="$1" code="$2" streak
+  log "copilot-relay ${what} failed (${inspect_error}); local health ${code:-no_response}; no recovery requested"
+  if [ "$code" = "200" ]; then
+    streak="$(note_blind)" || { log "could not record failed inspection"; return 0; }
+    [ "$streak" -ge "$blind_limit" ] || return 0
+  fi
+  notify_failure "Relay status could not be checked. Check the health log."
+}
+
 check_local_health() {
   local code="$1" previous="" observed now original stuck deadline age streak
   healthy=0
   if ! inspect_relay; then
-    log "copilot-relay inspection failed; no recovery requested"
-    notify_failure "Relay status could not be checked. Check the health log."
+    report_blind "inspection" "$code"
     return 1
   fi
+  rm -f "$blind" || log "could not clear failed inspections"
   if [ -n "$owners" ] && [ "$owners" != "$managed_pid" ]; then
     log "copilot-relay port belongs to another process; leaving it untouched"
     notify_failure "Another process is using the relay port. It was left running. Check the health log."
@@ -317,8 +364,7 @@ check_local_health() {
     original="$generation"
     code="$(health_code)"
     if ! inspect_relay; then
-      log "copilot-relay recovery inspection failed"
-      notify_failure "Relay status could not be checked. Check the health log."
+      report_blind "recovery inspection" "$code"
       return 1
     fi
     if [ "$code" = "200" ] && [ "$generation" = "$original" ] \

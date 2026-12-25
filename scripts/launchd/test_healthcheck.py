@@ -13,6 +13,8 @@ import unittest
 SCRIPT = Path(__file__).with_name('copilot-relay-healthcheck.sh')
 LAUNCHER = SCRIPT.with_name('Copilot Relay Health Check')
 REPO = SCRIPT.parents[2]
+# The fake relay PID is 9912345: above any PID macOS or Linux assigns. With a lower one, a real
+# helper process could get the same PID, and the script's cleanup of it would look like a relay kill.
 
 
 def lstart(seconds):
@@ -24,7 +26,7 @@ def stub(kind):
     fixture = json.loads((root / 'fixture.json').read_text())
     events = root / 'events'
     previous = events.read_text().splitlines() if events.exists() else []
-    if kind == 'kill' and sys.argv[-1] != fixture.get('pid', '12345'):
+    if kind == 'kill' and sys.argv[-1] != fixture.get('pid', '9912345'):
         raise SystemExit(3)
     with events.open('a') as log:
         log.write(json.dumps([kind, *sys.argv[3:]]) + '\n')
@@ -46,8 +48,12 @@ def stub(kind):
     elif kind == 'launchctl':
         if sys.argv[3] == 'print':
             raise SystemExit(0 if fixture.get('loaded', True) else 1)
+        if sys.argv[3] == 'list':
+            time.sleep(fixture.get('launchctl_sleep', 0))
+            if fixture.get('launchctl_rc'):
+                raise SystemExit(fixture['launchctl_rc'])
         if sys.argv[3] == 'list' and fixture.get('loaded', True):
-            pid = fixture.get('pid', '12345')
+            pid = fixture.get('pid', '9912345')
             if killed(previous, fixture) and fixture.get('after_term') == 'replaced':
                 pid = '45678'
             print(f'{pid}\t{fixture.get("last_exit", 0)}\t'
@@ -60,7 +66,7 @@ def stub(kind):
             touch_marker(root)
         count = sum(json.loads(line)[0] == 'curl' for line in previous)
         code = fixture['health'][min(max(count - 1, 0), len(fixture['health']) - 1)]
-        owners = fixture.get('owners', [fixture.get('pid', '12345')] if code == '200' else [])
+        owners = fixture.get('owners', [fixture.get('pid', '9912345')] if code == '200' else [])
         if fixture.get('owners_after_first') is not None and any(
                 json.loads(line)[0] == 'lsof' for line in previous):
             owners = fixture['owners_after_first']
@@ -70,6 +76,10 @@ def stub(kind):
             print(f'p{pid}')
         raise SystemExit(0 if owners else 1)
     elif kind == 'ps':
+        time.sleep(fixture.get('ps_sleep', 0))
+        inspected = any(json.loads(line)[0] == 'ps' for line in previous)
+        if fixture.get('ps_rc') or (inspected and fixture.get('ps_rc_after_first')):
+            raise SystemExit(fixture.get('ps_rc') or fixture['ps_rc_after_first'])
         signals = [json.loads(line)[1] for line in previous if json.loads(line)[0] == 'kill']
         after = fixture.get('after_term', 'gone')
         if '-KILL' in signals or (signals and after == 'gone'):
@@ -238,7 +248,7 @@ kill() {
         generation = generation or self.fresh
         state = self.root / 'Library/Caches/copilot-relay-healthcheck.ready'
         state.parent.mkdir(parents=True, exist_ok=True)
-        state.write_text(f'12345 {generation}\n')
+        state.write_text(f'9912345 {generation}\n')
 
     def test_healthy_relay_survives_every_deep_result(self):
         for rc in (0, 1, 2, 124, 9):
@@ -406,7 +416,7 @@ kill() {
         self.assertEqual(self.kills(), ['-TERM'])
 
     def test_multiple_listeners_are_not_restarted(self):
-        self.run_watchdog(health=['000'], owners=['12345', '777'])
+        self.run_watchdog(health=['000'], owners=['9912345', '777'])
         self.assertEqual(self.recovery_calls(), [])
         self.assertEqual(len(self.calls('osascript')), 1)
 
@@ -466,7 +476,7 @@ kill() {
         self.assertIn('local health 000;', log)
 
     def test_bound_relay_that_never_became_healthy_is_recovered(self):
-        log = self.run_watchdog(health=['000'], owners=['12345'])
+        log = self.run_watchdog(health=['000'], owners=['9912345'])
         self.assertEqual(self.kills(), ['-TERM'])
         self.assertIn('never became healthy', log)
         self.assertEqual(len(self.calls('osascript')), 1)
@@ -552,7 +562,7 @@ kill() {
     def test_new_generation_resets_the_count(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time())} 12345 {lstart(time.time() - 86400)}\n')
+        self.misses_file().write_text(f'2 {int(time.time())} 9912345 {lstart(time.time() - 86400)}\n')
         log = self.run_watchdog(health=['000'])
         self.assertEqual(self.kills(), [])
         self.assertIn('(1/3)', log)
@@ -560,7 +570,7 @@ kill() {
     def test_stale_or_malformed_count_restarts(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        for content in (f'2 {int(time.time()) - 61} 12345 {self.fresh}\n', 'garbage\n'):
+        for content in (f'2 {int(time.time()) - 61} 9912345 {self.fresh}\n', 'garbage\n'):
             with self.subTest(content=content):
                 self.misses_file().write_text(content)
                 log = self.run_watchdog(health=['000'])
@@ -570,7 +580,7 @@ kill() {
     def test_staleness_is_measured_from_the_run_start(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time()) - 58} 12345 {self.fresh}\n')
+        self.misses_file().write_text(f'2 {int(time.time()) - 58} 9912345 {self.fresh}\n')
         self.run_watchdog(health=['000'], curl_sleep=3, timeout=30)
         self.assertEqual(self.kills(), ['-TERM'])
 
@@ -579,7 +589,7 @@ kill() {
         self.mark_ready()
         self.run_watchdog(health=['000'])
         self.run_watchdog(health=['000'])
-        log = self.run_watchdog(health=['000'], owners=['12345', '777'])
+        log = self.run_watchdog(health=['000'], owners=['9912345', '777'])
         self.assertEqual(self.kills(), [])
         self.assertNotIn('(3/3)', log)
         self.run_watchdog(health=['000'])
@@ -600,10 +610,68 @@ kill() {
         self.run_watchdog(health=['000'])
         self.run_watchdog(health=['000'])
         log = self.run_watchdog(health=['000'], lsof_sleep=6, timeout=40, expected_rc=1)
-        self.assertIn('inspection failed; no recovery requested', log)
+        self.assertIn('inspection failed (lsof timed out); local health 000; no recovery requested', log)
         self.assertEqual(self.misses_file().read_text().split()[0], '2')
         self.run_watchdog(health=['000'])
         self.assertEqual(self.kills(), ['-TERM'])
+
+    def blind_file(self):
+        return self.root / 'Library/Caches/copilot-relay-healthcheck.blind'
+
+    def test_slow_inspection_of_a_healthy_relay_only_logs(self):
+        for _ in range(2):
+            log = self.run_watchdog(lsof_sleep=6, timeout=40, expected_rc=1)
+            self.assertIn('inspection failed (lsof timed out); local health 200; no recovery requested',
+                          log.splitlines()[-1])
+        self.assertEqual(self.blind_file().read_text().split()[0], '2')
+        self.assertEqual(self.calls('osascript'), [])
+        self.assertEqual(self.recovery_calls(), [])
+        self.assertEqual(self.kills(), [])
+        self.run_watchdog()
+        self.assertFalse(self.blind_file().exists())
+
+    def test_failed_inspection_names_the_command(self):
+        cases = ((dict(launchctl_sleep=6), 'launchctl timed out'), (dict(launchctl_rc=7), 'launchctl exit 7'),
+                 (dict(pid='abc'), 'launchctl unexpected output'), (dict(lsof_sleep=6), 'lsof timed out'),
+                 (dict(owners=['abc']), 'lsof unexpected output'), (dict(ps_sleep=6), 'ps timed out'),
+                 (dict(ps_rc=7), 'ps exit 7'), (dict(generation=''), 'ps unexpected output'))
+        for fixture, reason in cases:
+            with self.subTest(reason=reason):
+                log = self.run_watchdog(timeout=40, expected_rc=1, **fixture)
+                self.assertIn(f'inspection failed ({reason}); local health 200;', log.splitlines()[-1])
+        self.assertEqual(self.calls('osascript'), [])
+
+    def test_failed_recovery_inspection_notifies_only_without_health(self):
+        self.mark_ready()
+        for code, banners in (('200', 0), ('000', 1)):
+            with self.subTest(code=code):
+                self.events.unlink(missing_ok=True)
+                log = self.run_watchdog(health=['000', code], ps_rc_after_first=7, expected_rc=1)
+                self.assertIn(f'recovery inspection failed (ps exit 7); local health {code};', log.splitlines()[-1])
+                self.assertEqual(len(self.calls('osascript')), banners)
+                self.assertEqual(self.kills(), [])
+
+    def test_inspection_failing_for_twenty_healthy_runs_notifies_once(self):
+        for count, banners in ((18, 0), (19, 1), (20, 1)):
+            with self.subTest(count=count):
+                self.blind_file().parent.mkdir(parents=True, exist_ok=True)
+                self.blind_file().write_text(f'{count} {int(time.time())}\n')
+                self.run_watchdog(lsof_sleep=6, timeout=40, expected_rc=1)
+                self.assertEqual(len(self.calls('osascript')), banners)
+
+    def test_stale_or_malformed_inspection_count_restarts(self):
+        self.blind_file().parent.mkdir(parents=True, exist_ok=True)
+        for content in (f'19 {int(time.time()) - 61}\n', 'garbage\n'):
+            with self.subTest(content=content):
+                self.blind_file().write_text(content)
+                self.run_watchdog(lsof_sleep=6, timeout=40, expected_rc=1)
+                self.assertEqual(self.calls('osascript'), [])
+                self.assertEqual(self.blind_file().read_text().split()[0], '1')
+
+    def test_failed_inspection_of_an_unresponsive_relay_notifies_at_once(self):
+        log = self.run_watchdog(health=['000'], lsof_sleep=6, timeout=40, expected_rc=1)
+        self.assertIn('inspection failed (lsof timed out); local health 000', log)
+        self.assertEqual(len(self.calls('osascript')), 1)
 
     def test_uu_starting_mid_run_keeps_the_count(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
@@ -616,13 +684,13 @@ kill() {
     def test_bound_relay_that_never_became_healthy_waits_for_three_runs(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         for expected in ([], [], ['-TERM']):
-            self.run_watchdog(health=['000'], owners=['12345'])
+            self.run_watchdog(health=['000'], owners=['9912345'])
             self.assertEqual(self.kills(), expected)
 
     def test_recheck_200_at_threshold_keeps_the_relay(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        self.misses_file().write_text(f'2 {int(time.time())} 9912345 {self.fresh}\n')
         log = self.run_watchdog(health=['000', '200'])
         self.assertEqual(self.kills(), [])
         self.assertNotIn('recovery requested', log)
@@ -631,7 +699,7 @@ kill() {
     def test_out_of_range_values_never_shorten_the_wait(self):
         self.mark_ready()
         for threshold, misses in (('00', None), ('99999999999999999999', None),
-                                  ('3', f'9223372036854775807 {int(time.time())} 12345 {self.fresh}')):
+                                  ('3', f'9223372036854775807 {int(time.time())} 9912345 {self.fresh}')):
             with self.subTest(threshold=threshold, misses=misses):
                 self.env['COPILOT_RELAY_HEALTH_FAILURES'] = threshold
                 self.misses_file().unlink(missing_ok=True)
@@ -652,7 +720,7 @@ kill() {
     def test_recheck_200_with_unverified_listener_sends_no_signal(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        self.misses_file().write_text(f'2 {int(time.time())} 9912345 {self.fresh}\n')
         log = self.run_watchdog(health=['000', '200'], owners_after_first=[], expected_rc=1)
         self.assertEqual(self.kills(), [])
         self.assertIn('ownership could not be verified', log)
@@ -660,7 +728,7 @@ kill() {
     def test_inconclusive_recheck_at_threshold_keeps_the_count(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time())} 12345 {self.fresh}\n')
+        self.misses_file().write_text(f'2 {int(time.time())} 9912345 {self.fresh}\n')
         log = self.run_watchdog(health=['000'], owners_after_first=['abc'], expected_rc=1)
         self.assertIn('recovery inspection failed', log)
         self.assertEqual(self.kills(), [])
@@ -675,7 +743,7 @@ kill() {
     def test_future_miss_time_starts_a_new_count(self):
         del self.env['COPILOT_RELAY_HEALTH_FAILURES']
         self.mark_ready()
-        self.misses_file().write_text(f'2 {int(time.time()) + 3600} 12345 {self.fresh}\n')
+        self.misses_file().write_text(f'2 {int(time.time()) + 3600} 9912345 {self.fresh}\n')
         log = self.run_watchdog(health=['000'])
         self.assertEqual(self.kills(), [])
         self.assertIn('(1/3)', log)

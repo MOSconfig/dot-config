@@ -37,7 +37,7 @@ Upstream model:     claude-opus-5.6
 
 Claude Code, `claude`, and `cc` use the saved `model`, which defaults to Claude Opus 5.6 (`claude-opus-5.6[1m]`). The managed config does not set `ANTHROPIC_MODEL`, and the launchers do not add a model flag. `/model` can change the saved choice; `copilot-relay setup` can reset it to the first picker row. An explicit CLI model flag or a caller-provided `ANTHROPIC_MODEL` still overrides saved settings.
 
-copilot-relay 0.9.9 reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
+copilot-relay reads one ordered `models:` list in `config/copilot-relay/config.yaml`:
 
 | Order | Upstream | Picker row | Claude-facing name |
 |---|---|---|---|
