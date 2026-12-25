@@ -167,7 +167,7 @@ copilot-relay start --background
 2. It removes the relay job and the health check that this repo used before, with their files and logs.
 3. It runs `copilot-relay restart` when the background job is loaded. Otherwise it runs `copilot-relay stop`, which ends a relay you started by hand, and then `copilot-relay start --background`.
 
-Both commands wait until the relay has reached Copilot. The installer gives each one four minutes, then checks `copilot-relay status`. When any of these fails, the other install steps still run, but the install ends with an error. So `uu: done` means that the relay works. A relay that is not signed in, or is older than 1.0.0, also ends the install with an error. In the second case the old jobs stay, because they still run that relay. The one exception is `SKIP_NPM_GLOBALS=1` on a machine without copilot-relay.
+Both commands wait until the relay has reached Copilot. The installer gives each one four minutes, then checks `copilot-relay status`. When any of these fails, the other install steps still run, but the install ends with an error. So `uu: done` means that the relay works. A relay that is not signed in, or is older than 1.0.0, also ends the install with an error. In the second case an old relay that still runs is left alone, but it cannot start again: update copilot-relay and run `uu` again. The one exception is `SKIP_NPM_GLOBALS=1` on a machine without copilot-relay.
 
 If a first start fails, copilot-relay removes the job again. Fix the reason it prints, then run `uu` again. If a restarted relay cannot reach Copilot, the job stays and tries again every minute. If `copilot-relay status` then shows no login job, run `uu` again.
 

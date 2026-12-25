@@ -2239,7 +2239,7 @@ remove_repo_symlink() {
   if [ -L "$path" ]; then
     target="$(readlink "$path")"
     if [ "$target" = "$former_target" ]; then
-      rm -f "$path"
+      rm -f "$path" || return 1
       echo "Migration: removed retired ${label} symlink."
     fi
   fi
@@ -2317,20 +2317,27 @@ bootout_launchd_agent() {
 # its own job, which refuses to start beside them. The watchdog goes first: it
 # would load the relay job again.
 remove_old_copilot_relay_jobs() {
-  local uid="$1" label name state="${HOME}/Library/Caches/copilot-relay-healthcheck"
-  for label in com.d0n9x1n.copilot-relay-healthcheck com.d0n9x1n.copilot-relay; do
+  local uid="$1" name label plist state="${HOME}/Library/Caches/copilot-relay-healthcheck"
+  for name in copilot-relay-healthcheck copilot-relay; do
+    label="com.d0n9x1n.${name}"
+    plist="${HOME}/Library/LaunchAgents/${label}.plist"
     if ! bootout_launchd_agent "$uid" "$label"; then
       echo "Warning: could not unload $label; the old relay may still run. Run install.sh again."
       return 1
     fi
-    rm -f "${HOME}/Library/LaunchAgents/${label}.plist" || return 1
+    # The plist shows that the logs and state are this job's; it goes last, so a
+    # run that stops here is finished by the next one.
+    [ -f "$plist" ] || continue
+    rm -f "${HOME}/Library/Logs/${name}".{out,err}.log || return 1
+    if [ "$name" = copilot-relay-healthcheck ]; then
+      rm -f "${HOME}/Library/Logs/${name}.log" "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
+      if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi
+    fi
+    rm -f "$plist" || return 1
   done
   for name in "Copilot Relay" "Copilot Relay Health Check"; do
     remove_repo_symlink "${HOME}/.local/libexec/${name}" "${repo_root}/scripts/launchd/${name}" "$name" || return 1
   done
-  rm -f "${HOME}"/Library/Logs/copilot-relay.{out,err}.log "${HOME}"/Library/Logs/copilot-relay-healthcheck{,.out,.err}.log || return 1
-  rm -f "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
-  if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi
 }
 
 # Run a command and end it with SIGALRM after this many seconds. macOS has no
@@ -2361,8 +2368,8 @@ install_copilot_relay() {
     return 1
   fi
 
-  # An older relay ignores the flag and would run in the foreground for good. Its
-  # old jobs stay, because they are the only way it can run.
+  # An older relay ignores the flag and would run in the foreground for good. Do
+  # not end an old relay that still runs: nothing here can start it again.
   help="$(copilot-relay start --help 2>&1)" || help=""
   case "$help" in
     *--background*) ;;
@@ -2388,7 +2395,9 @@ install_copilot_relay() {
 
   # start and restart wait until the relay reached Copilot. When it does not,
   # restart keeps the job, so the system tries again. Without a loaded job restart
-  # runs in the foreground; the deadline ends that if the job goes away just now.
+  # runs in the foreground.
+  # shortcut: two installs at the same moment can still get there; the deadline
+  # ends it and the install fails. Add a lock if that ever happens.
   install_item running "$item"
   if launchctl print "gui/${uid}/copilot-relay-background" >/dev/null 2>&1; then
     log_command run_with_deadline 240 copilot-relay restart || { install_item failed "$item"; echo "Warning: copilot-relay did not start; see copilot-relay status."; return 1; }

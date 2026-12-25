@@ -219,8 +219,13 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
 
     def test_relay_replaces_the_old_jobs_watchdog_first(self):
         self.add_old_jobs()
+        # The old job never wrote this name.
+        own = self.home / 'Library/Logs/copilot-relay.log'
+        own.write_text('mine')
         ok, _ = self.install()
         self.assertTrue(ok)
+        self.assertEqual(own.read_text(), 'mine')
+        own.unlink()
         self.assertEqual([call[1] for call in self.calls('launchctl') if call[0] == 'bootout'],
                          [f'gui/501/{label}' for label in OLD_JOBS])
         self.assertEqual(self.calls('copilot-relay'), [['stop'], ['start', '--background'], ['status']])
@@ -240,12 +245,16 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
         agents.mkdir(parents=True)
         (libexec / 'Copilot Relay').write_text('mine')
         (agents / 'org.example.plist').write_text('mine')
+        log = self.home / 'Library/Logs/copilot-relay.out.log'
+        log.parent.mkdir(parents=True)
+        log.write_text('mine')
         cache = self.home / 'Library/Caches/copilot-relay-healthcheck.mine'
         cache.mkdir(parents=True)
         self.assertTrue(self.install()[0])
         self.assertEqual((libexec / 'Copilot Relay').read_text(), 'mine')
         self.assertTrue((agents / 'org.example.plist').exists())
         self.assertTrue(cache.exists())
+        self.assertEqual(log.read_text(), 'mine')
 
     def test_relay_old_job_that_stays_loaded_fails_without_a_start(self):
         for label in OLD_JOBS:
@@ -310,12 +319,17 @@ cmp "$HOME/first.plist" "$HOME/Library/LaunchAgents/com.d0n9x1n.npm-cache-clean.
 
     def test_relay_cleanup_that_cannot_delete_fails(self):
         self.add_old_jobs()
-        agents = self.home / 'Library/LaunchAgents'
-        agents.chmod(0o500)
-        self.addCleanup(agents.chmod, 0o700)
-        ok, _ = self.install()
-        self.assertFalse(ok)
-        self.assertEqual(self.calls('copilot-relay'), [])
+        for relative in ('Library/Logs', 'Library/LaunchAgents', '.local/libexec'):
+            with self.subTest(relative=relative):
+                folder = self.home / relative
+                folder.chmod(0o500)
+                self.addCleanup(folder.chmod, 0o700)
+                self.assertFalse(self.install()[0])
+                self.assertEqual(self.calls('copilot-relay'), [])
+                folder.chmod(0o700)
+        # The next run finishes what the failed ones left.
+        self.assertTrue(self.install()[0])
+        self.assertEqual(self.old_leftovers(), [])
 
     def test_relay_missing_cli_fails_unless_npm_was_skipped(self):
         self.env['MISSING_CLI'] = '1'
