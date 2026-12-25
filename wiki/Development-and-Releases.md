@@ -83,9 +83,11 @@ ShellCheck checks each shell file separately to bound memory use. Nested `.claud
 
 CI uses the same script:
 
-- macOS installs native tmux and RMUX, requires both engines, and runs smoke checks, then reruns `scripts/check.sh rmux` through a symlinked checkout with `TMUX`, `TMUX_PANE`, `RMUX` and `RMUX_PANE` set;
-- on Apple silicon (`macos-latest`), the shell job installs autojump and fast-syntax-highlighting with Homebrew, runs `scripts/check.sh shell`, and checks that `custom.zsh` loads both from the Homebrew prefix;
+- one macOS job, on Apple silicon (`macos-latest`), installs native tmux and RMUX, requires both engines, and runs smoke checks, then reruns `scripts/check.sh rmux` through a symlinked checkout with `TMUX`, `TMUX_PANE`, `RMUX` and `RMUX_PANE` set;
+- the same job then installs autojump and fast-syntax-highlighting with Homebrew, runs `scripts/check.sh shell`, and checks that `custom.zsh` loads both from the Homebrew prefix, even when an earlier step failed;
 - Ubuntu installs ShellCheck and runs the ShellCheck target; on upstream it also checks that `local/` stays untracked.
+
+A new push to a pull request cancels the CI run of its older commit. Runs on `main` are never cancelled this way. macOS runners can be scarce: a job can wait several minutes, and GitHub cancels it when it finds no runner. Rerun it then; a cancelled check is not a pass.
 
 `local` validates a fork or private overlay and runs its `local/check.sh`; upstream has none, so it does nothing there. Upstream ShellCheck skips `local/`. See [Customization](Customization.md).
 
