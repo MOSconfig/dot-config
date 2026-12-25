@@ -59,3 +59,10 @@ youngGenerationMiB: 4
 # Success bodies are temporarily written then deleted, without secure erasure.
 # Bodies may contain secrets; false disables this, not debug captures.
 captureFailures: true
+
+# Let status ask npm once a day whether a newer copilot-relay exists. Nothing updates by itself.
+updateCheck: true
+
+# Log a warning when a day's estimated cost in USD passes this amount. Empty sets none;
+# requests are never blocked.
+dailyBudgetUsd:

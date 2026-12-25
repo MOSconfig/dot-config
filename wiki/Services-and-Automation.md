@@ -140,125 +140,49 @@ Do not edit the rendered files. The next install will replace them.
 
 ### Friendly startup names
 
-The launchers use descriptive names for macOS Background Items attribution; they do not rename running processes or change job labels, schedules, arguments, or recovery behavior:
+The launcher uses a descriptive name for macOS Background Items attribution; it does not rename the running process or change the job label, schedule, or arguments:
 
 | Job label | Launcher name |
 |---|---|
-| `com.d0n9x1n.copilot-relay` | Copilot Relay |
-| `com.d0n9x1n.copilot-relay-healthcheck` | Copilot Relay Health Check |
 | `com.d0n9x1n.npm-cache-clean` | Weekly npm Cache Cleanup |
 
-All three names have been verified in Background Task Management (BTM). BTM can refresh a name from a changed file while launchd retains the running job's old definition; these are separate states. The loaded relay definition updates on later re-registration, without requiring an immediate restart for naming. Verify attribution with `sfltool dumpbtm`, not the filename alone, and never reset BTM to refresh names. These launcher links require the checkout to stay at its installed path; rerun the installer after moving it.
+The name has been verified in Background Task Management (BTM). Verify attribution with `sfltool dumpbtm`, not the filename alone, and never reset BTM to refresh names. The launcher link requires the checkout to stay at its installed path; rerun the installer after moving it. copilot-relay writes its own job, so this repo does not choose that job's name.
 
 ## Relay service
 
-`com.d0n9x1n.copilot-relay` starts the relay at login. It starts again after a crash, with a ten-second throttle.
-
-It uses `ProcessType: Interactive`, the highest priority a user agent can request. It has the same CPU and I/O limits as an app. With `Background`, macOS ran the relay at its lowest priority, and a busy Mac could stall it for seconds.
-
-Check it:
+copilot-relay runs with its own background job, `copilot-relay-background`. `copilot-relay start --background` writes it to `~/Library/LaunchAgents/copilot-relay-background.plist`. The job starts the relay at login and again after a crash, at most once a minute. It uses `ProcessType: Interactive`, so a busy Mac does not starve the relay. It needs copilot-relay 1.0.0 or later. Do not edit the file; copilot-relay writes it.
 
 ```sh
-launchctl print "gui/$(id -u)/com.d0n9x1n.copilot-relay"
-launchctl kickstart -k "gui/$(id -u)/com.d0n9x1n.copilot-relay"
+copilot-relay status
+copilot-relay restart
+copilot-relay stop
+copilot-relay start --background
 ```
 
-Use these launchd controls, not a second `copilot-relay start` or `copilot-relay restart` process. Two instances compete for port 4142 and cause `EADDRINUSE`.
+`stop` also removes the job, so the relay does not come back at the next login. Use `start --background` to bring it back.
 
-`uu` (and `./install.sh`) always restarts the relay. Run it to clear a manual relay too:
+`uu` (and `./install.sh`) always puts the newest relay in place:
 
-1. It writes a maintenance marker, so the watchdog takes no action.
-2. It unloads the launchd job. If the job is still loaded after five seconds, it stops and reports `failed (unload)`.
-3. It runs `copilot-relay stop`. This stops every relay instance, managed or manual.
-4. If port 4142 is still in use, it stops and reports `failed (port occupied)`. It never kills a process that is not a relay.
-5. It loads the job once and waits up to 20 seconds for `/healthz`. It reports `healthy` only when the launchd process owns the port.
-6. It removes the marker. The marker also expires after 120 seconds, so an interrupted run cannot pause the watchdog for good.
+1. It updates copilot-relay from npm.
+2. It removes the relay job and the health check that this repo used before, with their files and logs.
+3. It runs `copilot-relay restart` when the background job is loaded. Otherwise it runs `copilot-relay stop`, which ends a relay you started by hand, and then `copilot-relay start --background`.
 
-If `copilot-relay stop` fails, the installer still starts the managed relay when the port is free, and reports `failed (stop)`. Without `~/.copilot-relay/github_token`, it unloads the job and asks you to run auth. It does not stop manual relays in that case.
+Both commands return only after the relay has reached Copilot and answers on its port. When they fail, the other install steps still run, but the install ends with an error. So `uu: done` means that the relay works. A relay that is not signed in, or is older than 1.0.0, also ends the install with an error. The one exception is `SKIP_NPM_GLOBALS=1` on a machine without copilot-relay.
 
-Check the port:
+If a first start fails, copilot-relay removes the job again. Fix the reason it prints, then run `uu` again. If a restart fails, the job stays and tries again every minute.
 
-```sh
-lsof -nP -iTCP:4142 -sTCP:LISTEN
-```
+A relay that runs but does not answer is not restarted by itself, and there is no failure notification. Check it with `copilot-relay status`, then run `copilot-relay restart`.
+
+Use one relay only. A `copilot-relay start` in a terminal stops at once when the background relay already runs.
 
 Logs:
 
-```text
-~/Library/Logs/copilot-relay.out.log
-~/Library/Logs/copilot-relay.err.log
-~/.copilot-relay/logs/copilot-relay.YYYY-MM-DD.log
+```sh
+copilot-relay logs
+copilot-relay logs --errors
 ```
 
-The managed `logRetentionDays: 1` keeps relay logs for the current local calendar day. The relay removes older logs when it applies the config and during normal cleanup. The same setting controls cleanup of eligible captures under `~/.copilot-relay/captures/` and `~/.copilot-relay/failures/`. It does not rotate the launchd logs under `~/Library/Logs/`.
-
-## Relay health check
-
-`com.d0n9x1n.copilot-relay-healthcheck` runs at load and every 15 seconds.
-
-It uses `ProcessType: Standard`. Deferred `Background` priority can delay native inspections past their short deadlines.
-
-Its executable entry point is `~/.local/libexec/Copilot Relay Health Check`, linked to the tracked launcher in `scripts/launchd/`. The launcher replaces itself with `/bin/bash` running the health-check script. The descriptive filename targets macOS Background Items attribution, not the running process name, which remains Bash. Check `sfltool dumpbtm` after installing to verify the name on the current macOS version; do not reset the background-item database to refresh it.
-
-It has two checks:
-
-1. `GET /healthz` on every run, with a five-second timeout. A 200 counts only when the whole response arrived. Verify that the listener belongs to the exact launchd job. A managed process that fails three runs in a row is stopped by PID: TERM, then KILL five seconds later if the same process is still there. launchd `KeepAlive` starts the next one. Before each signal, the watchdog re-checks the PID, its start time, and the port owner, so it never signals a replacement.
-2. `copilot-relay status --deep --json` every 900 seconds, with a 45-second timeout. This sends a real request through Copilot. While it runs, local checks continue every ten seconds. Every completion, including success, gets a final local check.
-
-A 200 from `/healthz` only means a socket is listening. It does not prove launchd owns it. A foreign or unknown listener is left untouched; the watchdog does not start a competing relay. The deep check also tests auth and upstream access.
-
-A slow relay is not a hung one. A failed run logs `slow: local health 000 (1/3); waiting` and does nothing else. Recovery starts only on the third failed run in a row for the same process, after one more probe also fails. A 200 clears the count. A new process starts a new count. So does a run that starts more than 60 seconds after the last failed run was recorded, such as after sleep. A run that cannot finish its checks, or that `uu` pauses, leaves the count as it is. `COPILOT_RELAY_HEALTH_FAILURES` sets the number of runs; a value that is not a positive whole number of up to four digits means 3.
-
-With managed defaults on an awake, normally scheduled Mac, recovery of a hung managed relay starts in about a minute. Native inspections have five-second deadlines. The watchdog does not wait for startup after recovery. Sleep, delayed OS scheduling, a foreign listener, or upstream availability can prevent this timing or readiness; this is not a hard real-time guarantee. Process crashes use launchd's existing ten-second retry throttle.
-
-A managed process that holds port 4142 but keeps failing `/healthz` is hung, because `/healthz` is static once the port is open. It is recovered the same way, after the same three failed runs.
-
-A process that has not opened the port yet is still in upstream preflight. It gets the relay's own preflight budget plus 120 seconds: `upstreamTimeoutSeconds` from `~/.copilot-relay/config.yaml` (900 in the managed config), so 1020 seconds. Past that deadline, each failed run counts toward the same three-run limit. `upstreamTimeoutSeconds: 0` turns this limit off. Process age comes from the `ps` start time, so sleep counts toward it. After 30 seconds of observed unready startup, the watchdog warns once. Its grace does not reset on each retry. A live process's stale last-exit status is not treated as a fresh failure.
-
-While `uu` restarts the relay, its maintenance marker makes the watchdog take no action. The watchdog checks the marker again just before it starts or signals the relay.
-
-### Failure notifications
-
-The watchdog sends a native **Copilot Relay** notification for startup failure, slow startup, a conflicting listener, failed inspection, or requested recovery. Messages are fixed text. They never include raw logs, tokens, prompts, or upstream bodies.
-
-A failed inspection means `launchctl`, `lsof`, or `ps` failed or passed its five-second deadline. The log names the command. If `/healthz` still returns 200, the watchdog only logs it, and sends one notification after 20 failed runs in a row (at least five minutes). A good inspection, or a gap of more than 60 seconds, resets the count. If `/healthz` also fails, it notifies at once.
-
-One private incident marker suppresses repeated banners through a crash loop. Only verified managed HTTP 200 clears it. Notification delivery has a two-second timeout and happens after the recovery decision, so it cannot delay a restart. Delivery errors are written to the health log. macOS may attribute these banners to **Script Editor**; allow its notifications in **System Settings > Notifications** if banners do not appear.
-
-Deep result:
-
-| Exit | Meaning | Action |
-|---|---|---|
-| `0` | Relay works | Do nothing |
-| `1` | Probe reports relay not running | Recheck local health; leave it running if HTTP 200 |
-| `2` | Health or upstream probe failed | Recheck local health; leave it running if HTTP 200 |
-| `124` | Diagnostic timed out | Stop only the diagnostic; recheck local health |
-| Other nonzero | Diagnostic failed | Recheck local health; leave it running if HTTP 200 |
-
-A failed deep check never restarts a locally healthy relay, even after repeated failures. Recovery requires fresh local failure and verified managed ownership. The interval timestamp is written before the probe, so failure does not trigger paid requests on every watchdog tick. If local health fails during a deep probe, only that diagnostic is stopped; recovery follows the same safe checks. The next deep probe waits for the normal interval.
-
-Failure logs keep the exit code, fresh local status, and allowlisted booleans, bounded timings, and HTTP codes from the same JSON probe. Raw details, credentials, paths, prompts, and stderr are never copied into the watchdog log. Invalid or missing JSON is logged as `diagnostic=unavailable` and does not change the recovery decision. Exit `2` is not assumed to be expired auth; check upstream availability and run auth again only when needed.
-
-Tune the deep check with:
-
-```text
-COPILOT_RELAY_DEEP_INTERVAL
-COPILOT_RELAY_DEEP_MAX_TIME
-```
-
-Set the interval to 0 to turn off the deep check.
-
-Health logs and state:
-
-```text
-~/Library/Logs/copilot-relay-healthcheck.log
-~/Library/Caches/copilot-relay-healthcheck.deep
-~/Library/Caches/copilot-relay-healthcheck.ready
-~/Library/Caches/copilot-relay-healthcheck.starting
-~/Library/Caches/copilot-relay-healthcheck.failed
-~/Library/Caches/copilot-relay-healthcheck.blind
-~/Library/Caches/copilot-relay-healthcheck.maintenance
-```
+The files are `~/.copilot-relay/logs/copilot-relay.YYYY-MM-DD.log`. The managed `logRetentionDays: 1` keeps relay logs for the current local calendar day. The same setting controls cleanup of eligible captures under `~/.copilot-relay/captures/` and `~/.copilot-relay/failures/`. launchd keeps no separate log for this job.
 
 ## npm cache cleanup
 
@@ -344,8 +268,6 @@ The installer also removes old WakaTime paths:
 ```sh
 curl -fsS http://127.0.0.1:4142/healthz
 copilot-relay status --deep; echo "exit=$?"
-launchctl print "gui/$(id -u)/com.d0n9x1n.copilot-relay"
-launchctl print "gui/$(id -u)/com.d0n9x1n.copilot-relay-healthcheck"
 launchctl print "gui/$(id -u)/com.d0n9x1n.npm-cache-clean"
 scripts/check.sh all
 ```

@@ -80,5 +80,6 @@ herdr_tui_install	temp-only	rm -f "$snap"; echo "Warning: Herdr TUI: could not r
 herdr_tui_install	temp-only	rm -f "$tmp" "$snap"
 herdr_tui_install	temp-only	tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
 herdr_tui_install	journaled	if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-restart_copilot_relay	package	mkdir -p "${marker%/*}" && : >"$marker"
-restart_copilot_relay	package	rm -f "$marker"
+remove_old_copilot_relay_jobs	journaled	rm -f "${HOME}/Library/LaunchAgents/${label}.plist"
+remove_old_copilot_relay_jobs	package	rm -f "${HOME}"/Library/Logs/copilot-relay.{out,err}.log "${HOME}"/Library/Logs/copilot-relay-healthcheck{,.out,.err}.log
+remove_old_copilot_relay_jobs	package	rm -rf "${HOME}"/Library/Caches/copilot-relay-healthcheck.*
