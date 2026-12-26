@@ -236,47 +236,6 @@ apollo_color() {
   jq -er --arg key "$2" '.colors[$key] | select(type == "string")' "$1"
 }
 
-apollo_rgb() {
-  local value="${1#\#}"
-  printf '%d %d %d\n' "$((16#${value:0:2}))" "$((16#${value:2:2}))" "$((16#${value:4:2}))"
-}
-
-apollo_append_ansi() {
-  local name="$1" plane="$2" color="$3" output="$4"
-  local rgb red green blue value code
-  rgb="$(apollo_rgb "$color")"
-  read -r red green blue <<<"$rgb"
-  [ "$plane" = "fg" ] && code=38 || code=48
-  printf -v value '\033[%s;2;%s;%s;%sm' "$code" "$red" "$green" "$blue"
-  printf '%s=' "$name" >>"$output"
-  printf '%q\n' "$value" >>"$output"
-}
-
-apollo_generate_statusline_colors() {
-  local palette="$1" output="$2" value
-  : >"$output"
-  printf '# Generated from the installed Apollo release; do not edit.\n' >>"$output"
-  printf -v value '\033[0m'; printf 'C_RESET=' >>"$output"; printf '%q\n' "$value" >>"$output"
-  printf -v value '\033[2m'; printf 'C_DIM=' >>"$output"; printf '%q\n' "$value" >>"$output"
-  apollo_append_ansi C_RED fg "$(apollo_color "$palette" danger)" "$output"
-  apollo_append_ansi C_GREEN fg "$(apollo_color "$palette" success)" "$output"
-  apollo_append_ansi C_YELLOW fg "$(apollo_color "$palette" accent)" "$output"
-  apollo_append_ansi C_BLUE fg "$(apollo_color "$palette" info)" "$output"
-  apollo_append_ansi C_PURPLE fg "$(apollo_color "$palette" magenta)" "$output"
-  apollo_append_ansi C_AQUA fg "$(apollo_color "$palette" cyan)" "$output"
-  apollo_append_ansi C_ORANGE fg "$(apollo_color "$palette" accent)" "$output"
-  apollo_append_ansi C_FG fg "$(apollo_color "$palette" foreground)" "$output"
-  apollo_append_ansi C_FG_DIM fg "$(apollo_color "$palette" foregroundInactive)" "$output"
-  apollo_append_ansi C_FG_BRIGHT fg "$(apollo_color "$palette" foregroundBright)" "$output"
-  apollo_append_ansi CB_RED bg "$(apollo_color "$palette" danger)" "$output"
-  apollo_append_ansi CB_BLUE bg "$(apollo_color "$palette" info)" "$output"
-  apollo_append_ansi CB_YELLOW bg "$(apollo_color "$palette" accent)" "$output"
-  apollo_append_ansi CB_ORANGE bg "$(apollo_color "$palette" magenta)" "$output"
-  apollo_append_ansi CB_GREEN bg "$(apollo_color "$palette" success)" "$output"
-  apollo_append_ansi C_BG_FG fg "$(apollo_color "$palette" background)" "$output"
-  chmod 644 "$output"
-}
-
 apollo_generate_zsh_colors() {
   local palette="$1" output="$2"
   cat >"$output" <<EOF
@@ -292,125 +251,16 @@ EOF
   chmod 644 "$output"
 }
 
-apollo_blend() {
-  local foreground="${1#\#}" background="${2#\#}" percent="$3"
-  local inverse red green blue
-  inverse=$((100 - percent))
-  red=$(((16#${foreground:0:2} * percent + 16#${background:0:2} * inverse + 50) / 100))
-  green=$(((16#${foreground:2:2} * percent + 16#${background:2:2} * inverse + 50) / 100))
-  blue=$(((16#${foreground:4:2} * percent + 16#${background:4:2} * inverse + 50) / 100))
-  printf '#%02x%02x%02x\n' "$red" "$green" "$blue"
-}
-
-apollo_generate_claude_theme() {
-  local palette="$1" output="$2" background success danger
-  background="$(apollo_color "$palette" background)"
-  success="$(apollo_color "$palette" success)"
-  danger="$(apollo_color "$palette" danger)"
-  jq -n \
-    --arg background "$background" \
-    --arg surface "$(apollo_color "$palette" surface)" \
-    --arg surface_hover "$(apollo_color "$palette" surfaceHover)" \
-    --arg selection "$(apollo_color "$palette" selection)" \
-    --arg foreground "$(apollo_color "$palette" foreground)" \
-    --arg foreground_secondary "$(apollo_color "$palette" foregroundSecondary)" \
-    --arg foreground_inactive "$(apollo_color "$palette" foregroundInactive)" \
-    --arg foreground_bright "$(apollo_color "$palette" foregroundBright)" \
-    --arg accent "$(apollo_color "$palette" accent)" \
-    --arg danger "$danger" \
-    --arg success "$success" \
-    --arg diff_added "$(apollo_blend "$success" "$background" 25)" \
-    --arg diff_removed "$(apollo_blend "$danger" "$background" 25)" \
-    --arg diff_added_dimmed "$(apollo_blend "$success" "$background" 15)" \
-    --arg diff_removed_dimmed "$(apollo_blend "$danger" "$background" 15)" \
-    --arg diff_added_word "$(apollo_blend "$success" "$background" 35)" \
-    --arg diff_removed_word "$(apollo_blend "$danger" "$background" 35)" \
-    --arg info "$(apollo_color "$palette" info)" \
-    --arg magenta "$(apollo_color "$palette" magenta)" \
-    --arg cyan "$(apollo_color "$palette" cyan)" '
-      {
-        name: "Apollo",
-        base: "dark-ansi",
-        overrides: {
-          autoAccept: $accent,
-          autoAcceptShimmer: $foreground_bright,
-          skill: $magenta,
-          bashBorder: $magenta,
-          claude: $accent,
-          claudeShimmer: $foreground_bright,
-          permission: $info,
-          planMode: $cyan,
-          ide: $info,
-          promptBorder: $foreground_inactive,
-          promptBorderShimmer: $foreground_secondary,
-          text: $foreground,
-          inverseText: $background,
-          inactive: $foreground_inactive,
-          subtle: $foreground_inactive,
-          suggestion: $info,
-          success: $success,
-          error: $danger,
-          warning: $accent,
-          merged: $magenta,
-          diffAdded: $diff_added,
-          diffRemoved: $diff_removed,
-          diffAddedDimmed: $diff_added_dimmed,
-          diffRemovedDimmed: $diff_removed_dimmed,
-          diffAddedWord: $diff_added_word,
-          diffRemovedWord: $diff_removed_word,
-          red_FOR_SUBAGENTS_ONLY: $danger,
-          blue_FOR_SUBAGENTS_ONLY: $info,
-          green_FOR_SUBAGENTS_ONLY: $success,
-          yellow_FOR_SUBAGENTS_ONLY: $accent,
-          purple_FOR_SUBAGENTS_ONLY: $magenta,
-          cyan_FOR_SUBAGENTS_ONLY: $cyan,
-          professionalBlue: $info,
-          chromeYellow: $accent,
-          clawd_body: $accent,
-          clawd_background: $background,
-          userMessageBackground: $surface,
-          userMessageBackgroundHover: $surface_hover,
-          composerSidebarBackground: $surface,
-          selectionBg: $selection,
-          fastMode: $accent,
-          effortUltra: $magenta,
-          rainbow_red: $danger,
-          rainbow_yellow: $accent,
-          rainbow_green: $success,
-          rainbow_blue: $info,
-          rainbow_violet: $magenta
-        }
-      }
-    ' >"$output"
-  chmod 644 "$output"
-}
-
 apollo_validate_generated() {
-  local bundle="$1" expected
-  bash -n "${bundle}/generated/statusline-colors.sh" || return 1
+  local bundle="$1" expected rc=0
   if command -v zsh >/dev/null 2>&1; then
     zsh -n "${bundle}/generated/zsh-colors.zsh" || return 1
   fi
-  jq -e '
-    .name == "Apollo" and
-    .base == "dark-ansi" and
-    (.overrides | type == "object") and
-    (.overrides | length > 0) and
-    ([.overrides[]] | all(.[]; type == "string" and test("^#[0-9a-f]{6}$")))
-  ' "${bundle}/generated/claude/apollo.json" >/dev/null || return 1
-
-  expected="$(mktemp -d)"
-  mkdir -p "${expected}/claude"
-  apollo_generate_statusline_colors "${bundle}/palette/apollo.json" "${expected}/statusline-colors.sh"
-  apollo_generate_zsh_colors "${bundle}/palette/apollo.json" "${expected}/zsh-colors.zsh"
-  apollo_generate_claude_theme "${bundle}/palette/apollo.json" "${expected}/claude/apollo.json"
-  if ! cmp -s "${expected}/statusline-colors.sh" "${bundle}/generated/statusline-colors.sh" || \
-      ! cmp -s "${expected}/zsh-colors.zsh" "${bundle}/generated/zsh-colors.zsh" || \
-      ! cmp -s "${expected}/claude/apollo.json" "${bundle}/generated/claude/apollo.json"; then
-    rm -rf "$expected"
-    return 1
-  fi
-  rm -rf "$expected"
+  expected="$(mktemp)"
+  apollo_generate_zsh_colors "${bundle}/palette/apollo.json" "$expected"
+  cmp -s "$expected" "${bundle}/generated/zsh-colors.zsh" || rc=1
+  rm -f "$expected"
+  return "$rc"
 }
 
 apollo_validate_bundle() {
@@ -436,7 +286,7 @@ apollo_build_bundle() {
   local id kind repository tag artifact blob
 
   mkdir -p "${stage}/palette" "${stage}/sonicterm" "${stage}/rmux" \
-    "${stage}/tmux" "${stage}/eza" "${stage}/generated/claude"
+    "${stage}/tmux" "${stage}/eza" "${stage}/generated"
 
   for id in palette sonicterm rmux tmux eza; do
     IFS=$'\t' read -r id kind repository tag artifact <<<"$(apollo_lock_row "$id" "$lock")"
@@ -454,9 +304,7 @@ apollo_build_bundle() {
     printf 'Error: pinned Apollo palette has an unsupported schema.\n' >&2
     return 1
   }
-  apollo_generate_statusline_colors "${stage}/palette/apollo.json" "${stage}/generated/statusline-colors.sh"
   apollo_generate_zsh_colors "${stage}/palette/apollo.json" "${stage}/generated/zsh-colors.zsh"
-  apollo_generate_claude_theme "${stage}/palette/apollo.json" "${stage}/generated/claude/apollo.json"
   (
     cd "$stage" || exit 1
     # Every file, including generated ones the consumer links point to.
@@ -479,32 +327,20 @@ apollo_validate_eza_version() {
   fi
 }
 
-apollo_validate_claude_state() {
-  local state="${HOME}/.claude.json"
-  [ ! -e "$state" ] || jq -e 'type == "object"' "$state" >/dev/null || {
-    printf 'Error: %s is not a valid JSON object; Apollo theme selection was not changed.\n' "$state" >&2
-    return 1
-  }
-}
-
-apollo_set_claude_theme() {
-  local state="${HOME}/.claude.json" tmp
-  remove_backups_of "$state" || return 1
+# Claude Code uses its built-in dark-ansi theme. Remove the theme link this
+# installer made before, and the choice it saved; keep any other theme.
+apollo_retire_claude_theme() {
+  local root="$1" link="${HOME}/.claude/themes/apollo.json" state="${HOME}/.claude.json" tmp
   if [ -f "$state" ] && jq -e '.theme == "custom:apollo"' "$state" >/dev/null 2>&1; then
-    return 0
-  fi
-  mkdir -p "$(dirname "$state")"
-  tmp="$(mktemp "${state}.tmp.XXXXXX")"
-  if [ -f "$state" ]; then
-    jq '.theme = "custom:apollo"' "$state" >"$tmp" || {
+    tmp="$(mktemp "${state}.tmp.XXXXXX")" || return 1
+    if ! jq '.theme = "dark-ansi"' "$state" >"$tmp" || ! chmod 600 "$tmp" || ! mv "$tmp" "$state"; then
       rm -f "$tmp"
       return 1
-    }
-  else
-    jq -n '{theme: "custom:apollo"}' >"$tmp"
+    fi
   fi
-  mv "$tmp" "$state" || return 1
-  chmod 600 "$state"
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "${root}/current/generated/claude/apollo.json" ]; then
+    rm -f "$link" || return 1
+  fi
 }
 
 apollo_switch_current() {
@@ -533,7 +369,6 @@ apollo_link_consumers() {
   link_file "${root}/current/rmux/apollo-rmux.conf" "${HOME}/.config/rmux-apollo-theme/apollo-rmux.conf" || return 1
   link_file "${root}/current/tmux/apollo.tmux" "${HOME}/.config/tmux-apollo-theme/apollo.tmux" || return 1
   link_file "${root}/current/eza/theme.yml" "${HOME}/.config/eza-apollo-theme/theme.yml" || return 1
-  link_file "${root}/current/generated/claude/apollo.json" "${HOME}/.claude/themes/apollo.json" || return 1
 }
 
 apollo_install_fsh_base16() {
@@ -630,8 +465,8 @@ apollo_set_unmodified() {
       awk -v f="$file" '$2 == f { found = 1 } END { exit !found }' SHA256SUMS || printf '%s\n' "$file"
     done)"
   [ -z "$unlisted" ] && return 0
-  # Only the files apollo_build_bundle generates may be unlisted.
-  printf '%s\n' "$unlisted" | grep -qvxE 'generated/(statusline-colors\.sh|zsh-colors\.zsh|claude/apollo\.json)' && return 1
+  # Only the file apollo_build_bundle generates may be unlisted.
+  printf '%s\n' "$unlisted" | grep -qvxF 'generated/zsh-colors.zsh' && return 1
   apollo_validate_generated "$set" >/dev/null 2>&1
 }
 
@@ -742,7 +577,6 @@ apollo_install_locked() {
     printf 'Error: Apollo installation requires jq.\n' >&2
     return 1
   }
-  apollo_validate_claude_state || return 1
   apollo_validate_eza_version || return 1
 
   lock_hash="$(apollo_bundle_hash "$lock")" || return 1
@@ -767,7 +601,7 @@ apollo_install_locked() {
 
   apollo_install_fsh_base16 "$root" || return 1
   apollo_link_consumers "$root" || return 1
-  apollo_set_claude_theme || return 1
+  apollo_retire_claude_theme "$root" || return 1
   target="sets/${lock_hash}"
   apollo_switch_current "$root" "$target" || return 1
   apollo_prune "$root" "$lock" || return 1

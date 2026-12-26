@@ -2,7 +2,7 @@
 
 [English](Apollo-Theme.md) | 简体中文
 
-Apollo 是当前终端、multiplexer、shell、CLI 状态栏和文件列表共享的主题。
+Apollo 是当前终端、multiplexer、shell 和文件列表共享的主题。Claude Code 和 Copilot CLI 改用各自内置的 ANSI 主题。
 
 规范 palette 和应用 adapters 位于 [Apollo Theme monorepo](https://github.com/apollo-theme/apollo-theme)。本仓库不保存 palette 值或生成的主题文件。
 
@@ -14,11 +14,10 @@ Apollo 是当前终端、multiplexer、shell、CLI 状态栏和文件列表共�
 | RMUX | `apollo-theme/apollo-theme` 的 `rmux-v0.2.1` release asset `apollo-rmux.conf` |
 | 原生 tmux | `apollo-theme/apollo-theme` 的 `tmux-v0.2.1` release asset `apollo.tmux` |
 | eza | `apollo-theme/apollo-theme` 的 `eza-v0.2.1` release asset `theme.yml` |
-| Claude Code UI | 从带 tag 的规范 palette 在本机生成 |
-| Claude 与 Copilot 状态栏 | 从规范 palette 生成一个本机共享 include |
 | Oh My Zsh prompt（可选） | 结构在本仓库；颜色在本机生成；仅通过 `.zshrc` 选择 |
 | fast-syntax-highlighting | 使用它的 Base16 主题和终端 ANSI palette |
-| Copilot CLI UI | 使用内置 `default` 主题和终端 ANSI palette |
+
+Claude Code 使用 `dark-ansi`，Copilot CLI 使用 `default`，两个状态栏使用 16 种 ANSI 颜色。它们不使用任何 Apollo 文件。在 SonicTerm 中仍会显示 Apollo 的 ANSI palette，因为这 16 种颜色由终端决定。
 
 原生 tmux 和 RMUX 使用相同的 Apollo 主题及状态栏样式：斜边会话和窗口标签、应用图标、简洁时钟，以及 prefix/zoom 标记。两个引擎各用自己的官方 release asset。原生 tmux 主题不需要 TPM 或 plugin bootstrap。已有 tmux plugins 和 resurrect 文件保持不动。配置说明见 [Tmux](Tmux-zh-CN.md) 和 [RMUX](RMUX-zh-CN.md)。
 
@@ -59,14 +58,9 @@ Bundle hash 包含 release lock 和 adapter code。下载按仓库、tag 和 art
 ~/.config/rmux-apollo-theme/apollo-rmux.conf
 ~/.config/tmux-apollo-theme/apollo.tmux
 ~/.config/eza-apollo-theme/theme.yml
-~/.claude/themes/apollo.json
 ```
 
 生成的运行文件是本机状态。不要提交它们。
-
-### 状态栏颜色角色
-
-共享 include 从规范 `foregroundBright` 颜色生成 `C_FG_BRIGHT`。Copilot 用它显示 Model、Effort、Path 和 Branch 的值。旧 bundle 回退到普通前景色；无色模式仍输出纯文本。Claude 保持原有颜色。
 
 ## 更新
 
@@ -77,7 +71,7 @@ Bundle hash 包含 release lock 和 adapter code。下载按仓库、tag 和 art
 3. 运行 `scripts/check.sh apollo-online`。
 4. 运行 `scripts/check.sh all`。
 5. 运行两次 `./install.sh`。
-6. 准备好后重载 SonicTerm，再启动新的 Claude 与 Copilot session。
+6. 准备好后重新加载 SonicTerm，然后打开新的 shell。
 
 安装不会重载或停止运行中的 tmux 或 RMUX 服务器。新服务器会读取配置。只有显式重载，才会把更改应用到已有服务器；请看 [Tmux](Tmux-zh-CN.md) 和 [RMUX](RMUX-zh-CN.md)。不要用 `ts` 或 `rs` 应用主题。
 

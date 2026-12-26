@@ -78,7 +78,7 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 | `COPILOT_RELAY_MANAGED_DESCRIPTIONS` | sha256 stamps copilot-relay setup uses to know which picker descriptions it wrote; keep them |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `16` |
 | `statusLine.refreshInterval` | `2`; seconds, so mermaid-tty's `/btw` item shows while the answer runs. The script takes about 30 ms |
-| `theme` | `custom:apollo`; generated theme assets stay local |
+| `theme` | `dark-ansi`; the built-in theme that uses the terminal's 16 ANSI colors |
 | `CLAUDE_CODE_TMUX_TRUECOLOR` | `"1"`; skip Claude's tmux 256-color cap |
 | `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`; show image thumbnails in the fullscreen transcript. Claude Code turns them off for third-party providers, and the relay counts as one. Needs Claude Code 2.1.346 or later; without thumbnails a pasted image shows as `[Image #1]` text |
 | `autoCompactEnabled` | `true` |
@@ -118,10 +118,10 @@ CLI version, model, output budgets, and environment overrides can change when co
 
 `~/.claude/settings.json` and `~/.claude.json` are different files:
 
-- `settings.json` is linked config, including the `custom:apollo` theme preference.
-- `~/.claude.json` is local state. It holds onboarding, API-key approval, the installer's matching Apollo theme selection, project data, and imported MCP servers.
+- `settings.json` is linked config, including the `dark-ansi` theme preference.
+- `~/.claude.json` is local state. It holds onboarding, API-key approval, project data, and imported MCP servers.
 
-`install.sh` generates `~/.claude/themes/apollo.json` from the verified canonical Apollo release and preserves every unrelated field when it selects `custom:apollo`. The generated theme is local state, not a Git source.
+No custom Claude theme is installed. `install.sh` removes the `~/.claude/themes/apollo.json` link it made before, and changes a saved `custom:apollo` choice in `~/.claude.json` to `dark-ansi`. It keeps every other theme and field.
 
 Do not put the local state file in Git.
 
@@ -210,14 +210,14 @@ Do not restore the old lifecycle counter hook.
 
 ## Status line
 
-Claude and Copilot status lines share the same two-line design, locally generated Apollo colors, and five-second per-directory Git cache. A padding row comes first, then:
+Claude and Copilot status lines share the same two-line design, the terminal's ANSI colors, and five-second per-directory Git cache. A padding row comes first, then:
 
 1. model, effort, WakaTime, venv, and context last (a ten-cell bar, the percentage, and the capacity, such as `45% of 1.0M`)
 2. branch first, with its indicators (✓ clean or ● dirty, ahead/behind, and a stash icon with the count when there are stashes), then Diff (this session's `+added` in green and `-removed` in red, only the nonzero parts, hidden when both are 0), then btw (`answering Ns` while mermaid-tty answers a `/btw` in this session), and the folder path at the right end
 
 Every item is an accent-colored Nerd Font icon, a muted label, and its value; a thin rule separates items, and an item without data is hidden. With `COLUMNS` known, the path is right-aligned and shortened from the left (`…/`) to fit; otherwise it follows the other items. `CLAUDE_STATUSLINE_PAD_TOP` sets the padding rows (default 1).
 
-WakaTime's figure is cached for five minutes, and a fetch is tried at most once in five minutes, failed or not, so the two-second refresh never starts a failing `wakatime-cli` on every render. Both scripts source the same generated Apollo color include. If it is missing or color is disabled, they remain readable without colors. Claude's custom status line has no live-subagent count or tree because Claude Code has native subagent UI. Copilot keeps the custom rows.
+WakaTime's figure is cached for five minutes, and a fetch is tried at most once in five minutes, failed or not, so the two-second refresh never starts a failing `wakatime-cli` on every render. Both scripts use only the terminal's 16 ANSI colors, so they follow the terminal theme. With color disabled they stay readable. Claude's custom status line has no live-subagent count or tree because Claude Code has native subagent UI. Copilot keeps the custom rows.
 
 The btw item reads mermaid-tty's marker, `~/.cache/mermaid-tty/btw-<session_id>`, keyed by the top-level `session_id` in the status line's input, a lowercase UUID; an id with any other character gets no marker, so a disk that ignores case never gives two sessions one file. Only that one marker is read, so the render costs the same however many empty markers past sessions left. The id is read straight from the text when the payload names `session_id` once and escapes nothing; otherwise `jq` resolves the top-level id first, so key order never decides which marker is read. `jq` also confirms the id is the top-level one once that marker says a `/btw` is being answered. It shows while the marker holds exactly `1` (a trailing newline aside) and was changed less than 300 seconds ago, with the seconds since then, and is hidden otherwise. A crashed session's marker therefore stops showing within five minutes. mermaid-tty writes the marker instead of its own row under the prompt because the tracked `env` sets `MERMAID_TTY_BTW_STATUS=file`. A `/btw` adds no reply, which would rerun the status line, so `refreshInterval` is 2 seconds. Copilot's status line has the same item for the shared layout, but mermaid-tty runs only in Claude Code, so it stays hidden there.
 
@@ -243,7 +243,7 @@ Every `install.sh` run, and so every `uu`, also refreshes all Claude Code market
 
 ### Colors differ inside RMUX
 
-Claude Code 2.1.278 caps color output at 256 colors when `TMUX` is present, even with `COLORTERM=truecolor` and `FORCE_COLOR=3`. RMUX exports `TMUX` for compatibility, but supports truecolor. The managed `env.CLAUDE_CODE_TMUX_TRUECOLOR: "1"` skips that client-side cap and keeps the Apollo palette unchanged. Without `TMUX`, native SonicTerm has no such cap to bypass.
+Claude Code 2.1.278 caps color output at 256 colors when `TMUX` is present, even with `COLORTERM=truecolor` and `FORCE_COLOR=3`. RMUX exports `TMUX` for compatibility, but supports truecolor. The managed `env.CLAUDE_CODE_TMUX_TRUECOLOR: "1"` skips that client-side cap, so truecolor output stays exact. The `dark-ansi` theme does not need it. Without `TMUX`, native SonicTerm has no such cap to bypass.
 
 Start a new Claude Code process after applying the setting; an existing process has already initialized its colors. You can use `claude --continue` to resume the conversation. Do not restart the RMUX server: it already supports truecolor, and restarting it stops pane applications. Reloading or reconnecting RMUX does not reinitialize a running Claude process. Keep `TERM=tmux-256color`, `TERM_PROGRAM=rmux`, and the private `rmux claude` teammate shim unchanged.
 

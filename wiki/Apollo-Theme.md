@@ -2,7 +2,7 @@
 
 English | [简体中文](Apollo-Theme-zh-CN.md)
 
-Apollo is the shared theme for the active terminal, multiplexer, shell, CLI status lines, and file listings.
+Apollo is the shared theme for the active terminal, multiplexer, shell, and file listings. Claude Code and Copilot CLI use their built-in ANSI themes instead.
 
 The canonical palette and application adapters live in the [Apollo Theme monorepo](https://github.com/apollo-theme/apollo-theme). This repository does not store palette values or generated theme artifacts.
 
@@ -14,11 +14,10 @@ The canonical palette and application adapters live in the [Apollo Theme monorep
 | RMUX | `apollo-theme/apollo-theme` `rmux-v0.2.1` release asset `apollo-rmux.conf` |
 | Native tmux | `apollo-theme/apollo-theme` `tmux-v0.2.1` release asset `apollo.tmux` |
 | eza | `apollo-theme/apollo-theme` `eza-v0.2.1` release asset `theme.yml` |
-| Claude Code UI | Generated locally from the tagged canonical palette |
-| Claude and Copilot status lines | One local include generated from the tagged canonical palette |
 | Oh My Zsh prompt (optional) | Structure in this repo; colors generated locally; selected only through `.zshrc` |
 | fast-syntax-highlighting | Its Base16 theme, using the terminal ANSI palette |
-| Copilot CLI UI | Built-in `default` theme, using the terminal ANSI palette |
+
+Claude Code uses `dark-ansi`, Copilot CLI uses `default`, and both status lines use the 16 ANSI colors. They get no Apollo files. In SonicTerm they still show Apollo's ANSI palette, because the terminal sets those 16 colors.
 
 Native tmux and RMUX use the same Apollo theme and status style: sloped session and window tabs, app icons, a plain clock, and prefix/zoom indicators. Each engine uses its own official release asset. The native tmux asset needs no TPM or plugin bootstrap. Existing tmux plugins and resurrect files stay untouched. See [Tmux](Tmux.md) and [RMUX](RMUX.md) for their profiles.
 
@@ -59,14 +58,9 @@ Installed consumers link to `current`:
 ~/.config/rmux-apollo-theme/apollo-rmux.conf
 ~/.config/tmux-apollo-theme/apollo.tmux
 ~/.config/eza-apollo-theme/theme.yml
-~/.claude/themes/apollo.json
 ```
 
 Generated runtime files are local state. Do not commit them.
-
-### Status-line color roles
-
-The shared include generates `C_FG_BRIGHT` from the canonical `foregroundBright` color. Copilot uses it for Model, Effort, Path, and Branch values. Older bundles fall back to the normal foreground; no-color mode remains plain text. Claude keeps its existing colors.
 
 ## Updates
 
@@ -77,7 +71,7 @@ To update Apollo:
 3. Run `scripts/check.sh apollo-online`.
 4. Run `scripts/check.sh all`.
 5. Run `./install.sh` twice.
-6. Reload SonicTerm when ready, then start new Claude and Copilot sessions.
+6. Reload SonicTerm when ready, then open new shells.
 
 Installation does not reload or stop live tmux or RMUX servers. A new server reads its config. Apply changes to an existing server only with an explicit reload; see [Tmux](Tmux.md) and [RMUX](RMUX.md). Do not run `ts` or `rs` to apply a theme.
 

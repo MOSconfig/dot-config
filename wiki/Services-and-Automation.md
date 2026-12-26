@@ -19,7 +19,7 @@ On macOS, the installer can add:
 - Nerd Font symbols and Noto Color Emoji
 - Rec Mono St.Helens, Rec Sans Mt.Baker, and Rec Serif Mt.Adams from the [Rec Mountain Fonts](https://github.com/D0n9X1n/rec-mountain-fonts) release; the installer removes the retired `font-recursive` casks and `RecMonoBaker-*` fonts
 - pinned Apollo theme releases for SonicTerm, RMUX, native tmux, and eza
-- local Apollo adapters for Claude, both status lines, and the shell prompt
+- local Apollo colors for the shell prompt
 
 The required Claude Code version is v2.1.217 or later. eza v0.23.5 or later is required for `theme.yml`.
 

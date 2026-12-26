@@ -50,7 +50,7 @@ config/claude/statusline.sh
 config/copilot/statusline.sh
 ```
 
-They share the same five-line shape, generated Apollo colors, and five-second per-directory Git cache.
+They share the same shape, the terminal's 16 ANSI colors, and five-second per-directory Git cache.
 
 Keep provider metrics different: Claude shows cost; Copilot shows premium requests. Copilot also shows custom live-subagent count and rows. Claude does not because Claude Code has native agent UI.
 

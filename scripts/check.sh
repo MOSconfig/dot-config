@@ -398,7 +398,7 @@ run_model_default_smoke() {
     .outputStyle == "Concise" and
     .crossSessionInbound == "accept" and
     .env.CLAUDE_CODE_AUTO_MODE_SERVER == "0" and
-    .theme == "custom:apollo" and
+    .theme == "dark-ansi" and
     .permissions.defaultMode == "auto" and
     .statusLine.command == "~/.claude/statusline.sh" and
     .enabledPlugins["clangd-lsp@claude-plugins-official"] == true and
@@ -1984,7 +1984,7 @@ run_apollo_smoke() {
   fi
   grep -Fq 'FAST_WORK_DIR' config/zsh/custom.zsh
   grep -Fq $'link\tconfig/zsh/themes/apollo.zsh-theme\t.oh-my-zsh/custom/themes/apollo.zsh-theme' config/manifest.tsv
-  jq -e '.theme == "custom:apollo" and .env.CLAUDE_CODE_TMUX_TRUECOLOR == "1"' \
+  jq -e '.theme == "dark-ansi" and .env.CLAUDE_CODE_TMUX_TRUECOLOR == "1"' \
     config/claude/settings.json >/dev/null
   jq -e '.theme == "default"' config/copilot/settings.json >/dev/null
 
@@ -2097,7 +2097,10 @@ esac
 cp "$source_file" "$out"
 SH
   chmod +x "$fake_bin/curl"
-  printf '{"keep":true}\n' >"$test_home/.claude.json"
+  printf '{"keep":true,"theme":"custom:apollo"}\n' >"$test_home/.claude.json"
+  mkdir -p "$test_home/.claude/themes"
+  printf '{}' >"$test_home/.claude/themes/mine.json"
+  ln -s "$test_home/.local/share/dot-configs/apollo/current/generated/claude/apollo.json" "$test_home/.claude/themes/apollo.json"
   printf 'user theme\n' >"$test_home/.sonicterm/themes/apollo.toml"
 
   (
@@ -2153,22 +2156,11 @@ SH
   [ -L "$test_home/.config/tmux-apollo-theme/apollo.tmux" ]
   cmp -s "$fixtures/apollo.tmux" "$test_home/.config/tmux-apollo-theme/apollo.tmux"
   [ -L "$test_home/.config/eza-apollo-theme/theme.yml" ]
-  [ -L "$test_home/.claude/themes/apollo.json" ]
-  jq -e '.keep == true and .theme == "custom:apollo"' "$test_home/.claude.json" >/dev/null
-  jq -e '
-    .name == "Apollo" and
-    .base == "dark-ansi" and
-    (.overrides | type == "object") and
-    .overrides.diffAdded == "#000004" and
-    .overrides.diffRemoved == "#000003" and
-    .overrides.diffAddedDimmed == "#000003" and
-    .overrides.diffRemovedDimmed == "#000002" and
-    .overrides.diffAddedWord == "#000005" and
-    .overrides.diffRemovedWord == "#000004" and
-    .overrides.diffAdded != .overrides.success and
-    .overrides.diffRemoved != .overrides.error
-  ' "$test_home/.claude/themes/apollo.json" >/dev/null
-  bash -n "$test_home/.local/share/dot-configs/apollo/current/generated/statusline-colors.sh"
+  # The retired Claude theme: its link and its saved choice go, the rest stays.
+  [ ! -e "$test_home/.claude/themes/apollo.json" ] && [ ! -L "$test_home/.claude/themes/apollo.json" ]
+  [ "$(cat "$test_home/.claude/themes/mine.json")" = '{}' ]
+  jq -e '.keep == true and .theme == "dark-ansi"' "$test_home/.claude.json" >/dev/null
+  [ "$(ls "$test_home/.local/share/dot-configs/apollo/current/generated")" = zsh-colors.zsh ]
   zsh -n "$test_home/.local/share/dot-configs/apollo/current/generated/zsh-colors.zsh"
 
   curl_count_before="$(wc -l <"$test_root/curl.log" | tr -d ' ')"
@@ -2436,10 +2428,10 @@ SH
     install_apollo_themes
   ) >/dev/null || { echo "Apollo install stayed blocked after the lock holder died" >&2; return 1; }
 
-  # A generated file edited through its consumer link marks its set as edited.
+  # An edited generated file marks its set as edited.
   apollo_gen_set="$(readlink "$apollo_root_dir/current")"
-  cp "$apollo_root_dir/$apollo_gen_set/generated/claude/apollo.json" "$test_root/gen.bak"
-  printf ' ' >>"$test_home/.claude/themes/apollo.json"
+  cp "$apollo_root_dir/$apollo_gen_set/generated/zsh-colors.zsh" "$test_root/gen.bak"
+  printf ' ' >>"$apollo_root_dir/$apollo_gen_set/generated/zsh-colors.zsh"
   if (
     DOT_CONFIGS_INSTALL_LIB_ONLY=1 source install.sh
     apollo_set_unmodified "$apollo_root_dir/$apollo_gen_set"
@@ -2447,7 +2439,7 @@ SH
     echo "Apollo edit guard missed an edited generated file" >&2
     return 1
   fi
-  cp "$test_root/gen.bak" "$apollo_root_dir/$apollo_gen_set/generated/claude/apollo.json"
+  cp "$test_root/gen.bak" "$apollo_root_dir/$apollo_gen_set/generated/zsh-colors.zsh"
 
   # Prune never follows a symlinked sets/ or blobs/ out of the root.
   apollo_link_root="$test_root/link-root"
@@ -2495,7 +2487,7 @@ SH
     grep -E '  (palette|sonicterm|rmux|tmux|eza)/' "$apollo_root_dir/$apollo_cur/SHA256SUMS" \
       >"$apollo_root_dir/sets/$apollo_old/SHA256SUMS"
   done
-  printf ' ' >>"$apollo_root_dir/sets/2222222222222222222222222222222222222222222222222222222222222222/generated/claude/apollo.json"
+  printf ' ' >>"$apollo_root_dir/sets/2222222222222222222222222222222222222222222222222222222222222222/generated/zsh-colors.zsh"
   (
     export HOME="$test_home"
     export PATH="$fake_bin:$PATH"
@@ -2644,61 +2636,45 @@ SH
   [ "$first_current" = "$(readlink "$test_home/.local/share/dot-configs/apollo/current")" ]
 
   out="$(printf '{}' | HOME="$test_home" bash config/claude/statusline.sh)"
-  printf '%s' "$out" | grep -q $'\033\[38;2;'
+  printf '%s' "$out" | grep -q $'\033\[36m'
   out="$(printf '{}' | HOME="$test_home" CLAUDE_STATUSLINE_NO_COLOR=1 bash config/claude/statusline.sh)"
   if printf '%s' "$out" | grep -q $'\033\['; then
     echo "Claude no-color status line still emits ANSI escapes" >&2
     return 1
   fi
 
-  local colors_file payload old_home pct code rows out_icons
-  colors_file="$test_home/.local/share/dot-configs/apollo/current/generated/statusline-colors.sh"
-  grep -Fq "C_FG_BRIGHT=" "$colors_file" || {
-    echo "generated statusline colors are missing C_FG_BRIGHT" >&2
-    return 1
-  }
-  (
-    # shellcheck disable=SC1090
-    . "$colors_file"
-    [ "$C_FG_BRIGHT" = "$(printf '\033[38;2;0;0;8m')" ] || {
-      echo "C_FG_BRIGHT was not generated from foregroundBright" >&2
-      exit 1
-    }
-    [ "$C_FG" = "$(printf '\033[38;2;0;0;5m')" ]
-    [ "$C_FG_DIM" = "$(printf '\033[38;2;0;0;7m')" ]
-  )
-
+  local payload pct code rows out_icons
   # Labels use the muted inactive foreground; Copilot values keep the bright role.
   payload='{"model":{"display_name":"Claude Sonnet 4.5 (max)"},"workspace":{"current_dir":"'"$test_home"'"},"context_window":{"used_percentage":50,"context_window_size":100000}}'
   out="$(printf '%s' "$payload" | HOME="$test_home" \
     COPILOT_STATUSLINE_NO_ICONS=1 \
     COPILOT_STATUSLINE_SEGMENTS='model effort ctx \n path' \
     bash config/copilot/statusline.sh)"
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7mModel\033[0m \033[38;2;0;0;8mSonnet 4.5\033[0m' || {
+  printf '%s' "$out" | grep -Fq $'\033[90mModel\033[0m \033[97mSonnet 4.5\033[0m' || {
     echo "Model segment lost the muted label / bright value styling" >&2
     return 1
   }
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7mEffort\033[0m \033[38;2;0;0;8mmax\033[0m' || {
+  printf '%s' "$out" | grep -Fq $'\033[90mEffort\033[0m \033[97mmax\033[0m' || {
     echo "Effort segment lost the bright value styling" >&2
     return 1
   }
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7mPath\033[0m \033[38;2;0;0;8m~\033[0m' || {
+  printf '%s' "$out" | grep -Fq $'\033[90mPath\033[0m \033[97m~\033[0m' || {
     echo "Path segment lost the muted label / bright value styling" >&2
     return 1
   }
   # With icons, the icon carries the accent and the label stays muted.
   out_icons="$(printf '%s' "$payload" | HOME="$test_home" \
     COPILOT_STATUSLINE_SEGMENTS='model' bash config/copilot/statusline.sh)"
-  printf '%s' "$out_icons" | grep -Fq $'\033[38;2;0;0;14m\xef\x8b\x9b \033[38;2;0;0;7mModel\033[0m' || {
+  printf '%s' "$out_icons" | grep -Fq $'\033[36m\xef\x8b\x9b \033[90mModel\033[0m' || {
     echo "Model icon lost its aqua accent / muted label" >&2
     return 1
   }
   # Capacity suffix and ordinary separators use the dim foreground, not C_DIM.
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7m of 100k\033[0m' || {
+  printf '%s' "$out" | grep -Fq $'\033[90m of 100k\033[0m' || {
     echo "context capacity is not using the dim foreground role" >&2
     return 1
   }
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7m │ \033[0m' || {
+  printf '%s' "$out" | grep -Fq $'\033[90m │ \033[0m' || {
     echo "ordinary separators are not using the dim foreground role" >&2
     return 1
   }
@@ -2713,14 +2689,14 @@ SH
     out="$(printf '{"context_window":{"used_percentage":%s}}' "$pct" | HOME="$test_home" \
       COPILOT_STATUSLINE_NO_ICONS=1 COPILOT_STATUSLINE_SEGMENTS='ctx' \
       bash config/copilot/statusline.sh)"
-    printf '%s' "$out" | grep -Fq "$(printf '\033[38;2;0;0;%sm%s%%' "$code" "$pct")" || {
+    printf '%s' "$out" | grep -Fq "$(printf '\033[%sm%s%%' "$code" "$pct")" || {
       echo "context color boundary changed at ${pct}%" >&2
       return 1
     }
   done <<'BOUNDS'
-49 11
-50 9
-80 10
+49 32
+50 33
+80 31
 BOUNDS
 
   # Default: a padding row, line 1, and line 2 (the path; no repo here).
@@ -2732,7 +2708,7 @@ BOUNDS
     return 1
   }
 
-  # No-color, legacy no-dim, and a missing include all stay plain text.
+  # No-color and legacy no-dim stay plain text.
   for mode in COPILOT_STATUSLINE_NO_COLOR COPILOT_STATUSLINE_NO_DIM; do
     out="$(printf '%s' "$payload" | HOME="$test_home" \
       env "$mode=1" bash config/copilot/statusline.sh)"
@@ -2742,32 +2718,23 @@ BOUNDS
     fi
     printf '%s' "$out" | grep -Fq 'Sonnet 4.5'
   done
-  out="$(printf '%s' "$payload" | HOME="$test_root/blocked-home" bash config/copilot/statusline.sh)"
-  if printf '%s' "$out" | grep -q $'\033\['; then
-    echo "a missing color include still emits ANSI escapes" >&2
-    return 1
-  fi
+  # The colors are the terminal's 16, and need no installed theme bundle.
+  for script in config/claude/statusline.sh config/copilot/statusline.sh; do
+    out="$(printf '%s' "$payload" | HOME="$test_root/no-bundle-home" bash "$script")"
+    printf '%s' "$out" | grep -q $'\033\[36m' || { echo "$script has no color without a theme bundle" >&2; return 1; }
+    if printf '%s' "$out" | grep -Eq $'\033\\[[34]8;'; then
+      echo "$script emits a color outside the 16 ANSI colors" >&2
+      return 1
+    fi
+  done
 
-  # An older include without C_FG_BRIGHT falls back to C_FG, never to empty.
-  old_home="$test_root/old-include-home"
-  mkdir -p "$old_home/.local/share/dot-configs/apollo/current/generated"
-  grep -v 'C_FG_BRIGHT=' "$colors_file" \
-    >"$old_home/.local/share/dot-configs/apollo/current/generated/statusline-colors.sh"
-  out="$(printf '%s' "$payload" | HOME="$old_home" \
-    COPILOT_STATUSLINE_NO_ICONS=1 COPILOT_STATUSLINE_SEGMENTS='model' \
-    bash config/copilot/statusline.sh)"
-  printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;7mModel\033[0m \033[38;2;0;0;5mSonnet 4.5\033[0m' || {
-    echo "an older color include did not fall back to C_FG" >&2
-    return 1
-  }
-
-  # The shared generator must not change Claude's status line.
+  # Only Copilot uses the bright foreground role.
   if grep -Fq 'C_FG_BRIGHT' config/claude/statusline.sh; then
     echo "Claude status line must not adopt the bright foreground role" >&2
     return 1
   fi
   out="$(printf '{}' | HOME="$test_home" bash config/claude/statusline.sh)"
-  if printf '%s' "$out" | grep -Fq $'\033[38;2;0;0;8m'; then
+  if printf '%s' "$out" | grep -Fq $'\033[97m'; then
     echo "Claude status line started emitting the bright foreground color" >&2
     return 1
   fi
@@ -4284,10 +4251,6 @@ config" ]
     remove_backups_of() { return 1; }
     if link_file "$test_root/src/f" "$h/f1" >/dev/null 2>&1; then
       echo "link_file ignored a failed backup removal" >&2; exit 1
-    fi
-    printf '{"theme":"custom:apollo"}\n' >"$h/.claude.json"
-    if apollo_set_claude_theme 2>/dev/null; then
-      echo "apollo_set_claude_theme ignored a failed backup removal" >&2; exit 1
     fi
     mkdir -p "$test_root/apollo/current"
     if apollo_link_consumers "$test_root/apollo" >/dev/null 2>&1; then

@@ -3,7 +3,7 @@
 #
 # Sibling of ~/.claude/statusline.sh — same vibe (one Nerd-Font-iconed
 # segment per data point, separated by Unicode bars), each segment gets
-# its own Apollo accent color so the value pops out from the colored
+# its own accent color so the value pops out from the colored
 # icon + label pair to its left. This is a "full mirror" of the Claude
 # version: every segment Claude shows is reproduced here when the data
 # is exposed by Copilot's statusLine JSON, plus a few Copilot-only
@@ -161,16 +161,13 @@ ICON_MODE=$'\xef\x82\x85'
 
 C_RESET=""; C_DIM=""; C_RED=""; C_GREEN=""; C_YELLOW=""; C_BLUE=""
 C_PURPLE=""; C_AQUA=""; C_ORANGE=""; C_FG=""; C_FG_DIM=""; C_FG_BRIGHT=""
-APOLLO_STATUSLINE_COLORS="${HOME}/.local/share/dot-configs/apollo/current/generated/statusline-colors.sh"
-if [ -z "${COPILOT_STATUSLINE_NO_COLOR:-}" ] && [ -z "${COPILOT_STATUSLINE_NO_DIM:-}" ] && \
-    [ -f "$APOLLO_STATUSLINE_COLORS" ]; then
-  source "$APOLLO_STATUSLINE_COLORS"
+# The terminal's own 16 ANSI colors, so the line follows the terminal theme.
+if [ -z "${COPILOT_STATUSLINE_NO_COLOR:-}" ] && [ -z "${COPILOT_STATUSLINE_NO_DIM:-}" ]; then
+  C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'; C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'; C_ORANGE=$'\033[33m'; C_BLUE=$'\033[34m'; C_PURPLE=$'\033[35m'
+  C_AQUA=$'\033[36m'; C_FG=$'\033[39m'; C_FG_DIM=$'\033[90m'; C_FG_BRIGHT=$'\033[97m'
 fi
-# Existing bundles may not yet export the bright foreground role.
-[ -n "$C_FG_BRIGHT" ] || C_FG_BRIGHT="$C_FG"
 # The icon carries the accent; labels are muted so the values read first.
-# The generated include has no darker rule role, so the separators and the
-# empty context cells use the same inactive foreground as the labels.
 C_MUTED="$C_FG_DIM"
 C_RULE="$C_FG_DIM"
 C_PATH_VALUE="$C_FG_BRIGHT"

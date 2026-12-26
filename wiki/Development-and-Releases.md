@@ -38,7 +38,7 @@ config/claude/statusline.sh
 config/copilot/statusline.sh
 ```
 
-Keep the same two-line shape (a padding row, then two lines), palette, and per-directory Git cache. Keep the provider fields different: Copilot shows premium requests and custom live-subagent rows; Claude shows neither.
+Keep the same two-line shape (a padding row, then two lines), ANSI colors, and per-directory Git cache. Keep the provider fields different: Copilot shows premium requests and custom live-subagent rows; Claude shows neither.
 
 Keep these model routes:
 
@@ -77,7 +77,7 @@ scripts/check.sh firefox
 
 `models` checks these routes, picker labels, description stamp format, and relay order. It checks that launchers preserve explicit arguments and default to `high` effort, without injected model flags or a managed `ANTHROPIC_MODEL`. Copilot keeps separate GPT-6 Astra settings. The relay must set `captureFailures: true` and omit pre-0.9.1 keys. `mcp` checks shared MCP defaults: Playwright uses the Lightpanda supervisor and scoped cleanup hooks, with no duplicate GitHub entry or PAT template. It runs offline browser-lifecycle and pinned-installer tests, including checksum failure and an offline second install.
 
-The status-line layout, cache, and generated palette are shared by both providers, so a change to either script or to the generator is checked by `apollo` and `smoke` together. Provider-specific emphasis still differs: Copilot uses the bright foreground role and keeps the live-subagent rows, Claude does neither. Keep Claude's output unchanged when editing the shared generator.
+Both providers share the status-line layout, cache, and ANSI colors, so a change to either script is checked by `apollo` and `smoke` together. Use only the 16 ANSI colors there. Provider-specific emphasis still differs: Copilot uses the bright foreground role and keeps the live-subagent rows, Claude does neither.
 
 ShellCheck checks each shell file separately to bound memory use. Nested `.claude/worktrees/` checkouts run their own checks.
 
