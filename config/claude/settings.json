@@ -158,7 +158,7 @@
   "autoCompactWindow": 770000,
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
-  "theme": "custom:apollo",
+  "theme": "dark-ansi",
   "autoCompactEnabled": true,
   "crossSessionInbound": "accept",
   "skipAutoPermissionPrompt": true

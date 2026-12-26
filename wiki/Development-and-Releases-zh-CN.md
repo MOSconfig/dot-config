@@ -38,7 +38,7 @@ config/claude/statusline.sh
 config/copilot/statusline.sh
 ```
 
-保持相同两行布局（一行留白，然后两行内容）、palette 和每目录 Git cache。Provider 字段保持不同：Copilot 显示 premium 请求和自定义 live-subagent rows；Claude 两者都不显示。
+保持相同两行布局（一行留白，然后两行内容）、ANSI 颜色和每目录 Git cache。Provider 字段保持不同：Copilot 显示 premium 请求和自定义 live-subagent rows；Claude 两者都不显示。
 
 保持这些模型路由：
 
@@ -77,7 +77,7 @@ scripts/check.sh firefox
 
 `models` 检查上述路由、选择器标签、说明标记格式和 relay 顺序。它还检查启动器保留显式参数、默认 effort 为 `high`，且不注入模型 flag 或配置受管 `ANTHROPIC_MODEL`。Copilot 保持独立的 GPT-6 Astra 设置。Relay 必须设置 `captureFailures: true`，且不含 0.9.1 之前的旧键。`mcp` 检查共享 MCP 默认值：Playwright 使用 Lightpanda 监管程序和有范围限制的清理 hook，不配置重复的 GitHub 条目或 PAT 模板。它运行离线浏览器生命周期与固定版本安装测试，包括校验失败和离线第二次安装。
 
-状态栏布局、缓存和生成的 palette 由两个 provider 共享，所以修改任一脚本或生成器时，由 `apollo` 和 `smoke` 一起检查。provider 各自的强调仍然不同：Copilot 使用亮前景角色并保留实时 subagent 行，Claude 两者都不用。修改共享生成器时，保持 Claude 输出不变。
+状态栏布局、缓存和 ANSI 颜色由两个 provider 共享，所以修改任一脚本时，由 `apollo` 和 `smoke` 一起检查。provider 各自的强调仍然不同：Copilot 使用亮前景角色并保留实时 subagent 行，Claude 两者都不用。这里只使用 16 种 ANSI 颜色。
 
 ShellCheck 逐个检查 shell 文件，以限制内存占用。`.claude/worktrees/` 下的独立检出在各自目录中运行检查。
 

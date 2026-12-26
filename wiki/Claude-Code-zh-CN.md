@@ -78,7 +78,7 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 | `COPILOT_RELAY_MANAGED_DESCRIPTIONS` | copilot-relay setup 用来识别自己写入的选择器说明的 sha256 标记；请保留 |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `16` |
 | `statusLine.refreshInterval` | `2`；单位为秒，使 mermaid-tty 的 `/btw` 项在回答期间显示。脚本约需 30 毫秒 |
-| `theme` | `custom:apollo`；生成的主题资源仍保留在本机 |
+| `theme` | `dark-ansi`；内置主题，使用终端的 16 种 ANSI 颜色 |
 | `CLAUDE_CODE_TMUX_TRUECOLOR` | `"1"`；跳过 Claude 的 tmux 256 色限制 |
 | `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`；在全屏对话中显示图片缩略图。Claude Code 对第三方提供方关闭缩略图，relay 也算第三方。需要 Claude Code 2.1.346 或更新版本；没有缩略图时，粘贴的图片显示为文字 `[Image #1]` |
 | `autoCompactEnabled` | `true` |
@@ -118,10 +118,10 @@ CLI 版本、模型、输出预算和环境覆盖都可能改变压缩时机；�
 
 `~/.claude/settings.json` 和 `~/.claude.json` 是不同文件：
 
-- `settings.json` 是链接的配置，包括 `custom:apollo` 主题偏好。
-- `~/.claude.json` 是本机状态。它保存 onboarding、API key 允许项、安装器同步选择的 Apollo 主题、项目数据和导入的 MCP servers。
+- `settings.json` 是链接的配置，包括 `dark-ansi` 主题偏好。
+- `~/.claude.json` 是本机状态。它保存 onboarding、API key 允许项、项目数据和导入的 MCP servers。
 
-`install.sh` 会从已验证的规范 Apollo release 生成 `~/.claude/themes/apollo.json`，并在选择 `custom:apollo` 时保留所有无关字段。生成主题是本机状态，不是 Git 源文件。
+不安装自定义 Claude 主题。`install.sh` 会移除它以前创建的 `~/.claude/themes/apollo.json` 链接，并把 `~/.claude.json` 中保存的 `custom:apollo` 改为 `dark-ansi`。其他主题和字段都会保留。
 
 不要把本机状态文件放进 Git。
 
@@ -210,14 +210,14 @@ source ~/.oh-my-zsh/custom/cc.zsh
 
 ## 状态栏
 
-Claude 与 Copilot 状态栏共享两行设计、本机生成的 Apollo 颜色和每目录五秒 Git cache。最上面是一行留白，然后是：
+Claude 与 Copilot 状态栏共享两行设计、终端的 ANSI 颜色和每目录五秒 Git cache。最上面是一行留白，然后是：
 
 1. 模型、effort、WakaTime、venv，最后是 context（十格进度条、百分比和容量，例如 `45% of 1.0M`）
 2. 先是 branch 及其标记（✓ 干净或 ● 有修改、领先/落后，有 stash 时显示 stash 图标和数量），然后是 Diff（本会话绿色的 `+新增` 和红色的 `-删除`，只显示非零部分，两者都为 0 时隐藏），然后是 btw（mermaid-tty 在本会话中回答 `/btw` 期间显示 `answering Ns`），文件夹路径在行的最右端
 
 每一项都是带强调色的 Nerd Font 图标、弱化的标签和值；项之间用细竖线分隔，没有数据的项会隐藏。已知 `COLUMNS` 时，路径右对齐，并从左侧缩短（`…/`）以适应宽度；否则路径跟在其他项后面。`CLAUDE_STATUSLINE_PAD_TOP` 设置留白行数（默认 1）。
 
-WakaTime 的数值缓存五分钟；无论成功与否，五分钟内最多尝试获取一次，因此两秒的刷新间隔不会在每次渲染时都启动一个失败的 `wakatime-cli`。两个脚本读取同一个本机生成 Apollo 颜色 include。文件缺失或禁用颜色时，它们仍会输出可读的无色内容。Claude 自定义状态栏没有 live-subagent 数量或树，因为 Claude Code 已有原生 subagent UI。Copilot 保留自定义 rows。
+WakaTime 的数值缓存五分钟；无论成功与否，五分钟内最多尝试获取一次，因此两秒的刷新间隔不会在每次渲染时都启动一个失败的 `wakatime-cli`。两个脚本只使用终端的 16 种 ANSI 颜色，因此会跟随终端主题。禁用颜色时，它们仍会输出可读的无色内容。Claude 自定义状态栏没有 live-subagent 数量或树，因为 Claude Code 已有原生 subagent UI。Copilot 保留自定义 rows。
 
 btw 项读取 mermaid-tty 的标记 `~/.cache/mermaid-tty/btw-<session_id>`，按状态栏输入中顶层的 `session_id`（小写 UUID）区分会话；含其他字符的 id 没有标记，因此不区分大小写的磁盘也不会让两个会话共用一个文件。只读取这一个标记，因此无论过去的会话留下多少空标记，渲染开销都不变。当输入只出现一次 `session_id` 且没有转义时，直接从文本读取 id；否则先由 `jq` 解析出顶层 id，因此键的顺序不会决定读取哪个标记。一旦该标记表明正在回答 `/btw`，`jq` 还会确认这个 id 是顶层的那一个。标记内容恰好为 `1`（结尾换行除外）且在 300 秒内修改过时显示，并显示从那时起的秒数，否则隐藏。因此，会话崩溃后留下的标记最多五分钟后就不再显示。由于受管理的 `env` 设置了 `MERMAID_TTY_BTW_STATUS=file`，mermaid-tty 会写这个标记，而不是在提示符下方显示自己的状态行。`/btw` 不会产生回复，也就不会让状态栏重新运行，因此 `refreshInterval` 为 2 秒。Copilot 状态栏为保持共同布局也有同样的项，但 mermaid-tty 只在 Claude Code 中运行，所以在那里始终隐藏。
 

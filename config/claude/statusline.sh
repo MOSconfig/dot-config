@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Custom status line for Claude Code (~/.claude/statusline.sh).
 #
-# Sibling of ~/.copilot/statusline.sh: the same two-line Apollo design.
+# Sibling of ~/.copilot/statusline.sh: the same two-line design.
 # Every item is an accent-colored Nerd Font icon, a muted label, and its
 # value. Items are separated by a thin rule and hide when they have no data.
 #
@@ -95,13 +95,13 @@ ICON_PATH=$'\xef\x81\xbc'
 
 C_RESET=""; C_DIM=""; C_RED=""; C_GREEN=""; C_YELLOW=""; C_BLUE=""
 C_PURPLE=""; C_AQUA=""; C_ORANGE=""; C_FG=""; C_FG_DIM=""
-APOLLO_STATUSLINE_COLORS="${HOME}/.local/share/dot-configs/apollo/current/generated/statusline-colors.sh"
-if [ -z "${CLAUDE_STATUSLINE_NO_COLOR:-}" ] && [ -f "$APOLLO_STATUSLINE_COLORS" ]; then
-  source "$APOLLO_STATUSLINE_COLORS"
+# The terminal's own 16 ANSI colors, so the line follows the terminal theme.
+if [ -z "${CLAUDE_STATUSLINE_NO_COLOR:-}" ]; then
+  C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'; C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'; C_ORANGE=$'\033[33m'; C_BLUE=$'\033[34m'; C_PURPLE=$'\033[35m'
+  C_AQUA=$'\033[36m'; C_FG=$'\033[39m'; C_FG_DIM=$'\033[90m'
 fi
 # The icon carries the accent; labels are muted so the values read first.
-# The generated include has no darker rule role, so the separators and the
-# empty context cells use the same inactive foreground as the labels.
 C_MUTED="$C_FG_DIM"
 C_RULE="$C_FG_DIM"
 C_PATH_VALUE="$C_FG"
