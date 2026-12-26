@@ -44,10 +44,11 @@ targets() {
     "$HOME/.local/libexec/Copilot Relay" "$HOME/.local/libexec/Copilot Relay Health Check" "$HOME"/.oh-my-zsh/custom/zzz-local-*.zsh \
     "$root"/config/herdr/user/{settings,keys}.json \
     "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs" \
-    "$HOME/.local/bin/ww" "$HOME/.config/zed/settings.json"
-  # Each mod folder a copy row fills; rollback removes one it created.
-  awk -F'\t' -v h="$HOME" '$1 == "copy" { d = h "/" $3; sub(/\/[^\/]*$/, "", d); if (!seen[d]++) print "legacy\t-\t" d }' \
-    "$root/config/manifest.tsv"
+    "$HOME/.local/bin/ww" "$HOME/.config/zed/settings.json" "$HOME"/.config/herdr-app/layouts/apollo.{json,svg}
+  # Each mod file an earlier install copied, and its folder: install removes those that have no row any more.
+  [ ! -f "$HOME/.local/state/dot-configs/copy-manifest" ] \
+    || awk '{ f = substr($0, 67); if (f == "") next; print "legacy\t-\t" f; d = f; sub(/\/[^\/]*$/, "", d); if (!seen[d]++) print "legacy\t-\t" d }' \
+      "$HOME/.local/state/dot-configs/copy-manifest"
 }
 
 while IFS=$'\t' read -r type src t; do

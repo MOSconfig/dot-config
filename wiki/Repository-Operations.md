@@ -39,7 +39,7 @@ Types:
 | Type | Work |
 |---|---|
 | `link` | Make a symlink in `$HOME` |
-| `copy` | Copy a real file into `$HOME`; used for Herdr mods (see below) |
+| `copy` | Copy a real file into `$HOME`; for mods of the Apollo app (see below); no row uses it now |
 | `merge` | Merge safe shared data into a local file |
 | `render` | Fill a template and write a local file |
 | `firefox` | Make a symlink in each Firefox default profile; see [Firefox](Firefox.md) |
@@ -66,8 +66,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | merge into local Copilot MCP data |
 | `config/launchd/*.plist` | render into `~/Library/LaunchAgents/` |
-| `config/herdr/{layouts,themes}/*`, `config/herdr/user/{settings,keys}.json` | links under `~/.config/herdr-app/`; see [Herdr](Herdr.md) |
-| `config/herdr/mods/**` | copies under `~/.config/herdr-app/mods/` |
+| `config/herdr/themes/*`, `config/herdr/user/{settings,keys}.json` | links under `~/.config/herdr-app/`; see [Herdr](Herdr.md) |
 | `config/herdr/agent/herdr-context.sh` | `~/.local/bin/herdr-agent-context` |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
@@ -104,7 +103,7 @@ The move from old root paths to `config/` is handled in the same install run. Th
 
 ## Safe copies
 
-`copy` rows install a real file, not a link. Herdr does not load a mod's glyph files through a link, so `config/herdr/mods/**` uses `copy`.
+`copy` rows install a real file, not a link. The Apollo app does not load a mod's glyph files through a link, so a mod needs `copy`. No row uses it now.
 
 1. Skip the file when its bytes already match.
 2. Replace a link only when it points into this repo's worktrees. Any other link, or a folder, is left alone with a warning.

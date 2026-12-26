@@ -39,7 +39,7 @@ type<TAB>source<TAB>home destination
 | 类型 | 工作 |
 |---|---|
 | `link` | 在 `$HOME` 中创建符号链接 |
-| `copy` | 把真实文件复制到 `$HOME`；用于 Herdr mod（见下文） |
+| `copy` | 把真实文件复制到 `$HOME`；用于 Apollo 应用的 mod（见下文）；目前没有这样的行 |
 | `merge` | 把安全共享数据合并到本机文件 |
 | `render` | 填充模板并写入本机文件 |
 | `firefox` | 在每个 Firefox 默认 profile 中创建符号链接；请看 [Firefox](Firefox-zh-CN.md) |
@@ -66,8 +66,7 @@ type<TAB>source<TAB>home destination
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | 合并到本机 Copilot MCP 数据 |
 | `config/launchd/*.plist` | 渲染到 `~/Library/LaunchAgents/` |
-| `config/herdr/{layouts,themes}/*`、`config/herdr/user/{settings,keys}.json` | 链接到 `~/.config/herdr-app/` 下；见 [Herdr](Herdr-zh-CN.md) |
-| `config/herdr/mods/**` | 复制到 `~/.config/herdr-app/mods/` 下 |
+| `config/herdr/themes/*`、`config/herdr/user/{settings,keys}.json` | 链接到 `~/.config/herdr-app/` 下；见 [Herdr](Herdr-zh-CN.md) |
 | `config/herdr/agent/herdr-context.sh` | `~/.local/bin/herdr-agent-context` |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
@@ -104,7 +103,7 @@ Copilot 自己的清理脚本也会删除所有 `~/.copilot/*.bak.*` 文件；�
 
 ## 安全复制
 
-`copy` 行安装真实文件，而不是链接。Herdr 不会通过链接加载 mod 的图标文件，所以 `config/herdr/mods/**` 使用 `copy`。
+`copy` 行安装真实文件，而不是链接。Apollo 应用不会通过链接加载 mod 的图标文件，所以 mod 需要 `copy`。目前没有这样的行。
 
 1. 字节已经相同时跳过该文件。
 2. 只有指向本仓库 worktree 的链接才会被替换。其他链接或文件夹会保留，并给出警告。

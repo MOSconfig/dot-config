@@ -1230,7 +1230,20 @@ herdr_submodule_update() {
   return 0
 }
 
-# Live values win. Before the submodule step, live settings.json and keys.json
+# herdr_unedited <settings|keys> <file>: the file is what the checkout before the update has. A keymap may
+# also be one from before that, which an older install.sh wrote back over a newer one.
+herdr_unedited() {
+  local repo="$repo_root/config/herdr" path="user/$1.json" id rev
+  id="$(git hash-object --no-filters "$2" 2>/dev/null)" && [ -n "$id" ] || return 1
+  [ "$(git -C "$repo" rev-parse -q --verify "HEAD:$path" 2>/dev/null)" != "$id" ] || return 0
+  [ "$1" = keys ] || return 1
+  while IFS= read -r rev; do
+    [ "$(git -C "$repo" rev-parse -q --verify "$rev:$path" 2>/dev/null)" != "$id" ] || return 0
+  done < <(git -C "$repo" rev-list HEAD -- "$path" 2>/dev/null)
+  return 1
+}
+
+# Live values win, unless nobody edited them: then the update's file is used. Before the submodule step, live settings.json and keys.json
 # are read (through any link) into one temp folder; after it, they are written
 # into config/herdr/user/ when they differ, and the temp folder is removed in
 # the same step. No seed copy and no backup is kept. On first adoption (a
@@ -1256,7 +1269,16 @@ herdr_seed_capture() {
       ok=1
       continue
     fi
-    if [ -L "$live" ]; then echo link >"$1/$f.kind"; else echo file >"$1/$f.kind"; fi
+    if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
+    elif herdr_unedited "$f" "$1/$f.json"; then
+      echo same >"$1/$f.kind"
+      # An old one in the checkout looks like an edit to git and would stay. Anything staged is a person's.
+      if git -C "$repo_root/config/herdr" diff --cached --quiet -- "user/$f.json" 2>/dev/null \
+        && ! git -C "$repo_root/config/herdr" diff --quiet -- "user/$f.json" 2>/dev/null \
+        && cmp -s "$1/$f.json" "$repo_root/config/herdr/user/$f.json"; then
+        git -C "$repo_root/config/herdr" checkout -q -- "user/$f.json"
+      fi
+    else echo link >"$1/$f.kind"; fi
     [ -s "$1/$f.kind" ] || ok=1
   done
   return "$ok"
@@ -1284,8 +1306,8 @@ herdr_seed_write() {
 herdr_seed_apply() {
   local seed="$1" user="$repo_root/config/herdr/user" defaults="$repo_root/config/herdr/data/herdr-default-keys.json"
   [ -d "$user" ] || return 0
-  [ -f "$seed/settings.json" ] && herdr_seed_write settings "$seed/settings.json"
-  [ -f "$seed/keys.json" ] || return 0
+  [ -f "$seed/settings.json" ] && [ "$(cat "$seed/settings.kind" 2>/dev/null)" != same ] && herdr_seed_write settings "$seed/settings.json"
+  [ -f "$seed/keys.json" ] && [ "$(cat "$seed/keys.kind" 2>/dev/null)" != same ] || return 0
   if [ "$(cat "$seed/keys.kind" 2>/dev/null)" = file ] && [ -f "$defaults" ] && cmp -s "$seed/keys.json" "$defaults"; then
     return 0
   fi
@@ -1746,7 +1768,14 @@ herdr_step() {
 }
 
 herdr_install_report() {
-  local skipped
+  local skipped old
+  # Links to the layout herdr-config had before the app shipped it; they point at nothing now.
+  for old in apollo.json apollo.svg; do
+    if [ "$(readlink "$HOME/.config/herdr-app/layouts/$old" 2>/dev/null)" = "$repo_root/config/herdr/layouts/$old" ] \
+      && [ ! -e "$HOME/.config/herdr-app/layouts/$old" ]; then
+      rm -f "$HOME/.config/herdr-app/layouts/$old"
+    fi
+  done
   skipped="$(awk -F'\t' '$2 ~ /^config\/herdr\// {print $2}' "$manifest" | while IFS= read -r src; do
     [ -f "${repo_root}/${src}" ] || echo x; done | grep -c x || true)"
   [ "$HERDR_CONFLICT" = 1 ] && return 0
@@ -2171,6 +2200,11 @@ copy_manifest_files() {
         continue
       fi
       [ -f "$path" ] && [ ! -L "$path" ] || continue
+      # Offline, the old checkout and its layout are still in use: its mods stay until the update comes.
+      if [ -f "$repo_root/config/herdr/${path#"$HOME/.config/herdr-app/"}" ]; then
+        printf '%s\n' "$line" >>"$tmp"
+        continue
+      fi
       if [ "$(file_sha256 "$path")" = "$sum" ]; then
         rm -f "$path" && echo "Removed $path (its source is gone)"
         rmdir "$(dirname "$path")" 2>/dev/null || true
