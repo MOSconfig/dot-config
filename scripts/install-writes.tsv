@@ -37,7 +37,7 @@ herdr_install_report	journaled	rm -f "$HOME/.config/herdr-app/layouts/$old"
 herdr_seed_apply	temp-only	"$seed/keys.json" "$user/keys.overrides.json" >"$seed/keys.merged" 2>/dev/null \
 herdr_seed_apply	temp-only	|| ! mv -f "$seed/keys.merged" "$seed/keys.json"; then
 herdr_seed_capture	temp-only	if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then
-herdr_seed_capture	temp-only	elif git -C "$repo_root/config/herdr" show "HEAD:user/$f.json" 2>/dev/null | cmp -s - "$1/$f.json"; then echo same >"$1/$f.kind"
+herdr_seed_capture	temp-only	echo same >"$1/$f.kind"
 herdr_seed_capture	temp-only	else echo link >"$1/$f.kind"; fi
 herdr_seed_capture	temp-only	if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
 herdr_seed_capture	temp-only	rm -f "$1/$f.json"

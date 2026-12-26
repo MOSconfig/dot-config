@@ -1230,8 +1230,20 @@ herdr_submodule_update() {
   return 0
 }
 
-# Live values win, unless they are what the checkout before the update has: then nobody edited them and
-# the update's file is used. Before the submodule step, live settings.json and keys.json
+# herdr_unedited <settings|keys> <file>: the file is what the checkout before the update has. A keymap may
+# also be one from before that, which an older install.sh wrote back over a newer one.
+herdr_unedited() {
+  local repo="$repo_root/config/herdr" path="user/$1.json" id rev
+  id="$(git hash-object --no-filters "$2" 2>/dev/null)" && [ -n "$id" ] || return 1
+  [ "$(git -C "$repo" rev-parse -q --verify "HEAD:$path" 2>/dev/null)" != "$id" ] || return 0
+  [ "$1" = keys ] || return 1
+  while IFS= read -r rev; do
+    [ "$(git -C "$repo" rev-parse -q --verify "$rev:$path" 2>/dev/null)" != "$id" ] || return 0
+  done < <(git -C "$repo" rev-list HEAD -- "$path" 2>/dev/null)
+  return 1
+}
+
+# Live values win, unless nobody edited them: then the update's file is used. Before the submodule step, live settings.json and keys.json
 # are read (through any link) into one temp folder; after it, they are written
 # into config/herdr/user/ when they differ, and the temp folder is removed in
 # the same step. No seed copy and no backup is kept. On first adoption (a
@@ -1258,7 +1270,10 @@ herdr_seed_capture() {
       continue
     fi
     if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
-    elif git -C "$repo_root/config/herdr" show "HEAD:user/$f.json" 2>/dev/null | cmp -s - "$1/$f.json"; then echo same >"$1/$f.kind"
+    elif herdr_unedited "$f" "$1/$f.json"; then
+      echo same >"$1/$f.kind"
+      # An old one in the checkout looks like an edit to git and would stay.
+      cmp -s "$1/$f.json" "$repo_root/config/herdr/user/$f.json" && git -C "$repo_root/config/herdr" checkout -q HEAD -- "user/$f.json"
     else echo link >"$1/$f.kind"; fi
     [ -s "$1/$f.kind" ] || ok=1
   done

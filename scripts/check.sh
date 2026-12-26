@@ -4728,6 +4728,11 @@ run_herdr_seed_smoke() {
     herdr_advance "$t" p3; run "$t/r7" "$t/h7" >/dev/null 2>&1; run "$t/r8" "$t/h8" >/dev/null 2>&1
     [ "$(cat "$(live "$t/h7" settings.json)")" = '{"zoom":2}' ] || fail "unedited settings: the update was undone"
     [ "$(cat "$(live "$t/h8" settings.json)")" = '{"zoom":7}' ] || fail "edited settings: the update won"
+    # An older install.sh wrote the old keymap back over a newer one: it still counts as unedited.
+    git -C "$t/herdr-src" checkout -q p3; cp "$t/herdr-src/user/keys.json" "$t/k.old"; jq -c '.global["cmd-9"] = "tab.select:9"' "$t/k.old" >"$t/herdr-src/user/keys.json"; cp "$t/herdr-src/user/keys.json" "$t/k.new"
+    git -C "$t/herdr-src" commit -qam p5; git -C "$t/herdr-src" push -q "$t/herdr.git" HEAD:refs/heads/main
+    run "$t/r7" "$t/h7" >/dev/null 2>&1; cat "$t/k.old" >"$(live "$t/h7" keys.json)"; run "$t/r7" "$t/h7" >/dev/null 2>&1
+    cmp -s "$(live "$t/h7" keys.json)" "$t/k.new" || fail "a restored old keymap was kept: $(cat "$(live "$t/h7" keys.json)")"
     # A file that cannot be read: its link is skipped and the file is left as it was.
     new 6; printf '{"zoom":3}\n' >"$(live "$t/h6" settings.json)"; chmod 000 "$(live "$t/h6" settings.json)"
     out="$(run "$t/r6" "$t/h6" 2>&1)"
