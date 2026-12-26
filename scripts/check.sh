@@ -5457,7 +5457,7 @@ run_herdr_preflight_smoke() (
   [ "$rc" = 0 ] || fail "clean HOME refused: $out"
   for p in .claude/agents/fc-pm.md .claude/agents/fc-tech-lead.md .claude/skills/fc-debug .claude/feature-crew.sha256 \
       .local/share/wakatime-mcp .config/github-copilot/mcp.json .claude.json .tmux.conf .config/herdr-app/settings.json \
-      .config/herdr-app/mods/apollo-tabs/main.js .config/herdr-app/mods/apollo-tabs .local/state/dot-configs/copy-manifest; do
+      .config/herdr-app/layouts/apollo.json .local/state/dot-configs/copy-manifest; do
     grep -qxF "$HOME/$p" "$t/journal" || fail "the journal lacks $p"
   done
   grep -qxF "$root/config/herdr/user/settings.json" "$t/journal" || fail "the journal lacks config/herdr/user/settings.json"
@@ -5487,15 +5487,6 @@ run_herdr_preflight_smoke() (
   [ "$rc" = 1 ] && grep -q "REFUSE backup: $HOME/.tmux.conf.bak.1" <<<"$out" || fail "a .tmux.conf backup was allowed"
   fresh; rc=0; out="$(DOT_CONFIGS_LOCAL="$t/x" bash scripts/herdr-preflight.sh "$t/journal" 2>&1)" || rc=$?
   [ "$rc" = 1 ] && grep -q "REFUSE overlay" <<<"$out" || fail "an overlay was allowed"
-  local m="$HOME/.config/herdr-app/mods/apollo-tabs/main.js"
-  fresh; mkdir -p "$(dirname "$m")"; printf 'old\n' >"$m"; pre copy-file
-  [ "$rc" = 0 ] || fail "a regular file at a copy destination was refused: $out"
-  fresh; mkdir -p "$(dirname "$m")"; ln -s "$t/elsewhere" "$m"; pre copy-outside
-  [ "$rc" = 1 ] && grep -q "REFUSE link resolves outside this repo: $m" <<<"$out" || fail "a link outside the repo at a copy destination was allowed"
-  fresh; mkdir -p "$HOME/.config/herdr-app/mods" "$t/outdir"; ln -s "$t/outdir" "$HOME/.config/herdr-app/mods/apollo-tabs"; pre copy-linked-dir
-  [ "$rc" = 1 ] && grep -q "REFUSE linked folder on the way to a copy destination: $m" <<<"$out" || fail "a linked mod folder was allowed"
-  fresh; mkdir -p "$m"; pre copy-folder
-  [ "$rc" = 1 ] && grep -q "REFUSE folder at a copy destination: $m" <<<"$out" || fail "a folder at a copy destination was allowed"
   # The Herdr TUI config: live folder, link, state folder and state file are journaled;
   # missing -> create; ours -> link:; a user file -> keep:; a folder -> refused.
   fresh; pre herdr-tui-none
@@ -5538,8 +5529,8 @@ run_herdr_smoke() {
     # The gitlink is only where fresh clones and CI start. A checkout may be anywhere on main: ahead of it
     # after an install, or behind it when an install held the checkout (offline, a conflict, a capture failure).
     grep -q -- '--ignore-submodules=all' config/zsh/uu.zsh || { echo "herdr: uu's dirty check does not ignore submodules" >&2; exit 1; }
-    # Manifest rows: one per installable tracked file. Mods are copy rows (Herdr does not load
-    # their glyphs through links); layouts, themes, user settings/keys and the agent script are links.
+    # Manifest rows: one per installable tracked file. A mod would be a copy row (the app does not load
+    # its glyphs through links); themes, user settings/keys and the agent script are links.
     local rows want
     rows="$(awk -F'\t' '$2 ~ /^config\/herdr\// {print $1 "\t" $2 "\t" $3}' config/manifest.tsv | sort)"
     if [ -e config/herdr/.git ]; then

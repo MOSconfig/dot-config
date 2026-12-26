@@ -32,6 +32,7 @@ ensure_wakatime_cfg_api_key	temp-only	printf 'api_key = %s\n' "$key" >>"$tmp_cfg
 ensure_wakatime_cfg_api_key	temp-only	sed -E "s|^[[:space:]]*api_key[[:space:]]*=.*|api_key = ${key}|" "$cfg" >"$tmp_cfg"
 ensure_wakatime_cfg_api_key	temp-only	} >"$tmp_cfg"
 herdr_install_prepare	temp-only	rm -rf -- "$seed"
+herdr_install_report	journaled	rm -f "$HOME/.config/herdr-app/layouts/$old"
 herdr_seed_apply	temp-only	"$seed/keys.json" "$user/keys.overrides.json" >"$seed/keys.merged" 2>/dev/null \
 herdr_seed_apply	temp-only	|| ! mv -f "$seed/keys.merged" "$seed/keys.json"; then
 herdr_seed_capture	temp-only	if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then

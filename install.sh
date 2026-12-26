@@ -1746,7 +1746,14 @@ herdr_step() {
 }
 
 herdr_install_report() {
-  local skipped
+  local skipped old
+  # Links to the layout herdr-config had before the app shipped it; they point at nothing now.
+  for old in apollo.json apollo.svg; do
+    if [ "$(readlink "$HOME/.config/herdr-app/layouts/$old" 2>/dev/null)" = "$repo_root/config/herdr/layouts/$old" ] \
+      && [ ! -e "$HOME/.config/herdr-app/layouts/$old" ]; then
+      rm -f "$HOME/.config/herdr-app/layouts/$old"
+    fi
+  done
   skipped="$(awk -F'\t' '$2 ~ /^config\/herdr\// {print $2}' "$manifest" | while IFS= read -r src; do
     [ -f "${repo_root}/${src}" ] || echo x; done | grep -c x || true)"
   [ "$HERDR_CONFLICT" = 1 ] && return 0
