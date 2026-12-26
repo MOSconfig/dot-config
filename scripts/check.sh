@@ -4733,6 +4733,10 @@ run_herdr_seed_smoke() {
     git -C "$t/herdr-src" commit -qam p5; git -C "$t/herdr-src" push -q "$t/herdr.git" HEAD:refs/heads/main
     run "$t/r7" "$t/h7" >/dev/null 2>&1; cat "$t/k.old" >"$(live "$t/h7" keys.json)"; run "$t/r7" "$t/h7" >/dev/null 2>&1
     cmp -s "$(live "$t/h7" keys.json)" "$t/k.new" || fail "a restored old keymap was kept: $(cat "$(live "$t/h7" keys.json)")"
+    # Something staged there is not thrown away.
+    printf '{"zoom":9}\n' >"$t/r7/config/herdr/user/settings.json"; git -C "$t/r7/config/herdr" add user/settings.json
+    git -C "$t/r7/config/herdr" show HEAD:user/settings.json >"$t/r7/config/herdr/user/settings.json"; run "$t/r7" "$t/h7" >/dev/null 2>&1
+    [ "$(git -C "$t/r7/config/herdr" show :user/settings.json)" = '{"zoom":9}' ] || fail "a staged settings.json was lost"
     # A file that cannot be read: its link is skipped and the file is left as it was.
     new 6; printf '{"zoom":3}\n' >"$(live "$t/h6" settings.json)"; chmod 000 "$(live "$t/h6" settings.json)"
     out="$(run "$t/r6" "$t/h6" 2>&1)"

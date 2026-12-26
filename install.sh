@@ -1272,8 +1272,12 @@ herdr_seed_capture() {
     if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
     elif herdr_unedited "$f" "$1/$f.json"; then
       echo same >"$1/$f.kind"
-      # An old one in the checkout looks like an edit to git and would stay.
-      cmp -s "$1/$f.json" "$repo_root/config/herdr/user/$f.json" && git -C "$repo_root/config/herdr" checkout -q HEAD -- "user/$f.json"
+      # An old one in the checkout looks like an edit to git and would stay. Anything staged is a person's.
+      if git -C "$repo_root/config/herdr" diff --cached --quiet -- "user/$f.json" 2>/dev/null \
+        && ! git -C "$repo_root/config/herdr" diff --quiet -- "user/$f.json" 2>/dev/null \
+        && cmp -s "$1/$f.json" "$repo_root/config/herdr/user/$f.json"; then
+        git -C "$repo_root/config/herdr" checkout -q -- "user/$f.json"
+      fi
     else echo link >"$1/$f.kind"; fi
     [ -s "$1/$f.kind" ] || ok=1
   done
