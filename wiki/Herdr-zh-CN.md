@@ -11,7 +11,7 @@
 `./install.sh`（以及运行它的 `uu`）在 macOS 上执行这些步骤。它从不安装 Herdr 或 Apollo.app；请手动安装 Apollo.app。
 
 1. **更新子模块。** 运行 `git submodule update --init --remote config/herdr`，拉取 herdr-config 并检出最新的 `main`。已有检出时若离线，输出一行 `Herdr config: could not update`，并用当前检出安装，绝不回退到 dot-configs 记录的旧提交。如果 herdr-config 的 `main` 不再有 `user/settings.json` 或 `user/keys.json`，检出保持不变并输出一行，所以你的 live settings 和 keys 链接不会失效。没有检出时若离线，会跳过 Herdr 行，并输出一行 `Herdr config:`。其他内容照常安装。
-2. **保留你的当前值。** 读取当前的 `settings.json` 和 `keys.json`，有差异时写入 `config/herdr/user/`。如果你的 `keys.json` 仍是 Herdr 默认值，则使用 Apollo 按键表。如果某个值写回失败，警告会给出仍保存你这些值的临时目录。
+2. **保留你的当前值。** 读取当前的 `settings.json` 和 `keys.json`，有差异时写入 `config/herdr/user/`。你从未改过的文件则跟随 herdr-config。如果你的 `keys.json` 仍是 Herdr 默认值，则使用 Apollo 按键表。如果某个值写回失败，警告会给出仍保存你这些值的临时目录。
 3. **安装文件。** 主题、`settings.json`、`keys.json` 和 agent 脚本是链接。
 4. **恢复程序坞图标。** 重新签名或复制 `Apollo.app` 会去掉它的自定义图标。如果 `config/herdr/scripts/set-app-icon.sh --check --app <Apollo.app>` 没有发现自定义图标，安装器会重新设置 Apollo 图标。它先查找 `~/Applications`，再查找 `/Applications`。失败时输出警告并继续。
 

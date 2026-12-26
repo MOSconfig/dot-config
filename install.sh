@@ -1230,7 +1230,8 @@ herdr_submodule_update() {
   return 0
 }
 
-# Live values win. Before the submodule step, live settings.json and keys.json
+# Live values win, unless they are what the checkout before the update has: then nobody edited them and
+# the update's file is used. Before the submodule step, live settings.json and keys.json
 # are read (through any link) into one temp folder; after it, they are written
 # into config/herdr/user/ when they differ, and the temp folder is removed in
 # the same step. No seed copy and no backup is kept. On first adoption (a
@@ -1256,7 +1257,9 @@ herdr_seed_capture() {
       ok=1
       continue
     fi
-    if [ -L "$live" ]; then echo link >"$1/$f.kind"; else echo file >"$1/$f.kind"; fi
+    if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
+    elif git -C "$repo_root/config/herdr" show "HEAD:user/$f.json" 2>/dev/null | cmp -s - "$1/$f.json"; then echo same >"$1/$f.kind"
+    else echo link >"$1/$f.kind"; fi
     [ -s "$1/$f.kind" ] || ok=1
   done
   return "$ok"
@@ -1284,8 +1287,8 @@ herdr_seed_write() {
 herdr_seed_apply() {
   local seed="$1" user="$repo_root/config/herdr/user" defaults="$repo_root/config/herdr/data/herdr-default-keys.json"
   [ -d "$user" ] || return 0
-  [ -f "$seed/settings.json" ] && herdr_seed_write settings "$seed/settings.json"
-  [ -f "$seed/keys.json" ] || return 0
+  [ -f "$seed/settings.json" ] && [ "$(cat "$seed/settings.kind" 2>/dev/null)" != same ] && herdr_seed_write settings "$seed/settings.json"
+  [ -f "$seed/keys.json" ] && [ "$(cat "$seed/keys.kind" 2>/dev/null)" != same ] || return 0
   if [ "$(cat "$seed/keys.kind" 2>/dev/null)" = file ] && [ -f "$defaults" ] && cmp -s "$seed/keys.json" "$defaults"; then
     return 0
   fi
@@ -2178,6 +2181,11 @@ copy_manifest_files() {
         continue
       fi
       [ -f "$path" ] && [ ! -L "$path" ] || continue
+      # Offline, the old checkout and its layout are still in use: its mods stay until the update comes.
+      if [ -f "$repo_root/config/herdr/${path#"$HOME/.config/herdr-app/"}" ]; then
+        printf '%s\n' "$line" >>"$tmp"
+        continue
+      fi
       if [ "$(file_sha256 "$path")" = "$sum" ]; then
         rm -f "$path" && echo "Removed $path (its source is gone)"
         rmdir "$(dirname "$path")" 2>/dev/null || true

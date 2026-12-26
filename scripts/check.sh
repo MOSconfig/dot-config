@@ -4514,8 +4514,12 @@ run_herdr_copy_smoke() {
     [ -f "$d/c.png" ] || fail "offline: c.png was removed"
     grep -q "  $d/c.png\$" "$state" || fail "offline: c.png lost its state"
     mv "$t/c.png.away" "$src/c.png"
+    # A removed row whose source is still in the checkout (offline, before its update): kept and tracked.
+    grep -v 'mods/m/a.js' "$manifest" >"$t/m" && mv "$t/m" "$manifest"
+    copy_manifest_files >/dev/null
+    [ -e "$d/a.js" ] && grep -q "  $d/a.js\$" "$state" || fail "offline: a mod of the old checkout was removed"
     # A removed row whose copy is unchanged: deleted, and its state line dropped.
-    grep -v 'mods/m/a.js' "$manifest" >"$t/m" && mv "$t/m" "$manifest"; rm "$src/a.js"
+    rm "$src/a.js"
     copy_manifest_files >/dev/null
     [ ! -e "$d/a.js" ] || fail "removed source: an unchanged copy stayed"
     ! grep -q "  $d/a.js\$" "$state" || fail "removed source: state line stayed"
@@ -4719,6 +4723,11 @@ run_herdr_seed_smoke() {
     jq '.global["cmd-alt-l"] = "app.help"' "$(live "$t/h5" keys.json)" >"$t/k" && cat "$t/k" >"$(live "$t/h5" keys.json)"
     run "$t/r5" "$t/h5" >/dev/null 2>&1
     [ "$(jq -r '.global["cmd-alt-l"]' "$(live "$t/h5" keys.json)")" = app.help ] || fail "linked keys: the rebinding was lost"
+    # A linked file nobody edited follows an update; an edited one does not.
+    new 7; run "$t/r7" "$t/h7" >/dev/null 2>&1; new 8; run "$t/r8" "$t/h8" >/dev/null 2>&1; printf '{"zoom":7}\n' >"$(live "$t/h8" settings.json)"
+    herdr_advance "$t" p3; run "$t/r7" "$t/h7" >/dev/null 2>&1; run "$t/r8" "$t/h8" >/dev/null 2>&1
+    [ "$(cat "$(live "$t/h7" settings.json)")" = '{"zoom":2}' ] || fail "unedited settings: the update was undone"
+    [ "$(cat "$(live "$t/h8" settings.json)")" = '{"zoom":7}' ] || fail "edited settings: the update won"
     # A file that cannot be read: its link is skipped and the file is left as it was.
     new 6; printf '{"zoom":3}\n' >"$(live "$t/h6" settings.json)"; chmod 000 "$(live "$t/h6" settings.json)"
     out="$(run "$t/r6" "$t/h6" 2>&1)"
@@ -5461,6 +5470,10 @@ run_herdr_preflight_smoke() (
     grep -qxF "$HOME/$p" "$t/journal" || fail "the journal lacks $p"
   done
   grep -qxF "$root/config/herdr/user/settings.json" "$t/journal" || fail "the journal lacks config/herdr/user/settings.json"
+  # A mod an earlier install copied has no row any more, and install removes it: the journal has it.
+  fresh; mkdir -p "$HOME/.local/state/dot-configs"
+  printf '%064d  %s\n' 0 "$HOME/.config/herdr-app/mods/m/a.js" >"$HOME/.local/state/dot-configs/copy-manifest"; pre retired
+  for p in mods/m/a.js mods/m; do grep -qxF "$HOME/.config/herdr-app/$p" "$t/journal" || fail "the journal lacks a retired $p"; done
   fresh; cp config/tmux/tmux.conf "$HOME/.tmux.conf"; pre equal
   [ "$rc" = 0 ] || fail "an equal .tmux.conf was refused: $out"
   fresh; printf 'mine\n' >"$HOME/.tmux.conf"; pre differs
