@@ -2,7 +2,7 @@
 
 English | [简体中文](Herdr-zh-CN.md)
 
-This page covers the settings for the terminal workspace app. The app is **Apollo.app**, a renamed copy of [Herdr](https://herdr.dev) that replaced Herdr.app. It loads Herdr's settings home, `~/.config/herdr-app`, so everything below still installs there. The app's own default layout and the Apollo theme are used; choose them once with `herdr-app do layout.switch --name main` and `herdr-app do app.theme --name apollo`. The keymap, the theme file and the agent script live in their own public repo, [herdr-config](https://github.com/MOSconfig/herdr-config). This repo includes it as a Git submodule at `config/herdr`. The submodule follows herdr-config's `main`: every install moves it to the latest commit.
+This page covers the settings for the terminal workspace app. The app is **Apollo.app**, a renamed copy of [Herdr](https://herdr.dev) that replaced Herdr.app. It loads Herdr's settings home, `~/.config/herdr-app`, so everything below still installs there. The app's own default layout and the Apollo theme are used; choose them once with `herdr-app do layout.switch --name main` and `herdr-app do app.theme --name apollo`. The keymap, the theme file and the agent script live in their own public repo, [apollo-config](https://github.com/MOSconfig/apollo-config). This repo includes it as a Git submodule at `config/herdr`. The submodule follows apollo-config's `main`: every install moves it to the latest commit.
 
 The separate `herdr` terminal app (the TUI) gets the same theme; see [Herdr TUI](#herdr-tui).
 
@@ -10,8 +10,8 @@ The separate `herdr` terminal app (the TUI) gets the same theme; see [Herdr TUI]
 
 `./install.sh` (and `uu`, which runs it) does these steps on macOS. It never installs Herdr or Apollo.app; install Apollo.app by hand.
 
-1. **Update the submodule.** It runs `git submodule update --init --remote config/herdr`, which fetches herdr-config and checks out the latest `main`. Offline with a checkout, it prints one `Herdr config: could not update` line and installs from the current checkout. It never rolls back to the older commit that dot-configs records. If herdr-config's `main` no longer has `user/settings.json` or `user/keys.json`, the checkout stays put with one line, so your live settings and keys links never dangle. Offline without a checkout, the Herdr rows are skipped with one `Herdr config:` line. Everything else installs either way.
-2. **Keep your live values.** It reads the live `settings.json` and `keys.json`, and writes them into `config/herdr/user/` when they differ. A file you never edited follows herdr-config instead. If writing one back fails, the warning names the temp folder that still holds your values. If your `keys.json` is still Herdr's default, the Apollo keymap is used instead.
+1. **Update the submodule.** It runs `git submodule update --init --remote config/herdr`, which fetches apollo-config and checks out the latest `main`. Offline with a checkout, it prints one `Herdr config: could not update` line and installs from the current checkout. It never rolls back to the older commit that dot-configs records. If apollo-config's `main` no longer has `user/settings.json` or `user/keys.json`, the checkout stays put with one line, so your live settings and keys links never dangle. Offline without a checkout, the Herdr rows are skipped with one `Herdr config:` line. Everything else installs either way.
+2. **Keep your live values.** It reads the live `settings.json` and `keys.json`, and writes them into `config/herdr/user/` when they differ. A file you never edited follows apollo-config instead. If writing one back fails, the warning names the temp folder that still holds your values. If your `keys.json` is still Herdr's default, the Apollo keymap is used instead.
 3. **Install the files.** The theme, `settings.json`, `keys.json` and the agent script are links.
 4. **Put the Dock icon back.** Re-signing or copying `Apollo.app` drops its custom icon. If `config/herdr/scripts/set-app-icon.sh --check --app <Apollo.app>` finds no custom icon, the installer sets the Apollo icon again. It looks in `~/Applications`, then `/Applications`. A failure prints a warning and goes on.
 
@@ -28,7 +28,7 @@ No backup of any kind is kept: no seed folder, no archive, no `.bak` file.
 
 ## Herdr TUI
 
-The `herdr` terminal app (installed by hand, for example `brew install herdr`) reads one file, `~/.config/herdr/config.toml`. It has no include, so `./install.sh` generates the whole file from `config/herdr/themes/apollo.json`, the theme the Herdr app loads. Both apps then show the same colors, and a herdr-config theme change reaches both on the next `uu`.
+The `herdr` terminal app (installed by hand, for example `brew install herdr`) reads one file, `~/.config/herdr/config.toml`. It has no include, so `./install.sh` generates the whole file from `config/herdr/themes/apollo.json`, the theme the Herdr app loads. Both apps then show the same colors, and a apollo-config theme change reaches both on the next `uu`.
 
 The generated file lives at `~/.local/state/dot-configs/herdr/config.toml`. `~/.config/herdr/config.toml` is a link to it. The installer function is `herdr_tui_generate` in `install.sh`.
 
@@ -114,7 +114,7 @@ Install never replaces your own Herdr TUI config:
 
 When it makes the link or the generated file changes, install then runs `herdr server reload-config`. A failure only warns. If `HERDR_CONFIG_PATH` points to another file, it does not reload. An unchanged rerun does not call `herdr`.
 
-To change the look, edit `themes/apollo.json` in herdr-config, or the token map in `herdr_tui_generate`. To change a key, edit the `[keys]` block in `herdr_tui_generate`. Other edits to the generated file are lost on the next change.
+To change the look, edit `themes/apollo.json` in apollo-config, or the token map in `herdr_tui_generate`. To change a key, edit the `[keys]` block in `herdr_tui_generate`. Other edits to the generated file are lost on the next change.
 
 ## Standalone Apollo TUI
 
@@ -172,7 +172,7 @@ Inside an Apollo pane, it tells Apollo the Claude session id. After an Apollo se
 
 ## Settings edits
 
-`.gitmodules` sets `branch = main` and `ignore = all` for `config/herdr`. Herdr's own writes to `settings.json` and `keys.json` never block `uu`, and the moving checkout never shows up in `git status`. To keep an edit for every machine, commit it to herdr-config's `main`; the next `uu` on each machine picks it up.
+`.gitmodules` sets `branch = main` and `ignore = all` for `config/herdr`. Herdr's own writes to `settings.json` and `keys.json` never block `uu`, and the moving checkout never shows up in `git status`. To keep an edit for every machine, commit it to apollo-config's `main`; the next `uu` on each machine picks it up.
 
 ## Follow main
 

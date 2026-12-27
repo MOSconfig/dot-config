@@ -212,7 +212,7 @@ run_shellcheck() {
     return 1
   }
 
-  # config/herdr is the herdr-config submodule; it has its own CI and shellcheck.
+  # config/herdr is the apollo-config submodule; it has its own CI and shellcheck.
   find . \( -path './.git' -o -path './.claude/worktrees' -o -path './local' -o -path './config/herdr' \) -prune -o -type f \( \
     -name '*.bash' \
     -o -name '.bashrc' \
@@ -4499,7 +4499,7 @@ run_herdr_copy_smoke() {
   )
 }
 
-# Fixture for install.sh's Herdr steps: a bare herdr-config remote with commits p1, p2 (themes only)
+# Fixture for install.sh's Herdr steps: a bare apollo-config remote with commits p1, p2 (themes only)
 # and p3 (user/settings.json) whose main starts at p1, a bare superproject whose submodule follows
 # main (gitlink p1), and a temp HOME. Tests advance main with herdr_advance. Prints the dir.
 herdr_fixture() {
@@ -4532,7 +4532,7 @@ herdr_fixture() {
   git -C "$s" add -A && git -C "$s" commit -qm super
   git clone -q --bare "$s" "$t/super.git"
 }
-# herdr_advance <dir> <tag>: herdr-config's main moves to <tag>, as an upstream push would.
+# herdr_advance <dir> <tag>: apollo-config's main moves to <tag>, as an upstream push would.
 herdr_advance() { git -C "$1/herdr.git" update-ref refs/heads/main "$(git -C "$1/herdr.git" rev-parse "$2^{commit}")"; }
 
 # install.sh's Herdr steps on fixtures: offline skip, repeat, dirty edit carried, conflict, uu.
@@ -5488,7 +5488,7 @@ run_herdr_preflight_smoke() (
   echo "herdr preflight: ok"
 )
 
-# Herdr: the herdr-config submodule (config/herdr) follows herdr-config's main on every install.
+# Herdr: the apollo-config submodule (config/herdr) follows apollo-config's main on every install.
 herdr_expected_rows() {
   git -C config/herdr ls-files -- layouts themes mods user/settings.json user/keys.json agent/herdr-context.sh |
     awk -v OFS='\t' '
@@ -5503,7 +5503,7 @@ run_herdr_smoke() {
     got="$(git config -f .gitmodules --get submodule.config/herdr.path)" || { echo "herdr: no config/herdr submodule in .gitmodules" >&2; exit 1; }
     [ "$got" = config/herdr ] || { echo "herdr: submodule path is $got" >&2; exit 1; }
     got="$(git config -f .gitmodules --get submodule.config/herdr.url)"
-    [ "$got" = https://github.com/MOSconfig/herdr-config.git ] || { echo "herdr: submodule url is $got" >&2; exit 1; }
+    [ "$got" = https://github.com/MOSconfig/apollo-config.git ] || { echo "herdr: submodule url is $got" >&2; exit 1; }
     got="$(git config -f .gitmodules --get submodule.config/herdr.ignore || true)"
     [ "$got" = all ] || { echo "herdr: submodule ignore is '$got', want all (in .gitmodules, so git add never stages the moving gitlink)" >&2; exit 1; }
     got="$(git config -f .gitmodules --get submodule.config/herdr.branch || true)"
