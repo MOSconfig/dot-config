@@ -5,6 +5,11 @@
 // Run "open default settings" from the command palette
 // (cmd-shift-p) to see every default.
 {
+  "text_sizes": {
+    "shortcuts": 90.0,
+    "extra_small": 80.0,
+    "small": 90.0
+  },
   "buffer_line_height": "comfortable",
   "which_key": {
     "enabled": false
