@@ -2,7 +2,7 @@
 
 [English](Herdr.md) | 简体中文
 
-本页介绍终端工作区应用的设置。应用是 **Apollo.app**：它是 [Herdr](https://herdr.dev) 的改名副本，已取代 Herdr.app。它读取 Herdr 的设置目录 `~/.config/herdr-app`，所以下面的内容仍然安装到那里。使用应用自带的默认布局和 Apollo 主题；用 `herdr-app do layout.switch --name main` 和 `herdr-app do app.theme --name apollo` 选择一次即可。按键表、主题文件和 agent 脚本放在独立的公开仓库 [herdr-config](https://github.com/MOSconfig/herdr-config) 中。本仓库把它作为 Git 子模块放在 `config/herdr`。子模块跟随 herdr-config 的 `main`：每次安装都会更新到最新提交。
+本页介绍终端工作区应用的设置。应用是 **Apollo.app**：它是 [Herdr](https://herdr.dev) 的改名副本，已取代 Herdr.app。它读取 Herdr 的设置目录 `~/.config/herdr-app`，所以下面的内容仍然安装到那里。使用应用自带的默认布局和 Apollo 主题；用 `herdr-app do layout.switch --name main` 和 `herdr-app do app.theme --name apollo` 选择一次即可。按键表、主题文件和 agent 脚本放在独立的公开仓库 [apollo-config](https://github.com/MOSconfig/apollo-config) 中。本仓库把它作为 Git 子模块放在 `config/herdr`。子模块跟随 apollo-config 的 `main`：每次安装都会更新到最新提交。
 
 独立的 `herdr` 终端应用（TUI）使用同一个主题；见 [Herdr TUI](#herdr-tui)。
 
@@ -10,8 +10,8 @@
 
 `./install.sh`（以及运行它的 `uu`）在 macOS 上执行这些步骤。它从不安装 Herdr 或 Apollo.app；请手动安装 Apollo.app。
 
-1. **更新子模块。** 运行 `git submodule update --init --remote config/herdr`，拉取 herdr-config 并检出最新的 `main`。已有检出时若离线，输出一行 `Herdr config: could not update`，并用当前检出安装，绝不回退到 dot-configs 记录的旧提交。如果 herdr-config 的 `main` 不再有 `user/settings.json` 或 `user/keys.json`，检出保持不变并输出一行，所以你的 live settings 和 keys 链接不会失效。没有检出时若离线，会跳过 Herdr 行，并输出一行 `Herdr config:`。其他内容照常安装。
-2. **保留你的当前值。** 读取当前的 `settings.json` 和 `keys.json`，有差异时写入 `config/herdr/user/`。你从未改过的文件则跟随 herdr-config。如果你的 `keys.json` 仍是 Herdr 默认值，则使用 Apollo 按键表。如果某个值写回失败，警告会给出仍保存你这些值的临时目录。
+1. **更新子模块。** 运行 `git submodule update --init --remote config/herdr`，拉取 apollo-config 并检出最新的 `main`。已有检出时若离线，输出一行 `Herdr config: could not update`，并用当前检出安装，绝不回退到 dot-configs 记录的旧提交。如果 apollo-config 的 `main` 不再有 `user/settings.json` 或 `user/keys.json`，检出保持不变并输出一行，所以你的 live settings 和 keys 链接不会失效。没有检出时若离线，会跳过 Herdr 行，并输出一行 `Herdr config:`。其他内容照常安装。
+2. **保留你的当前值。** 读取当前的 `settings.json` 和 `keys.json`，有差异时写入 `config/herdr/user/`。你从未改过的文件则跟随 apollo-config。如果你的 `keys.json` 仍是 Herdr 默认值，则使用 Apollo 按键表。如果某个值写回失败，警告会给出仍保存你这些值的临时目录。
 3. **安装文件。** 主题、`settings.json`、`keys.json` 和 agent 脚本是链接。
 4. **恢复程序坞图标。** 重新签名或复制 `Apollo.app` 会去掉它的自定义图标。如果 `config/herdr/scripts/set-app-icon.sh --check --app <Apollo.app>` 没有发现自定义图标，安装器会重新设置 Apollo 图标。它先查找 `~/Applications`，再查找 `/Applications`。失败时输出警告并继续。
 
@@ -28,7 +28,7 @@
 
 ## Herdr TUI
 
-`herdr` 终端应用（手动安装，例如 `brew install herdr`）只读取一个文件：`~/.config/herdr/config.toml`。它不支持 include，所以 `./install.sh` 用 `config/herdr/themes/apollo.json` 生成整个文件；这正是 Herdr 应用加载的主题。两个应用因此显示相同的颜色，herdr-config 的主题修改会在下次 `uu` 时同时到达两者。
+`herdr` 终端应用（手动安装，例如 `brew install herdr`）只读取一个文件：`~/.config/herdr/config.toml`。它不支持 include，所以 `./install.sh` 用 `config/herdr/themes/apollo.json` 生成整个文件；这正是 Herdr 应用加载的主题。两个应用因此显示相同的颜色，apollo-config 的主题修改会在下次 `uu` 时同时到达两者。
 
 生成的文件位于 `~/.local/state/dot-configs/herdr/config.toml`，`~/.config/herdr/config.toml` 是指向它的链接。生成函数是 `install.sh` 中的 `herdr_tui_generate`。
 
@@ -114,7 +114,7 @@ Herdr 的设置界面会通过链接写入这个文件。安装会保留它写�
 
 创建链接或生成的文件有变化时，安装随后运行 `herdr server reload-config`。失败只会警告。如果 `HERDR_CONFIG_PATH` 指向其他文件，则不重新加载。没有变化的重新运行不会调用 `herdr`。
 
-要修改外观，请编辑 herdr-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。要修改按键，请编辑 `herdr_tui_generate` 中的 `[keys]` 块。对生成文件的其他修改会在下次变化时丢失。
+要修改外观，请编辑 apollo-config 中的 `themes/apollo.json`，或 `herdr_tui_generate` 中的 token 映射。要修改按键，请编辑 `herdr_tui_generate` 中的 `[keys]` 块。对生成文件的其他修改会在下次变化时丢失。
 
 ## 独立 Apollo TUI
 
@@ -172,7 +172,7 @@ Claude Code 还会在旁边运行 Apollo TUI 的会话 hook。两者都保留：
 
 ## 设置修改
 
-`.gitmodules` 为 `config/herdr` 设置了 `branch = main` 和 `ignore = all`。Herdr 自己对 `settings.json` 和 `keys.json` 的写入不会阻止 `uu`，移动后的检出也不会出现在 `git status` 中。要让某个修改在所有机器上生效，把它提交到 herdr-config 的 `main`；每台机器下次运行 `uu` 时都会取到。
+`.gitmodules` 为 `config/herdr` 设置了 `branch = main` 和 `ignore = all`。Herdr 自己对 `settings.json` 和 `keys.json` 的写入不会阻止 `uu`，移动后的检出也不会出现在 `git status` 中。要让某个修改在所有机器上生效，把它提交到 apollo-config 的 `main`；每台机器下次运行 `uu` 时都会取到。
 
 ## 跟随 main
 

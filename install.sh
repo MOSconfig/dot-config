@@ -1184,8 +1184,8 @@ migrate_managed_link() {
   fi
 }
 
-# Herdr: config/herdr is the herdr-config submodule; every install moves it to
-# herdr-config's latest main (.gitmodules: branch = main, ignore = all). Its update
+# Herdr: config/herdr is the apollo-config submodule; every install moves it to
+# apollo-config's latest main (.gitmodules: branch = main, ignore = all). Its update
 # never stops the install. A conflict with local edits, or a failed fetch, keeps the
 # current checkout: it is never rolled back to the older recorded commit. Rows whose
 # source is missing (offline, or not checked out) are skipped and reported once by
@@ -1206,7 +1206,7 @@ herdr_submodule_update() {
     # Live settings.json and keys.json link into user/: a main without them would leave both links dangling.
     for f in user/settings.json user/keys.json; do
       if [ -f "$sub/$f" ] && ! git -C "$sub" cat-file -e "origin/main:$f" 2>/dev/null; then
-        echo "Herdr config: herdr-config main has no user/ settings; kept the current checkout."
+        echo "Herdr config: apollo-config main has no user/ settings; kept the current checkout."
         return 0
       fi
     done
@@ -1769,7 +1769,7 @@ herdr_step() {
 
 herdr_install_report() {
   local skipped old
-  # Links to the layout herdr-config had before the app shipped it; they point at nothing now.
+  # Links to the layout apollo-config had before the app shipped it; they point at nothing now.
   for old in apollo.json apollo.svg; do
     if [ "$(readlink "$HOME/.config/herdr-app/layouts/$old" 2>/dev/null)" = "$repo_root/config/herdr/layouts/$old" ] \
       && [ ! -e "$HOME/.config/herdr-app/layouts/$old" ]; then
