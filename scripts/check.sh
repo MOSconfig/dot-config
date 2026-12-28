@@ -5651,6 +5651,7 @@ assert config['ui']['sidebar_start_collapsed'] is True
 assert config['ui']['sidebar_width'] == 56
 assert config['ui']['sidebar_max_width'] == 64
 assert ui['rename_agent_key'] == 'prefix+a'
+assert ui['sidebar_side'] == 'left'
 # One icon per Apollo agent, matching the selected notebook marks (Symbols Nerd Font Mono 3.5.1).
 icons = {'default': 0xF120, 'claude': 0xEC82, 'codex': 0xEC81, 'copilot': 0xEC1E, 'gemini': 0xF0AE2,
          'cursor': 0xEC5C, 'devin': 0xEC20, 'agy': 0xF0018, 'cline': 0xF07B7, 'omp': 0xEBD2,
