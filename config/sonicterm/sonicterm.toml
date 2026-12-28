@@ -14,8 +14,8 @@ weight_scale = 1
 [window]
 cols = 80
 rows = 40
-padding_left = 12
-padding_right = 12
+padding_left = 4
+padding_right = 2
 padding_top = 0
 padding_bottom = 0
 decorations = true
@@ -26,7 +26,7 @@ warm_window_pool = 2
 term_program = "SonicTerm"
 keypad_mode = "numeric"
 scrollback = 1000
-cursor_blink = false 
+cursor_blink = false
 cursor_shape = "block"
 
 [logging]
