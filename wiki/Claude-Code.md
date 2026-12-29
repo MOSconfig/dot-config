@@ -81,6 +81,7 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 | `theme` | `dark-ansi`; the built-in theme that uses the terminal's 16 ANSI colors |
 | `CLAUDE_CODE_TMUX_TRUECOLOR` | `"1"`; skip Claude's tmux 256-color cap |
 | `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`; show image thumbnails in the fullscreen transcript. Claude Code turns them off for third-party providers, and the relay counts as one. Needs Claude Code 2.1.346 or later; without thumbnails a pasted image shows as `[Image #1]` text |
+| `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` | `"1"`; Claude Code ignores clicks, drags and hovering in the fullscreen transcript, so the terminal finds links and file paths. The wheel still scrolls. Hold Shift and drag to select text in the terminal |
 | `autoCompactEnabled` | `true` |
 | `autoCompactWindow` | `770000`; retained configured window, not a measured trigger |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | `"100"`; retained percentage override |
