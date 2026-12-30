@@ -4,16 +4,16 @@
 
 Apollo 是当前终端、multiplexer、shell 和文件列表共享的主题。Claude Code 和 Copilot CLI 改用各自内置的 ANSI 主题。
 
-规范 palette 和应用 adapters 位于 [Apollo Theme monorepo](https://github.com/apollo-theme/apollo-theme)。本仓库不保存 palette 值或生成的主题文件。
+规范 palette 和应用 adapters 位于 [Apollo Theme monorepo](https://github.com/apollo-dev-tools/apollo-theme)。本仓库不保存 palette 值或生成的主题文件。
 
 ## 生效范围
 
 | 范围 | 来源 |
 |---|---|
-| SonicTerm | `apollo-theme/apollo-theme` 的 `sonicterm-v0.2.2` release asset `apollo.toml` |
-| RMUX | `apollo-theme/apollo-theme` 的 `rmux-v0.2.1` release asset `apollo-rmux.conf` |
-| 原生 tmux | `apollo-theme/apollo-theme` 的 `tmux-v0.2.1` release asset `apollo.tmux` |
-| eza | `apollo-theme/apollo-theme` 的 `eza-v0.2.1` release asset `theme.yml` |
+| SonicTerm | `apollo-dev-tools/apollo-theme` 的 `sonicterm-v0.2.2` release asset `apollo.toml` |
+| RMUX | `apollo-dev-tools/apollo-theme` 的 `rmux-v0.2.1` release asset `apollo-rmux.conf` |
+| 原生 tmux | `apollo-dev-tools/apollo-theme` 的 `tmux-v0.2.1` release asset `apollo.tmux` |
+| eza | `apollo-dev-tools/apollo-theme` 的 `eza-v0.2.1` release asset `theme.yml` |
 | Oh My Zsh prompt（可选） | 结构在本仓库；颜色在本机生成；仅通过 `.zshrc` 选择 |
 | fast-syntax-highlighting | 使用它的 Base16 主题和终端 ANSI palette |
 
@@ -25,9 +25,9 @@ Neovim 在另一个仓库中管理。本安装器不会修改 Neovim 配置、pl
 
 ## Release lock
 
-`scripts/apollo-releases.tsv` 固定每个上游仓库、tag 和 artifact。它不记录 checksum：已发布的 `<id>-vX.Y.Z` release 就是版本。所有行都使用 `apollo-theme/apollo-theme` monorepo。palette 使用 `vX.Y.Z` tag；每个应用使用自己的 `<id>-vX.Y.Z` release，验证器会拒绝其他应用的 tag。各应用版本互相独立；不要根据 palette release 推断它们的 tag。
+`scripts/apollo-releases.tsv` 固定每个上游仓库、tag 和 artifact。它不记录 checksum：已发布的 `<id>-vX.Y.Z` release 就是版本。所有行都使用 `apollo-dev-tools/apollo-theme` monorepo。palette 使用 `vX.Y.Z` tag；每个应用使用自己的 `<id>-vX.Y.Z` release，验证器会拒绝其他应用的 tag。各应用版本互相独立；不要根据 palette release 推断它们的 tag。
 
-更新某个应用时，在 [releases 页面](https://github.com/apollo-theme/apollo-theme/releases) 选它最新的 `<id>-vX.Y.Z` release，把该 tag 写进对应行。`scripts/check.sh apollo-online` 会下载每个固定的文件。
+更新某个应用时，在 [releases 页面](https://github.com/apollo-dev-tools/apollo-theme/releases) 选它最新的 `<id>-vX.Y.Z` release，把该 tag 写进对应行。`scripts/check.sh apollo-online` 会下载每个固定的文件。
 
 安装器下载精确 tag 文件。它不跟踪 `main`，也不查询 `latest`。维护者可以在线检查发布文件：
 
