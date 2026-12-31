@@ -131,6 +131,8 @@ Apollo TUI 0.2.0 与 Herdr TUI、Apollo.app 都分开。请手动安装同一版
 
 `prefix+p` 只属于命令面板，不再切换到上一个标签页。其他按键和标签样式见源文件。用 `scripts/check.sh apollo-tui` 检查；此检查不需要安装 Apollo。
 
+`[ui.toast]` 下的 `delivery = "apollo"` 让后台通知以 Apollo 内的弹出提示显示。Apollo 自己的默认值是 `"off"`。
+
 `[apollo.ui.tab_icons]` 为每个 Apollo agent 设置自己的图标，与 Apollo 笔记中的标记相同。没有已知 agent 的标签页显示终端图标。Symbols Nerd Font Mono 3.5.1 包含全部所选字形。较旧的补丁字体可能缺少部分字形；请使用包含这些字形的字体，或在终端中配置 Symbols Nerd Font 回退字体。
 
 **首次安装前，请把个人 Apollo 配置备份到受管路径之外**，例如 `~/.config/apollo/backups/`。普通清单链接会替换已有文件或链接，不保留备份，并删除同级 `.bak.<数字>` 文件。它不会合并个人值。要使用私有配置，请设置 `APOLLO_CONFIG_PATH`，例如在 `local/zsh/*.zsh` 中设置。`local/manifest.tsv` 不能替换上游管理的默认目标；见[自定义](Customization-zh-CN.md)。
