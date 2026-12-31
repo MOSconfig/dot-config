@@ -1,5 +1,5 @@
-[submodule "config/herdr"]
-	path = config/herdr
+[submodule "config/apollo-config"]
+	path = config/apollo-config
 	url = https://github.com/MOSconfig/apollo-config.git
 	ignore = all
 	branch = main

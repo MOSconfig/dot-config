@@ -200,7 +200,7 @@ echo 'ok: explicit skip flags and theme activation'
 (
   repo_root="$t/managed"; manifest="$t/manifest"; export HERDR_SKIP_LINKS=''
   mkdir -p "$repo_root/config"; touch "$repo_root/config/sample"
-  printf 'link\tconfig/sample\t.sample\nlink\tconfig/herdr/missing\t.missing\nfirefox\tconfig/sample\tuser.js\n' >"$manifest"
+  printf 'link\tconfig/sample\t.sample\nlink\tconfig/apollo-config/missing\t.missing\nfirefox\tconfig/sample\tuser.js\n' >"$manifest"
   link_manifest_files >"$out" 2>"$err"; item linked 'manifest links (1)'; item skipped 'manifest links (1 unavailable)'
   [ -L "$HOME/.sample" ] || fail 'manifest link not made'
   install_firefox_step >"$out" 2>"$err"; item skipped 'Firefox (use --firefox)'

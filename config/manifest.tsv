@@ -44,7 +44,7 @@ link	config/worms/settings.json	.config/worms/settings.json
 link	config/neovide/config.toml	.config/neovide/config.toml
 firefox	config/firefox/user.js	user.js
 
-# Apollo app (config/herdr submodule). The app ships its own layout and mods.
-link	config/herdr/themes/apollo.json	.config/apollo-app/themes/apollo.json
-link	config/herdr/user/keys.json	.config/apollo-app/keys.json
-link	config/herdr/user/settings.json	.config/apollo-app/settings.json
+# Apollo app (config/apollo-config submodule). The app ships its own layout and mods.
+link	config/apollo-config/themes/apollo.json	.config/apollo-app/themes/apollo.json
+link	config/apollo-config/user/keys.json	.config/apollo-app/keys.json
+link	config/apollo-config/user/settings.json	.config/apollo-app/settings.json

@@ -42,9 +42,9 @@ targets() {
     "$HOME/.claude/hooks" "$HOME/.claude/hooks/apollo-agent-state.sh" "$HOME/.local/share/wakatime-mcp" \
     "$HOME"/Library/LaunchAgents/com.d0n9x1n.copilot-{api,bridge,relay,relay-healthcheck}.plist \
     "$HOME/.local/libexec/Copilot Relay" "$HOME/.local/libexec/Copilot Relay Health Check" "$HOME"/.oh-my-zsh/custom/zzz-local-*.zsh \
-    "$root"/config/herdr/user/{settings,keys}.json \
+    "$root"/config/apollo-config/user/{settings,keys}.json \
     "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs" \
-    "$HOME/.local/bin/ww" "$HOME/.local/bin/herdr-agent-context" "$HOME/.config/zed/settings.json" "$HOME"/.config/apollo-app/layouts/apollo.{json,svg}
+    "$HOME/.local/bin/ww" "$HOME/.local/bin/herdr-agent-context" "$HOME/.config/zed/settings.json" "$root/config/herdr"
   # Each mod file an earlier install copied, and its folder: install removes those that have no row any more.
   [ ! -f "$HOME/.local/state/dot-configs/copy-manifest" ] \
     || awk '{ f = substr($0, 67); if (f == "") next; print "legacy\t-\t" f; d = f; sub(/\/[^\/]*$/, "", d); if (!seen[d]++) print "legacy\t-\t" d }' \
