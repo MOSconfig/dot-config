@@ -25,7 +25,7 @@ export EZA_CONFIG_DIR="$HOME/.config/eza-apollo-theme"
 export FAST_WORK_DIR="$HOME/.local/share/dot-configs/apollo/fsh"
 
 # ls and ll print file names as OSC 8 links on a terminal, so SonicTerm can open them, also inside
-# tmux, RMUX and herdr panes; a pipe, a file or $(...) gets plain names. See wiki/SonicTerm-and-Shell.md.
+# tmux, RMUX and Apollo panes; a pipe, a file or $(...) gets plain names. See wiki/SonicTerm-and-Shell.md.
 unalias ls ll 2>/dev/null || true
 ls() { if [ -t 1 ]; then eza --hyperlink=always "$@"; else eza --hyperlink=never "$@"; fi; }
 ll() { ls -l "$@"; }

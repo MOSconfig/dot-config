@@ -12,7 +12,7 @@
 
 - [Claude Code](Claude-Code.md)
 - [Copilot CLI](Copilot-CLI.md)
-- [Herdr](Herdr.md)
+- [Apollo](Apollo.md)
 
 **Terminal and shell**
 
@@ -49,7 +49,7 @@
 
 - [Claude Code](Claude-Code-zh-CN.md)
 - [Copilot CLI](Copilot-CLI-zh-CN.md)
-- [Herdr](Herdr-zh-CN.md)
+- [Apollo](Apollo-zh-CN.md)
 
 **终端与 Shell**
 

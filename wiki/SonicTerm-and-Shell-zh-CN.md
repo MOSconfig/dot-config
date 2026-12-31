@@ -112,7 +112,7 @@ copilot 以 allow-all / YOLO 权限启动 Copilot
 
 Proxy 地址是 `127.0.0.1:46971`。助手会修改 shell、Git 和 npm proxy 设置。
 
-`ls` 和 `ll` 是 shell 函数。输出到终端时，它们把每个名称打印成 OSC 8 链接（`eza --hyperlink=always`），SonicTerm 可以直接打开。这在 tmux 和 RMUX 的备用屏幕中同样有效；在那里 SonicTerm 不会把普通名称变成链接，因为屏幕无法说明某一行属于哪个窗格。herdr 0.9.5 在鼠标捕获开启时（默认开启）会丢弃 OSC 8 链接，所以在 herdr 中只有设置 `[ui] mouse_capture = false` 后链接才能到达 SonicTerm。输出到管道、文件或 `$(...)` 时，它们打印普通名称（`--hyperlink=never`），所以 `ls | grep` 仍然可用。你自己传入的 `--hyperlink=` 优先于这个选择。通过 SSH 时，`file://` 链接指向远程机器上的路径。
+`ls` 和 `ll` 是 shell 函数。输出到终端时，它们把每个名称打印成 OSC 8 链接（`eza --hyperlink=always`），SonicTerm 可以直接打开。这在 tmux 和 RMUX 的备用屏幕中同样有效；在那里 SonicTerm 不会把普通名称变成链接，因为屏幕无法说明某一行属于哪个窗格。输出到管道、文件或 `$(...)` 时，它们打印普通名称（`--hyperlink=never`），所以 `ls | grep` 仍然可用。你自己传入的 `--hyperlink=` 优先于这个选择。通过 SSH 时，`file://` 链接指向远程机器上的路径。
 
 `copilot` 和 `gg` 会自动添加 `--yolo`，允许工具、路径和 URL，不再请求批准。不需要手动附加默认 flags。`copilot` alias 保留参数转发和成功更新后的清理；权限默认值与现有 shell 的重新加载方法见 [Copilot CLI](Copilot-CLI-zh-CN.md)。
 
@@ -202,7 +202,7 @@ ts            # 保存此 socket 的全部会话，确认后重启并恢复
 
 `cc [标题]` 和 `gg [标题]` 会把 OSC 1 和 OSC 2 标题按原样输出到所在终端。在多路复用器外就是 SonicTerm；在 tmux 中，外层标题由 tmux 根据 `set-titles-string` 自行生成。它们先检查 RMUX 并直接重命名其窗口；在原生 tmux 中，通过 `tmux-store` 重命名当前 socket 的当前窗口。没有标题时使用当前路径。
 
-`cc` 和 `gg` 在所有系统上都总是在当前终端中运行代理，从不打开 tmux 或 RMUX，所以词语只用于设置标题。如需在会话中运行代理，请先打开会话（`tt NAME`，或 Herdr、Apollo 窗格），再在其中运行 `cc` 或 `gg`。
+`cc` 和 `gg` 在所有系统上都总是在当前终端中运行代理，从不打开 tmux 或 RMUX，所以词语只用于设置标题。如需在会话中运行代理，请先打开会话（`tt NAME`，或 Apollo 窗格），再在其中运行 `cc` 或 `gg`。
 
 原生路径不会修改 `PATH`，也不会替换全局 `tmux` 命令。RMUX 的私有 teammate shim 保持独立。CLI 运行时会设置 `DISABLE_AUTO_TITLE`，所以 oh-my-zsh 不会覆盖标题。
 

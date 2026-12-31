@@ -32,18 +32,18 @@ ensure_wakatime_cfg_api_key	temp-only	printf '\n[settings]\n' >>"$tmp_cfg"
 ensure_wakatime_cfg_api_key	temp-only	printf 'api_key = %s\n' "$key" >>"$tmp_cfg"
 ensure_wakatime_cfg_api_key	temp-only	sed -E "s|^[[:space:]]*api_key[[:space:]]*=.*|api_key = ${key}|" "$cfg" >"$tmp_cfg"
 ensure_wakatime_cfg_api_key	temp-only	} >"$tmp_cfg"
-herdr_install_prepare	temp-only	rm -rf -- "$seed"
-herdr_install_report	journaled	rm -f "$HOME/.local/bin/herdr-agent-context"
-herdr_old_checkout	journaled	rm -rf -- "$old"
-herdr_seed_apply	temp-only	"$seed/keys.json" "$user/keys.overrides.json" >"$seed/keys.merged" 2>/dev/null \
-herdr_seed_apply	temp-only	|| ! mv -f "$seed/keys.merged" "$seed/keys.json"; then
-herdr_seed_capture	temp-only	if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then
-herdr_seed_capture	temp-only	if cp "$live" "$1/$f.json" 2>/dev/null; then echo link >"$1/$f.kind"; else ok=1; fi
-herdr_seed_capture	temp-only	echo same >"$1/$f.kind"
-herdr_seed_capture	temp-only	else echo link >"$1/$f.kind"; fi
-herdr_seed_capture	temp-only	if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
-herdr_seed_capture	temp-only	rm -f "$1/$f.json"
-herdr_seed_write	journaled	if cat "$2" 2>/dev/null >"$dest" && cmp -s "$2" "$dest"; then
+apollo_config_install_prepare	temp-only	rm -rf -- "$seed"
+apollo_config_install_report	journaled	rm -f "$HOME/.local/bin/herdr-agent-context"
+apollo_config_old_checkout	journaled	rm -rf -- "$old"
+apollo_config_seed_apply	temp-only	"$seed/keys.json" "$user/keys.overrides.json" >"$seed/keys.merged" 2>/dev/null \
+apollo_config_seed_apply	temp-only	|| ! mv -f "$seed/keys.merged" "$seed/keys.json"; then
+apollo_config_seed_capture	temp-only	if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then
+apollo_config_seed_capture	temp-only	if cp "$live" "$1/$f.json" 2>/dev/null; then echo link >"$1/$f.kind"; else ok=1; fi
+apollo_config_seed_capture	temp-only	echo same >"$1/$f.kind"
+apollo_config_seed_capture	temp-only	else echo link >"$1/$f.kind"; fi
+apollo_config_seed_capture	temp-only	if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
+apollo_config_seed_capture	temp-only	rm -f "$1/$f.json"
+apollo_config_seed_write	journaled	if cat "$2" 2>/dev/null >"$dest" && cmp -s "$2" "$dest"; then
 import_copilot_mcp_into_claude	journaled	mv "$tmp_user" "$claude_user_json"
 import_copilot_mcp_into_claude	temp-only	"$claude_user_json" >"$tmp_user"; then
 import_copilot_mcp_into_claude	temp-only	printf '{"mcpServers":%s}\n' "$src_mcp_json" >"$tmp_user"
@@ -74,18 +74,6 @@ remove_legacy_claude_subagent_hook	journaled	rmdir "$hooks_dir" 2>/dev/null || t
 remove_repo_symlink	journaled	rm -f "$path" || return 1
 render_launchd_template	journaled	"$template" >"$dest"
 setup_logging	package	done | tee -a "$install_log") 2>&1
-herdr_tui_generate	temp-only	} >"$out" || return 1
-herdr_tui_install	temp-only	rm -f "$tmp"
-herdr_tui_install	temp-only	rm -f "$tmp"
-herdr_tui_install	journaled	elif mv -f "$tmp" "$file"; then
-herdr_tui_install	temp-only	rm -f "$tmp"; echo "Warning: Herdr TUI: could not update $file." >&2; return 0
-herdr_tui_install	temp-only	[ -e "$file" ] || rm -f "$snap"
-herdr_tui_install	temp-only	if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
-herdr_tui_install	temp-only	rm -f "$snap"
-herdr_tui_install	temp-only	rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
-herdr_tui_install	temp-only	rm -f "$tmp" "$snap"
-herdr_tui_install	temp-only	tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
-herdr_tui_install	journaled	if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
 remove_old_copilot_relay_jobs	package	rm -f "${HOME}/Library/Logs/${name}".{out,err}.log || return 1
 remove_old_copilot_relay_jobs	package	rm -f "${HOME}/Library/Logs/${name}.log" "$state".{deep,ready,starting,misses,blind,maintenance} || return 1
 remove_old_copilot_relay_jobs	package	if [ -d "$state.failed" ]; then rmdir "$state.failed" || return 1; fi

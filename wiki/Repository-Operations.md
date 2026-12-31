@@ -53,7 +53,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | Repository source | Home destination or work |
 |---|---|
 | `config/git/ignore` | `~/.config/git/ignore` |
-| `config/apollo/config.toml` | `~/.config/apollo/config.toml`; standalone Apollo TUI, separate from Herdr; see [Herdr](Herdr.md) |
+| `config/apollo/config.toml` | `~/.config/apollo/config.toml`; standalone Apollo TUI; see [Apollo](Apollo.md) |
 | `config/rmux/rmux.conf` | `~/.rmux.conf` |
 | `config/tmux/tmux.conf` | `~/.tmux.conf` |
 | `config/sonicterm/**.toml` | matching files under `~/.sonicterm/` |
@@ -66,7 +66,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | merge into local Copilot MCP data |
 | `config/launchd/*.plist` | render into `~/Library/LaunchAgents/` |
-| `config/apollo-config/themes/*`, `config/apollo-config/user/{settings,keys}.json` | links under `~/.config/apollo-app/`; see [Herdr](Herdr.md) |
+| `config/apollo-config/themes/*`, `config/apollo-config/user/{settings,keys}.json` | links under `~/.config/apollo-app/`; see [Apollo](Apollo.md) |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
 | `scripts/rmux/store.py` | `~/.local/lib/rmux-store/store.py` |

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Owner-home preflight for install.sh. Usage: scripts/herdr-preflight.sh <journal-out>
+# Owner-home preflight for install.sh. Usage: scripts/apollo-config-preflight.sh <journal-out>
 # Lists every path install.sh may write, link, copy or delete (its footprint), writes those paths to
 # <journal-out> (one per line, for live_journal), and exits 1 if any is unsafe. It changes nothing.
 # Refused: an overlay (DOT_CONFIGS_LOCAL or local/), a .bak.<digits> backup at a destination, a link
 # that resolves outside this repo's worktrees, a symlink at a merged or rendered destination, a file or
-# folder at a link row that differs from its source (live Herdr settings/keys excepted: install keeps
+# folder at a link row that differs from its source (live Apollo settings/keys excepted: install keeps
 # their values), and a folder at a copy destination.
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-journal="${1:?usage: scripts/herdr-preflight.sh <journal-out>}"
+journal="${1:?usage: scripts/apollo-config-preflight.sh <journal-out>}"
 bad=0
 : >"$journal"
 DOT_CONFIGS_INSTALL_LIB_ONLY=1 source "$root/install.sh" >/dev/null 2>&1
@@ -85,21 +85,6 @@ while IFS=$'\t' read -r type src t; do
     echo "create: $t"
   fi
 done < <(targets)
-
-# The Herdr TUI config: install links it only when it is missing and never replaces or writes through
-# anything else (see herdr_tui_install), so only a folder there is refused. Its live folder, state
-# folder and state file are journaled too, so a rollback can remove what install created.
-t="$HOME/.config/herdr/config.toml"
-printf '%s\n' "$HOME/.config/herdr" "$t" "$HOME/.local/state/dot-configs/herdr" "$HOME/.local/state/dot-configs/herdr/config.toml" >>"$journal"
-if [ -L "$t" ]; then
-  echo "link: $t -> $(readlink "$t")"
-elif [ -d "$t" ]; then
-  no "folder at the Herdr TUI config: $t"
-elif [ -e "$t" ]; then
-  echo "keep: $t (install leaves an existing Herdr config)"
-else
-  echo "create: $t"
-fi
 
 # Not journaled: the Dock icon (a Finder custom icon on Apollo.app's bundle root), which install sets
 # only when missing; scripts/set-app-icon.sh --remove takes it off.
