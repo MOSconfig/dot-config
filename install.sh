@@ -1184,29 +1184,29 @@ migrate_managed_link() {
   fi
 }
 
-# Herdr: config/apollo-config is the apollo-config submodule; every install moves it to
+# Apollo config: config/apollo-config is the apollo-config submodule; every install moves it to
 # apollo-config's latest main (.gitmodules: branch = main, ignore = all). Its update
 # never stops the install. A conflict with local edits, or a failed fetch, keeps the
 # current checkout: it is never rolled back to the older recorded commit. Rows whose
 # source is missing (offline, or not checked out) are skipped and reported once by
-# herdr_install_report.
-HERDR_CONFLICT=0
-HERDR_UPDATE_ERROR=""
-herdr_submodule_update() {
+# apollo_config_install_report.
+APOLLO_CONFIG_CONFLICT=0
+APOLLO_CONFIG_UPDATE_ERROR=""
+apollo_config_submodule_update() {
   [ -f "$repo_root/.gitmodules" ] || return 0
   git config -f "$repo_root/.gitmodules" --get submodule.config/apollo-config.path >/dev/null 2>&1 || return 0
   local err sub="$repo_root/config/apollo-config" f
   # With a checkout, fetch first and look at the new main before moving to it.
   if [ -e "$sub/.git" ]; then
     if ! err="$(git -C "$sub" fetch -q origin 2>&1)"; then
-      HERDR_UPDATE_ERROR="$(printf '%s' "$err" | tail -n 1)"
-      echo "Herdr config: could not update config/apollo-config (${HERDR_UPDATE_ERROR}); kept the current checkout."
+      APOLLO_CONFIG_UPDATE_ERROR="$(printf '%s' "$err" | tail -n 1)"
+      echo "Apollo config: could not update config/apollo-config (${APOLLO_CONFIG_UPDATE_ERROR}); kept the current checkout."
       return 0
     fi
     # Live settings.json and keys.json link into user/: a main without them would leave both links dangling.
     for f in user/settings.json user/keys.json; do
       if [ -f "$sub/$f" ] && ! git -C "$sub" cat-file -e "origin/main:$f" 2>/dev/null; then
-        echo "Herdr config: apollo-config main has no user/ settings; kept the current checkout."
+        echo "Apollo config: apollo-config main has no user/ settings; kept the current checkout."
         return 0
       fi
     done
@@ -1218,21 +1218,21 @@ herdr_submodule_update() {
   fi
   case "$err" in
     *'would be overwritten'*|*'Please commit your changes'*|*'local changes'*)
-      HERDR_CONFLICT=1
-      echo "Herdr config: commit or discard local edits in config/apollo-config, then rerun ./install.sh" ;;
+      APOLLO_CONFIG_CONFLICT=1
+      echo "Apollo config: commit or discard local edits in config/apollo-config, then rerun ./install.sh" ;;
     *)
-      HERDR_UPDATE_ERROR="$(printf '%s' "$err" | tail -n 1)"
+      APOLLO_CONFIG_UPDATE_ERROR="$(printf '%s' "$err" | tail -n 1)"
       # Offline with a checkout: say so once; the rows still install from the current checkout.
       if [ -e "$repo_root/config/apollo-config/.git" ]; then
-        echo "Herdr config: could not update config/apollo-config (${HERDR_UPDATE_ERROR}); kept the current checkout."
+        echo "Apollo config: could not update config/apollo-config (${APOLLO_CONFIG_UPDATE_ERROR}); kept the current checkout."
       fi ;;
   esac
   return 0
 }
 
-# herdr_unedited <settings|keys> <file>: the file is what the checkout before the update has. A keymap may
+# apollo_config_unedited <settings|keys> <file>: the file is what the checkout before the update has. A keymap may
 # also be one from before that, which an older install.sh wrote back over a newer one.
-herdr_unedited() {
+apollo_config_unedited() {
   local repo="$repo_root/config/apollo-config" path="user/$1.json" id rev
   id="$(git hash-object --no-filters "$2" 2>/dev/null)" && [ -n "$id" ] || return 1
   [ "$(git -C "$repo" rev-parse -q --verify "HEAD:$path" 2>/dev/null)" != "$id" ] || return 0
@@ -1247,18 +1247,18 @@ herdr_unedited() {
 # are read (through any link) into one temp folder; after it, they are written
 # into config/apollo-config/user/ when they differ, and the temp folder is removed in
 # the same step. No seed copy and no backup is kept. On first adoption (a
-# regular keys.json), keys equal to Herdr's defaults keep the tracked keymap;
+# regular keys.json), keys equal to Apollo config defaults keep the tracked keymap;
 # other keys get the tracked overrides merged over them.
-HERDR_SKIP_LINKS=""
-# herdr_skip <settings|keys> <reason>: that live file could not be kept in config/apollo-config/user/, so it is
+APOLLO_CONFIG_SKIP_LINKS=""
+# apollo_config_skip <settings|keys> <reason>: that live file could not be kept in config/apollo-config/user/, so it is
 # not linked and stays exactly as it is. One warning; the rest of the install goes on.
-herdr_skip() {
-  HERDR_SKIP_LINKS="${HERDR_SKIP_LINKS}.config/apollo-app/$1.json"$'\n'
-  echo "Warning: Herdr config: could not keep your live $1.json ($2); left it as it is and did not link it." >&2
+apollo_config_skip() {
+  APOLLO_CONFIG_SKIP_LINKS="${APOLLO_CONFIG_SKIP_LINKS}.config/apollo-app/$1.json"$'\n'
+  echo "Warning: Apollo config: could not keep your live $1.json ($2); left it as it is and did not link it." >&2
 }
 
 # Returns 1 when any live value could not be saved; the submodule then stays where it is this run.
-herdr_seed_capture() {
+apollo_config_seed_capture() {
   local f live ok=0
   for f in settings keys; do
     live="$HOME/.config/apollo-app/$f.json"
@@ -1271,12 +1271,12 @@ herdr_seed_capture() {
     fi
     if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then
       rm -f "$1/$f.json"
-      herdr_skip "$f" "could not read it"
+      apollo_config_skip "$f" "could not read it"
       ok=1
       continue
     fi
     if [ ! -L "$live" ]; then echo file >"$1/$f.kind"
-    elif herdr_unedited "$f" "$1/$f.json"; then
+    elif apollo_config_unedited "$f" "$1/$f.json"; then
       echo same >"$1/$f.kind"
       # An old one in the checkout looks like an edit to git and would stay. Anything staged is a person's.
       if git -C "$repo_root/config/apollo-config" diff --cached --quiet -- "user/$f.json" 2>/dev/null \
@@ -1292,66 +1292,66 @@ herdr_seed_capture() {
 
 # Live values could not be saved first, so updating the submodule could change a live file behind
 # its link with nothing to restore it from. Keep the current checkout this run.
-herdr_hold_pin() {
-  echo "Warning: Herdr config: could not save your live settings first; left config/apollo-config at its current checkout. Rerun ./install.sh to update it." >&2
+apollo_config_hold_pin() {
+  echo "Warning: Apollo config: could not save your live settings first; left config/apollo-config at its current checkout. Rerun ./install.sh to update it." >&2
 }
 
-# herdr_seed_write <settings|keys> <file>: the value into config/apollo-config/user/, checked; else skip.
-herdr_seed_write() {
+# apollo_config_seed_write <settings|keys> <file>: the value into config/apollo-config/user/, checked; else skip.
+apollo_config_seed_write() {
   local dest="$repo_root/config/apollo-config/user/$1.json"
   cmp -s "$2" "$dest" && return 0
   if cat "$2" 2>/dev/null >"$dest" && cmp -s "$2" "$dest"; then
-    echo "Herdr config: kept your live $1.json"
+    echo "Apollo config: kept your live $1.json"
   else
     # The write may have cut the file short; keep the captured copy so the value is never lost.
-    HERDR_SEED_KEEP=1
-    herdr_skip "$1" "could not write config/apollo-config/user/$1.json"
+    APOLLO_CONFIG_SEED_KEEP=1
+    apollo_config_skip "$1" "could not write config/apollo-config/user/$1.json"
   fi
 }
 
-herdr_seed_apply() {
+apollo_config_seed_apply() {
   local seed="$1" user="$repo_root/config/apollo-config/user" defaults="$repo_root/config/apollo-config/data/herdr-default-keys.json"
   [ -d "$user" ] || return 0
-  [ -f "$seed/settings.json" ] && [ "$(cat "$seed/settings.kind" 2>/dev/null)" != same ] && herdr_seed_write settings "$seed/settings.json"
+  [ -f "$seed/settings.json" ] && [ "$(cat "$seed/settings.kind" 2>/dev/null)" != same ] && apollo_config_seed_write settings "$seed/settings.json"
   [ -f "$seed/keys.json" ] && [ "$(cat "$seed/keys.kind" 2>/dev/null)" != same ] || return 0
   if [ "$(cat "$seed/keys.kind" 2>/dev/null)" = file ] && [ -f "$defaults" ] && cmp -s "$seed/keys.json" "$defaults"; then
     return 0
   fi
   if ! jq -e . "$seed/keys.json" >/dev/null 2>&1; then
-    herdr_skip keys "it is not valid JSON"
+    apollo_config_skip keys "it is not valid JSON"
     return 0
   fi
   if [ "$(cat "$seed/keys.kind" 2>/dev/null)" = file ] && [ -f "$user/keys.overrides.json" ]; then
     if ! jq -S -s '.[0] * .[1] | walk(if type == "object" then with_entries(select(.value != null)) else . end)' \
         "$seed/keys.json" "$user/keys.overrides.json" >"$seed/keys.merged" 2>/dev/null \
       || ! mv -f "$seed/keys.merged" "$seed/keys.json"; then
-      herdr_skip keys "could not merge the Apollo key overrides"
+      apollo_config_skip keys "could not merge the Apollo key overrides"
       return 0
     fi
   fi
-  herdr_seed_write keys "$seed/keys.json"
+  apollo_config_seed_write keys "$seed/keys.json"
 }
 
 # With no temp folder the live values cannot be read safely: a live file that differs from
 # config/apollo-config/user/ is skipped, not replaced.
-herdr_seed_unavailable() {
+apollo_config_seed_unavailable() {
   local f live
   for f in settings keys; do
     live="$HOME/.config/apollo-app/$f.json"
     [ -e "$live" ] || [ -L "$live" ] || continue
-    cmp -s "$live" "$repo_root/config/apollo-config/user/$f.json" 2>/dev/null || herdr_skip "$f" "no temp folder"
+    cmp -s "$live" "$repo_root/config/apollo-config/user/$f.json" 2>/dev/null || apollo_config_skip "$f" "no temp folder"
   done
 }
 
 # The checkout was config/herdr before. It goes once its edits of settings and keys are in the new one;
 # anything else that is only there is yours and stays.
-herdr_old_checkout() {
+apollo_config_old_checkout() {
   local old="$repo_root/config/herdr" changes f
   [ -e "$old/.git" ] && [ -e "$repo_root/config/apollo-config/.git" ] || return 0
   if ! changes="$(git -C "$old" status --porcelain 2>/dev/null)" \
     || grep -qvE '^( M user/(settings|keys)\.json)?$' <<<"$changes" \
     || [ -n "$(git -C "$old" log --oneline --branches HEAD --not --remotes 2>/dev/null || echo unknown)" ]; then
-    echo "Warning: Herdr config: config/herdr is config/apollo-config now, and the old folder has changes of yours; left it alone." >&2
+    echo "Warning: Apollo config: config/herdr is config/apollo-config now, and the old folder has changes of yours; left it alone." >&2
     return 0
   fi
   for f in settings keys; do
@@ -1361,347 +1361,37 @@ herdr_old_checkout() {
   rm -rf -- "$old"
 }
 
-herdr_skip_link() {
-  case $'\n'"$HERDR_SKIP_LINKS" in *$'\n'"$1"$'\n'*) return 0 ;; esac
+apollo_config_skip_link() {
+  case $'\n'"$APOLLO_CONFIG_SKIP_LINKS" in *$'\n'"$1"$'\n'*) return 0 ;; esac
   return 1
 }
 
-herdr_install_prepare() {
+apollo_config_install_prepare() {
   local seed
-  HERDR_SKIP_LINKS=""
-  HERDR_SEED_KEEP=0
+  APOLLO_CONFIG_SKIP_LINKS=""
+  APOLLO_CONFIG_SEED_KEEP=0
   # Capture first: the submodule is updated only after every live value is safely saved.
-  if ! seed="$(mktemp -d "${TMPDIR:-/tmp}/herdr-live.XXXXXX" 2>/dev/null)" || [ ! -d "$seed" ]; then
-    herdr_hold_pin
-    herdr_seed_unavailable
+  if ! seed="$(mktemp -d "${TMPDIR:-/tmp}/apollo-live.XXXXXX" 2>/dev/null)" || [ ! -d "$seed" ]; then
+    apollo_config_hold_pin
+    apollo_config_seed_unavailable
     return 0
   fi
-  if herdr_seed_capture "$seed"; then
-    herdr_submodule_update
+  if apollo_config_seed_capture "$seed"; then
+    apollo_config_submodule_update
   else
-    herdr_hold_pin
+    apollo_config_hold_pin
   fi
-  herdr_seed_apply "$seed"
-  if [ "$HERDR_SEED_KEEP" = 1 ]; then
-    echo "Warning: Herdr config: a live value could not be written back; your live values are kept in $seed." >&2
+  apollo_config_seed_apply "$seed"
+  if [ "$APOLLO_CONFIG_SEED_KEEP" = 1 ]; then
+    echo "Warning: Apollo config: a live value could not be written back; your live values are kept in $seed." >&2
   else
     rm -rf -- "$seed"
-    herdr_old_checkout
+    apollo_config_old_checkout
   fi
-}
-
-# Herdr TUI: the `herdr` terminal app reads only ~/.config/herdr/config.toml. Install generates it
-# from config/apollo-config/themes/apollo.json, the theme the Herdr app loads, into a state file and links
-# DEST to it. It never replaces or writes through anything it does not own; see wiki/Herdr.md.
-herdr_tui_state() { printf '%s\n' "${HOME}/.local/state/dot-configs/herdr"; }
-
-# herdr_tui_settings LIVE: print the values Herdr's Settings screen writes into config.toml (through the
-# link) as TOML values "name auto indicators sound toast", "-" for one LIVE lacks. A missing LIVE prints
-# all "-". 1 when LIVE exists but cannot be read as TOML (needs python3 3.11+ for tomllib), or holds a
-# value outside the set that screen writes; see wiki/Herdr.md.
-herdr_tui_settings() {
-  local live="$1"
-  [ -e "$live" ] || [ -L "$live" ] || { echo "- - - - -"; return 0; }
-  have_cmd python3 || return 1
-  python3 -I - "$live" <<'PY'
-import json, sys
-try:
-    import tomllib
-    with open(sys.argv[1], "rb") as f:
-        cfg = tomllib.load(f)
-except Exception:
-    sys.exit(1)
-# The names Herdr's Settings screen writes (herdr 0.9.5 src/config/theme.rs THEME_NAMES).
-themes = {"catppuccin", "catppuccin-latte", "terminal", "tokyo-night", "tokyo-night-day", "dracula", "nord",
-          "gruvbox", "gruvbox-light", "one-dark", "one-light", "solarized", "solarized-light", "kanagawa",
-          "kanagawa-lotus", "rose-pine", "rose-pine-dawn", "vesper"}
-rules = [(("theme", "name"), lambda v: isinstance(v, str) and v in themes),
-         (("theme", "auto_switch"), lambda v: isinstance(v, bool)),
-         (("ui", "status_indicators"), lambda v: v in ("dots", "symbols")),
-         (("ui", "sound", "enabled"), lambda v: isinstance(v, bool)),
-         (("ui", "toast", "delivery"), lambda v: v in ("off", "herdr", "terminal", "system"))]
-out = []
-for path, ok in rules:
-    v = cfg
-    for k in path[:-1]:
-        v = v.get(k, {})
-        if not isinstance(v, dict):
-            sys.exit(1)  # e.g. [[ui.sound]]: a present parent that is not a table is not "absent"
-    v = v.get(path[-1])
-    if v is None:
-        out.append("-")
-    elif ok(v):
-        out.append(json.dumps(v))
-    else:
-        sys.exit(1)
-print(" ".join(out))
-PY
-}
-
-# herdr_tui_sum FILE: a fingerprint of FILE ("absent" when there is none), to notice a write while install
-# runs; 1 when FILE cannot be read, so two unreadable files never look the same.
-herdr_tui_sum() {
-  # From stdin, so two paths with the same bytes give the same fingerprint.
-  if [ -e "$1" ] || [ -L "$1" ]; then cksum <"$1" 2>/dev/null; else echo absent; fi
-}
-
-# herdr_tui_generate THEME OUT [LIVE]: write the TUI config; 1 (OUT untouched) on a missing or bad color,
-# or a bad Settings value in LIVE. Settings values in LIVE win over the defaults below.
-herdr_tui_generate() {
-  local theme="$1" out="$2" live="${3:-}" colors settings
-  # \A and \z: a value with a trailing newline is not a color.
-  colors="$(jq -ers 'if length != 1 then error("one document") else .[0] end | [.colors.accent, .colors.chrome, .colors.surface, .colors.selected, .colors.hover,
-      .colors.dim, .colors.muted, .colors.foreground, .colors.done, .colors.working, .colors.blocked,
-      .ansi[4], .ansi[5], .ansi[6]]
-    | if all(type == "string" and test("\\A#[0-9a-fA-F]{6}\\z")) then join(" ") else error("bad color") end' \
-    "$theme" 2>/dev/null)" || return 1
-  local accent chrome surface selected hover dim muted foreground done working blocked blue mauve teal
-  read -r accent chrome surface selected hover dim muted foreground done working blocked blue mauve teal <<<"$colors"
-  settings="$(herdr_tui_settings "$live")" || return 1
-  local name auto indicators sound toast
-  read -r name auto indicators sound toast <<<"$settings"
-  [ "$name" != - ] || name='"gruvbox"'
-  [ "$auto" != - ] || auto=false
-  [ "$indicators" != - ] || indicators='"dots"'
-  {
-    cat <<EOF &&
-# Generated by dot-configs install.sh from config/apollo-config/themes/apollo.json; do not edit.
-# Changes made in Herdr's Settings screen (theme, status indicators, sound, toasts) are kept.
-onboarding = false
-
-[ui]
-status_indicators = ${indicators}
-tab_bar_position = "bottom"
-pane_outer_borders = false
-pane_gaps = false
-tab_bar_right = [{ type = "zoom" }, { type = "datetime", format = "%H:%M" }]
-sidebar_start_collapsed = true
-sidebar_collapsed_mode = "hidden"
-prompt_new_tab_name = false
-EOF
-    { [ "$sound" = - ] || printf '\n[ui.sound]\nenabled = %s\n' "$sound"; } &&
-    { [ "$toast" = - ] || printf '\n[ui.toast]\ndelivery = %s\n' "$toast"; } &&
-    # The native tmux / RMUX keymap (config/tmux/tmux.conf, config/rmux/rmux.conf); see wiki/Herdr.md.
-    cat <<'EOF' &&
-
-[keys]
-prefix = "ctrl+q"
-reload_config = "prefix+r"
-resize_mode = "prefix+shift+r"
-split_vertical = "prefix+|"
-split_horizontal = "prefix+minus"
-copy_mode = ["prefix+v", "prefix+["]
-rename_tab = ["prefix+n", "prefix+,"]
-next_tab = "prefix+right"
-previous_tab = ["prefix+left", "prefix+p"]
-last_pane = ["prefix+tab", "prefix+;"]
-cycle_pane_next = "prefix+o"
-open_notification_target = "prefix+shift+o"
-resize_pane_left = "prefix+H"
-resize_pane_down = "prefix+J"
-resize_pane_up = "prefix+K"
-resize_pane_right = "prefix+L"
-swap_pane_left = "prefix+alt+h"
-swap_pane_down = "prefix+alt+j"
-swap_pane_up = "prefix+alt+k"
-swap_pane_right = "prefix+alt+l"
-detach = "prefix+d"
-close_tab = ["prefix+&", "prefix+shift+x"]
-rename_workspace = ["prefix+$", "prefix+shift+w"]
-workspace_picker = ["prefix+w", "prefix+s"]
-settings = "prefix+shift+s"
-EOF
-    cat <<EOF &&
-
-[theme]
-name = ${name}
-auto_switch = ${auto}
-
-[theme.custom]
-accent = "${accent}"
-panel_bg = "${chrome}"
-sidebar_bg = "${chrome}"
-active_row_bg = "${surface}"
-selection_bg = "${selected}"
-surface0 = "${selected}"
-surface1 = "${hover}"
-surface_dim = "${surface}"
-overlay0 = "${dim}"
-overlay1 = "${muted}"
-text = "${foreground}"
-subtext0 = "${muted}"
-mauve = "${mauve}"
-green = "${done}"
-yellow = "${working}"
-peach = "${accent}"
-red = "${blocked}"
-blue = "${blue}"
-teal = "${teal}"
-EOF
-    # apollo (ForYouzi/apollo-tui) is herdr with UX changes only; it reads these new keys from this same
-    # file. Stock herdr ignores the [apollo] table and keeps every setting above. The tab bar follows
-    # config/tmux/tmux.conf with the Apollo tmux theme: the bar color behind inactive and activity tabs.
-    cat <<EOF &&
-
-[apollo.ui]
-host_hyperlinks = "always"
-host_cwd = "osc7"
-link_detect = "urls_and_paths"
-tab_label = " {icon} {name}{zoom} "
-tab_zoom_text = " ZOOM"
-tab_caps = ["\\ue0ba", "\\ue0bc"]
-tab_separator = " "
-tab_bar_new_tab_button = false
-tab_bar_left = [{ type = "session", pad = 1, fg = "${chrome}", bg = "${accent}", bold = true }]
-tab_bar_right = [{ type = "prefix", text = "PREFIX", fg = "${muted}", bg = "${chrome}" }, { type = "datetime", format = "%H:%M", pad = 1, fg = "${muted}", bg = "${chrome}" }]
-EOF
-    cat <<'EOF' &&
-
-[apollo.ui.tab_icons]
-claude = ""
-copilot = ""
-default = ""
-EOF
-    cat <<EOF
-
-[apollo.ui.tab_style.active]
-fg = "${chrome}"
-bg = "${blue}"
-bold = true
-
-[apollo.ui.tab_style.inactive]
-fg = "${dim}"
-bg = "${chrome}"
-
-[apollo.ui.tab_style.activity]
-fg = "${blocked}"
-bg = "${chrome}"
-bold = true
-
-[apollo.ui.tab_style.bell]
-fg = "${chrome}"
-bg = "${blocked}"
-bold = true
-EOF
-  } >"$out" || return 1
-  chmod 644 "$out"
-}
-
-# herdr_tui_check FILE: `herdr config check` on FILE accepts it. Stock herdr reports the [apollo] table
-# (apollo's UX keys) as its one known issue and keeps every other setting, so that report alone passes.
-herdr_tui_check() {
-  local out status=0
-  out="$(HERDR_CONFIG_PATH="$1" herdr config check 2>&1)" || status=$?
-  [ "$status" = 0 ] && return 0
-  # Only the exit code stock herdr uses for issues, with exactly that one report; any other code is a failure.
-  [ "$status" = 1 ] && [ "$out" = "config: issues found"$'\n'"unknown config section [apollo]; ignoring section" ]
-}
-
-herdr_tui_install() {
-  local live="${HOME}/.config/herdr" state dest file theme="${repo_root}/config/apollo-config/themes/apollo.json" tmp made=0 changed=0 same
-  state="$(herdr_tui_state)"; dest="${live}/config.toml"; file="${state}/config.toml"
-  # Ownership first: only a missing DEST or our exact link (byte for byte) is ours.
-  if [ -L "$dest" ]; then
-    if [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-      echo "Warning: kept $dest; to use the Apollo Herdr TUI config, move it aside and rerun install.sh." >&2; return 0
-    fi
-  elif [ -e "$dest" ]; then
-    echo "Warning: kept $dest; to use the Apollo Herdr TUI config, move it aside and rerun install.sh." >&2; return 0
-  fi
-  # Both folders must be where they say (no link below $HOME), so neither can alias the other.
-  # shortcut: a process that changes these folders or DEST while install runs (between a check and the
-  # mv, or between `herdr config check` and the reload) is not guarded; that needs exact-path syscalls.
-  if ! home_path_physical "$live" || ! home_path_physical "$state"; then
-    echo "Warning: Herdr TUI: a linked folder is on the way to $dest or $state; left it alone." >&2; return 0
-  fi
-  if { [ -e "$file" ] || [ -L "$file" ]; } && { [ -L "$file" ] || [ ! -f "$file" ]; }; then
-    echo "Warning: Herdr TUI: $file is not a regular file; left it alone." >&2; return 0
-  fi
-  if [ ! -f "$theme" ]; then
-    echo "Warning: Herdr TUI: $theme is missing; kept the current Herdr TUI config." >&2; return 0
-  fi
-  mkdir -p "$state" || { echo "Warning: Herdr TUI: could not create $state." >&2; return 0; }
-  # Herdr's Settings screen writes a few values into FILE through the link; they are carried over. One
-  # snapshot of FILE is both read and compared, so a save while this runs is never mixed in or lost. A
-  # FILE that cannot be read as TOML, or holds a value install does not know, is kept as it is.
-  local snap before
-  snap="$(mktemp "${state}/.config.toml.snap.XXXXXX")" || { echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
-  if [ -e "$file" ] && ! cat -- "$file" >"$snap" 2>/dev/null; then
-    rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
-  fi
-  [ -e "$file" ] || rm -f "$snap"
-  if ! before="$(herdr_tui_sum "$snap")"; then
-    rm -f "$snap"; echo "Warning: Herdr TUI: could not read $file; kept it." >&2; return 0
-  fi
-  if ! herdr_tui_settings "$snap" >/dev/null; then
-    rm -f "$snap"
-    echo "Warning: Herdr TUI: could not read the Settings values in $file (needs python3 3.11+); kept it." >&2; return 0
-  fi
-  tmp="$(mktemp "${state}/.config.toml.XXXXXX")" || { rm -f "$snap"; echo "Warning: Herdr TUI: could not write in $state." >&2; return 0; }
-  if ! herdr_tui_generate "$theme" "$tmp" "$snap"; then
-    rm -f "$tmp" "$snap"
-    echo "Warning: Herdr TUI: could not generate the config from $theme; kept the current Herdr TUI config." >&2; return 0
-  fi
-  # Same bytes and mode: nothing to do. Otherwise replace the file (never chmod in place, which would
-  # also change a hard link elsewhere); only new bytes count as a change that needs a reload. Compared
-  # with the snapshot, which cannot change under us; the live FILE is checked against it below.
-  same=0; [ -e "$snap" ] && cmp -s "$tmp" "$snap" && same=1
-  rm -f "$snap"
-  # New bytes are installed only after herdr accepts them, so a fresh install without herdr links nothing.
-  if [ "$same" = 0 ]; then
-    if ! have_cmd herdr; then
-      rm -f "$tmp"
-      echo "Warning: Herdr TUI: herdr is not installed, so the new config cannot be checked; kept the current one." >&2; return 0
-    fi
-    if ! herdr_tui_check "$tmp"; then
-      rm -f "$tmp"
-      echo "Warning: herdr config check rejected the new Herdr TUI config; kept the current one." >&2; return 0
-    fi
-  fi
-  # A Settings save while this ran would be lost by the replace: keep it, and pick it up next run.
-  # shortcut: a save that lands after this read opens FILE and before the mv is not caught; closing that
-  # window needs a lock Herdr's Settings writer does not take. Rerun install.sh after a Settings change.
-  local now
-  if ! now="$(herdr_tui_sum "$file")" || [ "$now" != "$before" ]; then
-    rm -f "$tmp"
-    echo "Warning: Herdr TUI: $file changed while install ran; kept it. Run install.sh again." >&2; return 0
-  fi
-  if [ "$same" = 1 ] && [ "$(stat -f '%Lp' "$file" 2>/dev/null || stat -c '%a' "$file")" = 644 ]; then
-    rm -f "$tmp"
-  elif mv -f "$tmp" "$file"; then
-    [ "$same" = 1 ] || changed=1
-  else
-    rm -f "$tmp"; echo "Warning: Herdr TUI: could not update $file." >&2; return 0
-  fi
-  if [ ! -L "$dest" ]; then
-    mkdir -p "$live" 2>/dev/null
-    # -n, no -f: never replaces anything. A failed or misplaced link is reported, never cleaned up.
-    if ! ln -sn "$file" "$dest" 2>/dev/null || [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-      echo "Warning: Herdr TUI: could not link $dest to $file; check that folder." >&2; return 0
-    fi
-    made=1
-    echo "Linked $dest to the Apollo Herdr TUI config."
-  fi
-  [ "$made" = 1 ] || [ "$changed" = 1 ] || return 0
-  # DEST may have changed while this ran; check and reload only our own link.
-  if [ ! -L "$dest" ] || [ "$(readlink -n "$dest"; echo x)" != "$file"x ]; then
-    echo "Warning: $dest changed during install; the running Herdr was not reloaded." >&2; return 0
-  fi
-  have_cmd herdr || return 0
-  # New bytes were checked before they replaced the file; a link to an unchanged file is checked here.
-  if [ "$changed" = 0 ] && ! herdr_tui_check "$dest"; then
-    echo "Warning: herdr config check failed for $dest; the running Herdr was not reloaded." >&2; return 0
-  fi
-  if [ -n "${HERDR_CONFIG_PATH:-}" ] && ! [ "$HERDR_CONFIG_PATH" -ef "$dest" ]; then
-    echo "Note: HERDR_CONFIG_PATH points elsewhere; the running Herdr was not reloaded."; return 0
-  fi
-  herdr server reload-config >/dev/null 2>&1 \
-    || echo "Warning: herdr server reload-config failed; restart Herdr to load $dest." >&2
-  return 0
 }
 
 # True for a config/apollo-config row whose source is not here; such rows are skipped.
-herdr_source_missing() {
+apollo_config_source_missing() {
   case "$1" in config/apollo-config/*) [ ! -f "${repo_root}/$1" ] ;; *) return 1 ;; esac
 }
 
@@ -1786,13 +1476,13 @@ link_worms_launcher() {
   return 0
 }
 
-# herdr_step <function>: runs one Herdr step; a failure prints one warning and the install goes on.
-herdr_step() {
-  "$@" || echo "Warning: Herdr: $1 failed (exit $?); the rest of the install goes on." >&2
+# apollo_config_step <function>: runs one Apollo config step; a failure prints one warning and the install goes on.
+apollo_config_step() {
+  "$@" || echo "Warning: Apollo config: $1 failed (exit $?); the rest of the install goes on." >&2
   return 0
 }
 
-herdr_install_report() {
+apollo_config_install_report() {
   local skipped
   # The script that told agents about the old app's herdr-app command.
   if [ "$(readlink "$HOME/.local/bin/herdr-agent-context" 2>/dev/null)" = "$repo_root/config/herdr/agent/herdr-context.sh" ]; then
@@ -1800,9 +1490,9 @@ herdr_install_report() {
   fi
   skipped="$(awk -F'\t' '$2 ~ /^config\/apollo-config\// {print $2}' "$manifest" | while IFS= read -r src; do
     [ -f "${repo_root}/${src}" ] || echo x; done | grep -c x || true)"
-  [ "$HERDR_CONFLICT" = 1 ] && return 0
+  [ "$APOLLO_CONFIG_CONFLICT" = 1 ] && return 0
   if [ "${skipped:-0}" -gt 0 ]; then
-    echo "Herdr config: config/apollo-config is not checked out${HERDR_UPDATE_ERROR:+ ($HERDR_UPDATE_ERROR)}; skipped ${skipped} Herdr rows. Rerun ./install.sh when online."
+    echo "Apollo config: config/apollo-config is not checked out${APOLLO_CONFIG_UPDATE_ERROR:+ ($APOLLO_CONFIG_UPDATE_ERROR)}; skipped ${skipped} Apollo config rows. Rerun ./install.sh when online."
   fi
 }
 
@@ -1837,7 +1527,7 @@ validate_manifest() {
     case "$destination" in
       /*|*'..'*|*/|*/.) echo "Error: unsafe manifest destination: $destination" >&2; return 1 ;;
     esac
-    if [ ! -f "${repo_root}/${source}" ] && ! herdr_source_missing "$source"; then
+    if [ ! -f "${repo_root}/${source}" ] && ! apollo_config_source_missing "$source"; then
       echo "Error: missing manifest source: $source" >&2
       return 1
     fi
@@ -2079,19 +1769,19 @@ manifest_source_for_destination() {
 }
 
 link_manifest_files() {
-  local type source destination herdr_failed="" linked=0 skipped=0
+  local type source destination apollo_config_failed="" linked=0 skipped=0
   install_item checking "manifest links"
   while IFS=$'\t' read -r type source destination; do
     [ "$type" = "link" ] || continue
-    if herdr_source_missing "$source" || herdr_skip_link "$destination"; then
+    if apollo_config_source_missing "$source" || apollo_config_skip_link "$destination"; then
       skipped=$((skipped + 1)); continue
     fi
     case "$source" in
-      # A Herdr row that cannot be linked is left as it is; one warning at the end, and the
+      # A Apollo config row that cannot be linked is left as it is; one warning at the end, and the
       # install goes on. Other rows keep their behavior.
       config/apollo-config/*)
         if ! { migrate_managed_link "$destination" && link_file "${repo_root}/${source}" "${HOME}/${destination}"; } 2>/dev/null; then
-          herdr_failed="${herdr_failed}${herdr_failed:+, }${destination}"
+          apollo_config_failed="${apollo_config_failed}${apollo_config_failed:+, }${destination}"
           continue
         fi ;;
       *)
@@ -2106,13 +1796,13 @@ link_manifest_files() {
   done <"$manifest"
   [ "$linked" = 0 ] || install_item linked "manifest links ($linked)"
   [ "$skipped" = 0 ] || install_item skipped "manifest links ($skipped unavailable)"
-  if [ -n "$herdr_failed" ]; then
-    install_item failed "Herdr manifest links"
-    echo "Warning: Herdr config: could not link ${herdr_failed}; left them as they are." >&2
+  if [ -n "$apollo_config_failed" ]; then
+    install_item failed "Apollo config manifest links"
+    echo "Warning: Apollo config: could not link ${apollo_config_failed}; left them as they are." >&2
   fi
 }
 
-# copy rows install real files: Herdr does not load a mod's svg()/image() assets
+# copy rows install real files: Apollo config does not load a mod's svg()/image() assets
 # through links. No backup is made. A destination that is a link into this
 # repo's worktrees is replaced by the copy; any other link, or a folder, is left
 # alone with a warning. The state file records "<sha256>  <destination>" for
@@ -2617,21 +2307,20 @@ install_step "Lightpanda browser"
 bash "${scripts_root}/browser/install.sh"
 
 install_step "Links and themes"
-install_item checking "Herdr config"
-herdr_step herdr_install_prepare
+install_item checking "Apollo config"
+apollo_config_step apollo_config_install_prepare
 validate_manifest
 validate_local_overlay
 install_item installing "Apollo themes"
 install_apollo_themes
 install_item active "Apollo themes"
 link_manifest_files
-herdr_step copy_manifest_files
-herdr_step herdr_install_report
-herdr_step apollo_dock_icon
+apollo_config_step copy_manifest_files
+apollo_config_step apollo_config_install_report
+apollo_config_step apollo_dock_icon
 set_worms_defaults
 link_worms_launcher
 link_local_overlay
-herdr_step herdr_tui_install
 install_firefox_step
 # RMUX is Windows-only. Keep retention while an older macOS install remains.
 if is_macos && have_cmd python3 && have_cmd rmux; then

@@ -354,7 +354,7 @@ function _dot_configs_uu_render {
       "Warning: "*)
         attention=1
         notes+=("${text#Warning: }") ;;
-      "Herdr config: "*"could not"*|"Herdr config: "*"commit or discard"*|"Herdr config: "*"kept the current checkout"*|"Herdr config: "*"not checked out"*)
+      "Apollo config: "*"could not"*|"Apollo config: "*"commit or discard"*|"Apollo config: "*"kept the current checkout"*|"Apollo config: "*"not checked out"*)
         attention=1; notes+=("$text") ;;
       "Plugin updated: "*|"Plugin installed: "*|"Plugin current: "*|"Plugin ok: "*)
         kind="${text#Plugin }"; kind="${kind%%:*}"

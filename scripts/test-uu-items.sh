@@ -179,7 +179,7 @@ echo 'ok: marketplace and plugin commands, retry scope, and version summary'
 # Run only the leading main sequence with inert external steps. Never launch
 # the installer: the first link step is a sentinel before any home writes.
 (
-  is_macos() { return 0; }; herdr_step() { :; }; validate_manifest() { :; }; validate_local_overlay() { :; }
+  is_macos() { return 0; }; apollo_config_step() { :; }; validate_manifest() { :; }; validate_local_overlay() { :; }
   fix_zsh_compaudit_permissions() { :; }; install_apollo_themes() { return "${theme_rc:-0}"; }
   link_manifest_files() { exit 19; }
   export SKIP_BREW=1 SKIP_OH_MY_ZSH=1 SKIP_NPM_GLOBALS=1
@@ -189,7 +189,7 @@ echo 'ok: marketplace and plugin commands, retry scope, and version summary'
   printf '#!/bin/sh\nexit 0\n' >"$scripts_root/browser/install.sh"
   sed -n '/^if is_macos; then/,$p' "$repo/install.sh" >"$t/main"
   # Independent bash keeps errexit enabled in the main sequence.
-  export -f is_macos herdr_step validate_manifest validate_local_overlay fix_zsh_compaudit_permissions install_apollo_themes link_manifest_files install_item install_step
+  export -f is_macos apollo_config_step validate_manifest validate_local_overlay fix_zsh_compaudit_permissions install_apollo_themes link_manifest_files install_item install_step
   rc=0; /bin/bash -e "$t/main" >"$out" 2>"$err" || rc=$?; [ "$rc" = 19 ] || fail 'main sentinel'
   item skipped 'brew packages (SKIP_BREW=1)'; item skipped 'npm @github/copilot (SKIP_NPM_GLOBALS=1)'
   item skipped 'npm copilot-relay (SKIP_NPM_GLOBALS=1)'; item skipped 'shell oh-my-zsh (SKIP_OH_MY_ZSH=1)'; item active 'Apollo themes'
@@ -198,7 +198,7 @@ echo 'ok: marketplace and plugin commands, retry scope, and version summary'
 )
 echo 'ok: explicit skip flags and theme activation'
 (
-  repo_root="$t/managed"; manifest="$t/manifest"; export HERDR_SKIP_LINKS=''
+  repo_root="$t/managed"; manifest="$t/manifest"; export APOLLO_CONFIG_SKIP_LINKS=''
   mkdir -p "$repo_root/config"; touch "$repo_root/config/sample"
   printf 'link\tconfig/sample\t.sample\nlink\tconfig/apollo-config/missing\t.missing\nfirefox\tconfig/sample\tuser.js\n' >"$manifest"
   link_manifest_files >"$out" 2>"$err"; item linked 'manifest links (1)'; item skipped 'manifest links (1 unavailable)'

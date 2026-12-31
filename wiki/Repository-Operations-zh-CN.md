@@ -53,7 +53,7 @@ type<TAB>source<TAB>home destination
 | 仓库源文件 | 用户目录目标或工作 |
 |---|---|
 | `config/git/ignore` | `~/.config/git/ignore` |
-| `config/apollo/config.toml` | `~/.config/apollo/config.toml`；独立 Apollo TUI，与 Herdr 分开；见 [Herdr](Herdr-zh-CN.md) |
+| `config/apollo/config.toml` | `~/.config/apollo/config.toml`；独立 Apollo TUI；见 [Apollo](Apollo-zh-CN.md) |
 | `config/rmux/rmux.conf` | `~/.rmux.conf` |
 | `config/tmux/tmux.conf` | `~/.tmux.conf` |
 | `config/sonicterm/**.toml` | `~/.sonicterm/` 下的对应文件 |
@@ -66,7 +66,7 @@ type<TAB>source<TAB>home destination
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | 合并到本机 Copilot MCP 数据 |
 | `config/launchd/*.plist` | 渲染到 `~/Library/LaunchAgents/` |
-| `config/apollo-config/themes/*`、`config/apollo-config/user/{settings,keys}.json` | 链接到 `~/.config/apollo-app/` 下；见 [Herdr](Herdr-zh-CN.md) |
+| `config/apollo-config/themes/*`、`config/apollo-config/user/{settings,keys}.json` | 链接到 `~/.config/apollo-app/` 下；见 [Apollo](Apollo-zh-CN.md) |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
 | `scripts/rmux/store.py` | `~/.local/lib/rmux-store/store.py` |

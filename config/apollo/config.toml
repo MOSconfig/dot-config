@@ -1,5 +1,4 @@
-# Standalone Apollo TUI config, managed by dot-configs.
-# Edit this repository source; Herdr's generated config stays separate.
+# Apollo TUI config, managed by dot-configs. Edit this repository source.
 # Prefix: Ctrl+Q. Palette: Ctrl+Q then p. Reload: Ctrl+Q then r.
 onboarding = false
 

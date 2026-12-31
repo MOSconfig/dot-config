@@ -112,7 +112,7 @@ copilot launch Copilot with allow-all / YOLO permissions
 
 The proxy address is `127.0.0.1:46971`. The helpers update shell, Git, and npm proxy settings.
 
-`ls` and `ll` are shell functions. On a terminal they print each name as an OSC 8 link (`eza --hyperlink=always`), so SonicTerm can open it. That also works on the alternate screen inside tmux and RMUX, where SonicTerm does not turn plain names into links, because the screen does not show which pane a line belongs to. herdr 0.9.5 drops OSC 8 links while its mouse capture is on (the default), so inside herdr they reach SonicTerm only with `[ui] mouse_capture = false`. Into a pipe, a file or `$(...)` they print plain names (`--hyperlink=never`), so `ls | grep` still works. A `--hyperlink=` you pass yourself wins over this choice. Over SSH, a `file://` link names a path on the remote machine.
+`ls` and `ll` are shell functions. On a terminal they print each name as an OSC 8 link (`eza --hyperlink=always`), so SonicTerm can open it. That also works on the alternate screen inside tmux and RMUX, where SonicTerm does not turn plain names into links, because the screen does not show which pane a line belongs to. Into a pipe, a file or `$(...)` they print plain names (`--hyperlink=never`), so `ls | grep` still works. A `--hyperlink=` you pass yourself wins over this choice. Over SSH, a `file://` link names a path on the remote machine.
 
 `copilot` and `gg` add `--yolo` automatically, allowing tools, paths, and URLs without approval prompts. No default flags need to be appended. The `copilot` alias keeps argument forwarding and successful-update cleanup; see [Copilot CLI](Copilot-CLI.md) for permission defaults and reloading existing shells.
 
@@ -202,7 +202,7 @@ Outside both engines, `exit`, `logout`, and Ctrl+D keep normal shell behavior.
 
 `cc [title]` and `gg [title]` print OSC 1 and OSC 2 titles, byte for byte, to their terminal. Outside a multiplexer that is SonicTerm; inside tmux, tmux builds the outer title itself from `set-titles-string`. They check RMUX first and rename its window directly. In native tmux, they use `tmux-store` to rename the current window on the current socket. When no title is given, they use the current path.
 
-`cc` and `gg` always run the agent in the current terminal, on every OS. They never open tmux or RMUX, so the words only set the title. To run an agent in a session, start one first (`tt NAME`, or a Herdr or Apollo pane) and run `cc` or `gg` there.
+`cc` and `gg` always run the agent in the current terminal, on every OS. They never open tmux or RMUX, so the words only set the title. To run an agent in a session, start one first (`tt NAME`, or an Apollo pane) and run `cc` or `gg` there.
 
 The native path does not change `PATH` or replace the global `tmux` command. RMUX's private teammate shim remains separate. They set `DISABLE_AUTO_TITLE` while the CLI runs so oh-my-zsh does not replace the title.
 
