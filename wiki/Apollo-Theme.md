@@ -4,16 +4,16 @@ English | [简体中文](Apollo-Theme-zh-CN.md)
 
 Apollo is the shared theme for the active terminal, multiplexer, shell, and file listings. Claude Code and Copilot CLI use their built-in ANSI themes instead.
 
-The canonical palette and application adapters live in the [Apollo Theme monorepo](https://github.com/apollo-theme/apollo-theme). This repository does not store palette values or generated theme artifacts.
+The canonical palette and application adapters live in the [Apollo Theme monorepo](https://github.com/apollo-dev-tools/apollo-theme). This repository does not store palette values or generated theme artifacts.
 
 ## Active surfaces
 
 | Surface | Source |
 |---|---|
-| SonicTerm | `apollo-theme/apollo-theme` `sonicterm-v0.2.2` release asset `apollo.toml` |
-| RMUX | `apollo-theme/apollo-theme` `rmux-v0.2.1` release asset `apollo-rmux.conf` |
-| Native tmux | `apollo-theme/apollo-theme` `tmux-v0.2.1` release asset `apollo.tmux` |
-| eza | `apollo-theme/apollo-theme` `eza-v0.2.1` release asset `theme.yml` |
+| SonicTerm | `apollo-dev-tools/apollo-theme` `sonicterm-v0.2.2` release asset `apollo.toml` |
+| RMUX | `apollo-dev-tools/apollo-theme` `rmux-v0.2.1` release asset `apollo-rmux.conf` |
+| Native tmux | `apollo-dev-tools/apollo-theme` `tmux-v0.2.1` release asset `apollo.tmux` |
+| eza | `apollo-dev-tools/apollo-theme` `eza-v0.2.1` release asset `theme.yml` |
 | Oh My Zsh prompt (optional) | Structure in this repo; colors generated locally; selected only through `.zshrc` |
 | fast-syntax-highlighting | Its Base16 theme, using the terminal ANSI palette |
 
@@ -25,9 +25,9 @@ Neovim is managed in a different repository. This installer does not modify Neov
 
 ## Release lock
 
-`scripts/apollo-releases.tsv` pins each upstream repository, tag, and artifact. It records no checksums: a published `<id>-vX.Y.Z` release is the version. Every row uses the `apollo-theme/apollo-theme` monorepo. The palette uses a `vX.Y.Z` tag; each app uses its own `<id>-vX.Y.Z` release, and the validator rejects another app's tag. Apps have independent versions; do not infer their tags from the palette release.
+`scripts/apollo-releases.tsv` pins each upstream repository, tag, and artifact. It records no checksums: a published `<id>-vX.Y.Z` release is the version. Every row uses the `apollo-dev-tools/apollo-theme` monorepo. The palette uses a `vX.Y.Z` tag; each app uses its own `<id>-vX.Y.Z` release, and the validator rejects another app's tag. Apps have independent versions; do not infer their tags from the palette release.
 
-To update an app, pick its newest `<id>-vX.Y.Z` release on the [releases page](https://github.com/apollo-theme/apollo-theme/releases) and set that tag in its row. `scripts/check.sh apollo-online` downloads every pinned file.
+To update an app, pick its newest `<id>-vX.Y.Z` release on the [releases page](https://github.com/apollo-dev-tools/apollo-theme/releases) and set that tag in its row. `scripts/check.sh apollo-online` downloads every pinned file.
 
 The installer downloads exact tagged files. It does not follow `main` or query `latest`. An online maintainer check verifies published bytes:
 
