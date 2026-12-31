@@ -129,3 +129,6 @@ bold = true
 fg = "#141617"
 bg = "#fb4934"
 bold = true
+
+[ui.toast]
+delivery = "apollo"

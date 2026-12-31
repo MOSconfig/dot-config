@@ -131,6 +131,8 @@ The manifest links `config/apollo/config.toml` to that default path. This is a s
 
 `prefix+p` belongs only to the palette, not previous tab. Other bindings and tab styling are in the source file. Check it with `scripts/check.sh apollo-tui`; this check does not need Apollo installed.
 
+`delivery = "apollo"` under `[ui.toast]` shows background notifications as toasts inside Apollo. Apollo's own default is `"off"`.
+
 `[apollo.ui.tab_icons]` gives each Apollo agent its own icon, the same mark Apollo shows in the notebook. Tabs with no known agent show a terminal icon. All selected glyphs are present in Symbols Nerd Font Mono 3.5.1. Older patched fonts may lack some; use a font with these glyphs or configure a Symbols Nerd Font fallback in your terminal.
 
 **Before the first install, keep a copy of any personal Apollo config outside the managed path**, for example under `~/.config/apollo/backups/`. Ordinary manifest linking replaces an existing file or link without a backup and removes sibling `.bak.<digits>` files. It does not merge personal values. To use a private config, set `APOLLO_CONFIG_PATH`, for example in `local/zsh/*.zsh`. `local/manifest.tsv` cannot replace the upstream-managed default destination; see [Customization](Customization.md).

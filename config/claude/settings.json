@@ -150,6 +150,7 @@
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark-ansi",
   "autoCompactEnabled": true,
+  "idleCompaction": true,
   "crossSessionInbound": "accept",
   "skipAutoPermissionPrompt": true
 }
