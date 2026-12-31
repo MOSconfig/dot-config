@@ -79,6 +79,7 @@ RMUX 配置会明确保留条件式鼠标 bindings。Copilot 等支持鼠标的�
 | `claude.zsh` | Claude wrapper 和固定启动 flags |
 | `cc.zsh` | 带标题的 Claude 启动器 |
 | `copilot.zsh` | allow-all Copilot alias、真彩色 wrapper 和清理 |
+| `acc.zsh` | 在 Apollo TUI 中运行 Claude Code，文件夹对应一个工作区 |
 | `gg.zsh` | 带标题、allow-all 的 Copilot 启动器 |
 | `nv.zsh` | `nv`：在同一个 Neovide 窗口中打开文件；见[编辑器](Editors-zh-CN.md) |
 | `uu.zsh` | `uu`：fast-forward 本检出，push 到 fork 镜像，然后运行 `install.sh`；它也会更新各个 CLI 及其 plugin；显示实时安装步骤、每个软件包和插件的状态、警告及结果；`uu --firefox` 还会配置 Firefox |
@@ -203,6 +204,8 @@ ts            # 保存此 socket 的全部会话，确认后重启并恢复
 `cc [标题]` 和 `gg [标题]` 会把 OSC 1 和 OSC 2 标题按原样输出到所在终端。在多路复用器外就是 SonicTerm；在 tmux 中，外层标题由 tmux 根据 `set-titles-string` 自行生成。它们先检查 RMUX 并直接重命名其窗口；在原生 tmux 中，通过 `tmux-store` 重命名当前 socket 的当前窗口。没有标题时使用当前路径。
 
 `cc` 和 `gg` 在所有系统上都总是在当前终端中运行代理，从不打开 tmux 或 RMUX，所以词语只用于设置标题。如需在会话中运行代理，请先打开会话（`tt NAME`，或 Apollo 窗格），再在其中运行 `cc` 或 `gg`。
+
+`acc [名称]` 在 [Apollo TUI](Apollo-zh-CN.md) 中打开 Claude Code，并把当前文件夹作为它的工作区。名称是工作区的名称；没有名称时使用文件夹名。Claude 通过 `cc` 启动，所以默认值相同。如果 Claude 已经在 Apollo 中的这个文件夹里运行，`acc` 会转到那里，不会再启动一个。它需要 `apollo` 1.0.0 或更新版本以及 `jq`。
 
 原生路径不会修改 `PATH`，也不会替换全局 `tmux` 命令。RMUX 的私有 teammate shim 保持独立。CLI 运行时会设置 `DISABLE_AUTO_TITLE`，所以 oh-my-zsh 不会覆盖标题。
 

@@ -79,6 +79,7 @@ Files under `config/zsh/` install into `~/.oh-my-zsh/custom/`. Oh-my-zsh loads t
 | `claude.zsh` | Claude wrapper and pinned launch flags |
 | `cc.zsh` | titled Claude launch |
 | `copilot.zsh` | allow-all Copilot alias, true-color wrapper, and cleanup |
+| `acc.zsh` | Claude Code in Apollo TUI, one workspace for the folder |
 | `gg.zsh` | titled, allow-all Copilot launch |
 | `nv.zsh` | `nv`: open files in one Neovide window; see [Editors](Editors.md) |
 | `uu.zsh` | `uu`: fast-forward this checkout, push it to a fork mirror, then run `install.sh`, which also updates the CLIs and their plugins; shows live install steps, per-package and per-plugin status, warnings, and the result; `uu --firefox` also sets up Firefox |
@@ -203,6 +204,8 @@ Outside both engines, `exit`, `logout`, and Ctrl+D keep normal shell behavior.
 `cc [title]` and `gg [title]` print OSC 1 and OSC 2 titles, byte for byte, to their terminal. Outside a multiplexer that is SonicTerm; inside tmux, tmux builds the outer title itself from `set-titles-string`. They check RMUX first and rename its window directly. In native tmux, they use `tmux-store` to rename the current window on the current socket. When no title is given, they use the current path.
 
 `cc` and `gg` always run the agent in the current terminal, on every OS. They never open tmux or RMUX, so the words only set the title. To run an agent in a session, start one first (`tt NAME`, or an Apollo pane) and run `cc` or `gg` there.
+
+`acc [name]` opens Claude Code in [Apollo TUI](Apollo.md) with the current folder as its workspace. The name is that of the workspace; without one it is the folder's. Claude starts through `cc`, so it has the same defaults. If Claude already runs in this folder in Apollo, `acc` goes there and starts no second one. It needs `apollo` 1.0.0 or newer and `jq`.
 
 The native path does not change `PATH` or replace the global `tmux` command. RMUX's private teammate shim remains separate. They set `DISABLE_AUTO_TITLE` while the CLI runs so oh-my-zsh does not replace the title.
 
