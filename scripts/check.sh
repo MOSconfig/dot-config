@@ -2744,6 +2744,36 @@ BOUNDS
   echo "Apollo release bundle, generated adapters, and safe activation ok"
 }
 
+# acc: a new workspace with cc in it, or the Claude that runs in this folder already.
+run_acc_smoke() (
+  set -euo pipefail
+  local t root=$PWD
+  t="$(cd "$(mktemp -d)" && pwd -P)"
+  trap 'rm -rf "$t"' EXIT
+  mkdir -p "$t/bin" "$t/my proj"
+  cat >"$t/bin/apollo" <<'SH'
+#!/usr/bin/env bash
+printf '[%s]' "$@" >>"$ACC_LOG"; echo >>"$ACC_LOG"
+case "$1 $2" in
+  "pane list") cat "$ACC_PANES" ;;
+  "workspace create") echo '{"result":{"workspace":{"workspace_id":"w7"},"root_pane":{"pane_id":"w7:p1"}}}' ;;
+esac
+SH
+  chmod +x "$t/bin/apollo"
+  export ACC_LOG="$t/log" ACC_PANES="$t/panes" PATH="$t/bin:$PATH"
+  acc() { : >"$ACC_LOG"; (cd "$t/my proj" && env -u APOLLO_PANE_ID $1 zsh -fc "source '$root/config/zsh/acc.zsh'; $2" >/dev/null); }
+  expect() { diff <(printf '%s\n' "$@") "$ACC_LOG" >&2 || { echo "acc: wrong calls" >&2; exit 1; }; }
+  echo '{"result":{"panes":[{"agent":"claude","cwd":"/elsewhere","pane_id":"w1:p1","workspace_id":"w1"},{"agent":null,"cwd":"'"$t"'/my proj","pane_id":"w1:p2","workspace_id":"w1"}]}}' >"$t/panes"
+  acc "" acc
+  expect '[pane][list][--json]' "[workspace][create][--cwd][$t/my proj][--label][my proj][--no-focus]" '[pane][run][w7:p1][cc]' '[--workspace][w7]'
+  acc APOLLO_PANE_ID=w1:p1 'acc fix the login'
+  expect '[pane][list][--json]' "[workspace][create][--cwd][$t/my proj][--label][fix the login][--no-focus]" '[pane][run][w7:p1][cc]' '[workspace][focus][w7]'
+  echo '{"result":{"panes":[{"agent":"claude","cwd":"'"$t"'/my proj","pane_id":"w3:p2","workspace_id":"w3"}]}}' >"$t/panes"
+  acc "" acc
+  expect '[pane][list][--json]' '[agent][focus][w3:p2]' '[--workspace][w3]'
+  echo "acc: ok"
+)
+
 run_shell_update_smoke() {
   python3 -IB scripts/test-uu-progress.py
   bash scripts/test-uu-items.sh
@@ -5270,6 +5300,7 @@ run_smoke() {
   run_retired_config_migration_smoke
   run_rmux_smoke
   run_tmux_smoke
+  run_acc_smoke
   run_shell_update_smoke
   run_install_steps_smoke
   run_local_overlay_smoke
@@ -5302,7 +5333,7 @@ case "${1:-all}" in
   wiki) run_wiki_smoke; run_pipeline_scripts_smoke; run_rmux_keymap_docs_smoke ;;
   rmux) run_rmux_helpers_smoke; run_rmux_store_tests; run_rmux_keymap_docs_smoke; run_retired_config_migration_smoke; run_rmux_smoke ;;
   tmux) run_tmux_smoke; run_mux_local_override_smoke ;;
-  shell) run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke; run_compdump_smoke ;;
+  shell) run_acc_smoke; run_shell_update_smoke; run_install_steps_smoke; run_local_overlay_smoke; run_relay_completion_smoke; run_compdump_smoke ;;
   local) run_local_checks ;;
   firefox) run_firefox_smoke ;;
   editors) run_editors_smoke; run_worms_defaults_smoke ;;

@@ -16,6 +16,7 @@ link	config/copilot/settings.json	.copilot/settings.json
 link	config/copilot/statusline.sh	.copilot/statusline.sh
 link	config/copilot/subagent-state.sh	.copilot/subagent-state.sh
 link	scripts/copilot/cleanup-legacy.sh	.copilot/cleanup-legacy.sh
+link	config/zsh/acc.zsh	.oh-my-zsh/custom/acc.zsh
 link	config/zsh/cc.zsh	.oh-my-zsh/custom/cc.zsh
 link	config/zsh/claude.zsh	.oh-my-zsh/custom/claude.zsh
 link	config/zsh/copilot.zsh	.oh-my-zsh/custom/copilot.zsh
