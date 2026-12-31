@@ -4441,9 +4441,9 @@ run_herdr_copy_smoke() {
     printf 'a\n' >"$src/a.js"
     printf 'b\n' >"$src/b.svg"
     printf 'c\n' >"$src/c.png"
-    printf 'copy\tconfig/herdr/mods/m/%s\t.config/herdr-app/mods/m/%s\n' a.js a.js b.svg b.svg c.png c.png >"$manifest"
+    printf 'copy\tconfig/herdr/mods/m/%s\t.config/apollo-app/mods/m/%s\n' a.js a.js b.svg b.svg c.png c.png >"$manifest"
     state="$HOME/.local/state/dot-configs/copy-manifest"
-    d="$HOME/.config/herdr-app/mods/m"
+    d="$HOME/.config/apollo-app/mods/m"
     fail() { echo "herdr copy: $*" >&2; exit 1; }
     sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -c1-64; }
 
@@ -4522,11 +4522,11 @@ herdr_fixture() {
   git init -q -b main "$s"
   mkdir -p "$s/config"; printf 'readme\n' >"$s/README.md"; printf 'cfg\n' >"$s/config/plain.txt"
   printf 'link\t%s\t%s\n' config/plain.txt .plain \
-    config/herdr/layouts/x.json .config/herdr-app/layouts/x.json \
-    config/herdr/themes/x.json .config/herdr-app/themes/x.json \
-    config/herdr/user/settings.json .config/herdr-app/settings.json \
-    config/herdr/user/keys.json .config/herdr-app/keys.json >"$s/config/manifest.tsv"
-  printf 'copy\tconfig/herdr/mods/m/a.js\t.config/herdr-app/mods/m/a.js\n' >>"$s/config/manifest.tsv"
+    config/herdr/layouts/x.json .config/apollo-app/layouts/x.json \
+    config/herdr/themes/x.json .config/apollo-app/themes/x.json \
+    config/herdr/user/settings.json .config/apollo-app/settings.json \
+    config/herdr/user/keys.json .config/apollo-app/keys.json >"$s/config/manifest.tsv"
+  printf 'copy\tconfig/herdr/mods/m/a.js\t.config/apollo-app/mods/m/a.js\n' >>"$s/config/manifest.tsv"
   git -C "$s" submodule add -q -b main "file://$t/herdr.git" config/herdr
   git -C "$s" config -f .gitmodules submodule.config/herdr.ignore all
   git -C "$s" add -A && git -C "$s" commit -qm super
@@ -4564,14 +4564,14 @@ run_herdr_install_smoke() {
     out="$(run "$t/r1" "$t/h1" 2>&1)"
     [ "$(grep -c '^Herdr config:' <<<"$out")" = 1 ] || fail "offline: want one Herdr warning, got: $out"
     [ "$(readlink "$t/h1/.plain")" = "$t/r1/config/plain.txt" ] || fail "offline: the plain row was not linked"
-    [ ! -e "$t/h1/.config/herdr-app" ] && [ ! -L "$t/h1/.config/herdr-app/settings.json" ] || fail "offline: a Herdr row was installed"
+    [ ! -e "$t/h1/.config/apollo-app" ] && [ ! -L "$t/h1/.config/apollo-app/settings.json" ] || fail "offline: a Herdr row was installed"
 
     # (b) Repeat: a second online install changes nothing.
     git clone -q "$t/super.git" "$t/r2"
     run "$t/r2" "$t/h2" >/dev/null 2>&1
     [ "$(git -C "$t/r2/config/herdr" rev-parse HEAD)" = "$p1" ] || fail "repeat: not at p1"
-    [ "$(cat "$t/h2/.config/herdr-app/settings.json")" = '{"zoom":1}' ] || fail "repeat: settings not linked"
-    [ -f "$t/h2/.config/herdr-app/mods/m/a.js" ] && [ ! -L "$t/h2/.config/herdr-app/mods/m/a.js" ] || fail "repeat: mod not copied"
+    [ "$(cat "$t/h2/.config/apollo-app/settings.json")" = '{"zoom":1}' ] || fail "repeat: settings not linked"
+    [ -f "$t/h2/.config/apollo-app/mods/m/a.js" ] && [ ! -L "$t/h2/.config/apollo-app/mods/m/a.js" ] || fail "repeat: mod not copied"
     before="$(listing "$t/h2")"
     out="$(run "$t/r2" "$t/h2" 2>&1)"
     after="$(listing "$t/h2")"
@@ -4586,9 +4586,9 @@ run_herdr_install_smoke() {
     herdr_advance "$t" p2
     out="$(run "$t/r3" "$t/h3" 2>&1)"
     [ "$(git -C "$t/r3/config/herdr" rev-parse HEAD)" = "$p2" ] || fail "dirty: HEAD is not p2: $out"
-    [ "$(cat "$t/h3/.config/herdr-app/settings.json")" = '{"zoom":1.2}' ] || fail "dirty: the edit was lost"
-    [ "$(cat "$t/h3/.config/herdr-app/themes/x.json")" = t2 ] || fail "dirty: p2's theme is not linked"
-    [ "$(cat "$t/h3/.config/herdr-app/mods/m/a.js")" = m2 ] || fail "dirty: p2's mod was not copied"
+    [ "$(cat "$t/h3/.config/apollo-app/settings.json")" = '{"zoom":1.2}' ] || fail "dirty: the edit was lost"
+    [ "$(cat "$t/h3/.config/apollo-app/themes/x.json")" = t2 ] || fail "dirty: p2's theme is not linked"
+    [ "$(cat "$t/h3/.config/apollo-app/mods/m/a.js")" = m2 ] || fail "dirty: p2's mod was not copied"
 
     # (d) main advances to p3 against a conflicting edit: the message, the checkout kept, the links resolve.
     herdr_advance "$t" p3
@@ -4597,9 +4597,9 @@ run_herdr_install_smoke() {
       || fail "conflict: no message: $out"
     [ "$(git -C "$t/r3/config/herdr" rev-parse HEAD)" = "$p2" ] || fail "conflict: HEAD moved"
     for l in settings.json themes/x.json layouts/x.json; do
-      [ -e "$t/h3/.config/herdr-app/$l" ] || fail "conflict: $l does not resolve"
+      [ -e "$t/h3/.config/apollo-app/$l" ] || fail "conflict: $l does not resolve"
     done
-    [ "$(cat "$t/h3/.config/herdr-app/settings.json")" = '{"zoom":1.2}' ] || fail "conflict: the edit was lost"
+    [ "$(cat "$t/h3/.config/apollo-app/settings.json")" = '{"zoom":1.2}' ] || fail "conflict: the edit was lost"
 
     # (f) Offline with a checkout ahead of the gitlink (r3 is at p2, the gitlink is p1): one notice, the
     #     checkout and the live edit kept (never rolled back to the gitlink), Herdr and other rows installed.
@@ -4611,8 +4611,8 @@ run_herdr_install_smoke() {
     [ "$(grep -c '^Herdr config:' <<<"$out")" = 1 ] && grep -q '^Herdr config: could not update config/herdr (.*); kept the current checkout\.$' <<<"$out" \
       || fail "offline ahead: want one could-not-update notice, got: $out"
     [ "$(git -C "$t/r3/config/herdr" rev-parse HEAD)" = "$p2" ] || fail "offline ahead: HEAD moved"
-    [ "$(cat "$t/h3/.config/herdr-app/settings.json")" = '{"zoom":1.2}' ] || fail "offline ahead: the live value changed"
-    [ "$(cat "$t/h3/.config/herdr-app/mods/m/a.js")" = m2 ] || fail "offline ahead: the mod copy changed"
+    [ "$(cat "$t/h3/.config/apollo-app/settings.json")" = '{"zoom":1.2}' ] || fail "offline ahead: the live value changed"
+    [ "$(cat "$t/h3/.config/apollo-app/mods/m/a.js")" = m2 ] || fail "offline ahead: the mod copy changed"
     [ "$(readlink "$t/h3/.plain")" = "$t/r3/config/plain.txt" ] || fail "offline ahead: other rows not installed"
     git -C "$t/r3/config/herdr" remote set-url origin "file://$t/herdr.git"
 
@@ -4653,9 +4653,9 @@ run_herdr_seed_smoke() {
       repo_root="$1"; manifest="$1/config/manifest.tsv"; export HOME="$2"; mkdir -p "$HOME"
       herdr_install_prepare; validate_manifest; link_manifest_files; copy_manifest_files; herdr_install_report
     }
-    live() { printf '%s\n' "$1/.config/herdr-app/$2"; }
+    live() { printf '%s\n' "$1/.config/apollo-app/$2"; }
     linked() { [ -L "$(live "$1" "$2")" ] && [ "$(readlink "$(live "$1" "$2")")" = "$3/config/herdr/user/$2" ]; }
-    new() { git clone -q "$t/super.git" "$t/r$1"; mkdir -p "$t/h$1/.config/herdr-app"; }
+    new() { git clone -q "$t/super.git" "$t/r$1"; mkdir -p "$t/h$1/.config/apollo-app"; }
 
     # A live regular settings.json at zoom 1.2 stays 1.2, now through the link.
     new 1; printf '{"zoom":1.2}\n' >"$(live "$t/h1" settings.json)"
@@ -4715,7 +4715,7 @@ run_herdr_seed_smoke() {
 }
 
 # A Herdr failure never stops the install: a Herdr row that cannot be linked (here a regular file
-# blocks ~/.config/herdr-app/layouts) gives one warning, and later rows and steps still run under
+# blocks ~/.config/apollo-app/layouts) gives one warning, and later rows and steps still run under
 # set -e. herdr_step runs a Herdr step so its failure warns and the install goes on.
 run_herdr_link_fail_smoke() (
   set -euo pipefail
@@ -4733,7 +4733,7 @@ run_herdr_link_fail_smoke() (
   r="$t/r1"; h="$t/h1"
   git clone -q "$t/super.git" "$r"; git -C "$r" submodule update -q --init
   printf 'later\n' >"$r/config/later.txt"; printf 'link\tconfig/later.txt\t.later\n' >>"$r/config/manifest.tsv"
-  mkdir -p "$h/.config/herdr-app"; printf 'blocker\n' >"$h/.config/herdr-app/layouts"
+  mkdir -p "$h/.config/apollo-app"; printf 'blocker\n' >"$h/.config/apollo-app/layouts"
   # Errexit is off inside $(...), so run the steps in a plain subshell with set -e, as main runs them.
   set +e
   (
@@ -4752,8 +4752,8 @@ run_herdr_link_fail_smoke() (
   [ "$(grep -c '^Warning: Herdr config: could not link' "$t/log" || true)" = 1 ] || fail "want one warning, got: $(cat "$t/log")"
   [ "$(readlink "$h/.later")" = "$r/config/later.txt" ] || fail "a later non-Herdr row was not linked"
   grep -qx 'LATER STEP RAN' "$t/log" || fail "a later step did not run"
-  [ -f "$h/.config/herdr-app/layouts" ] && [ "$(cat "$h/.config/herdr-app/layouts")" = blocker ] || fail "the blocking file changed"
-  [ -L "$h/.config/herdr-app/themes/x.json" ] && [ -L "$h/.config/herdr-app/settings.json" ] || fail "other Herdr rows were not linked"
+  [ -f "$h/.config/apollo-app/layouts" ] && [ "$(cat "$h/.config/apollo-app/layouts")" = blocker ] || fail "the blocking file changed"
+  [ -L "$h/.config/apollo-app/themes/x.json" ] && [ -L "$h/.config/apollo-app/settings.json" ] || fail "other Herdr rows were not linked"
   # herdr_step: a failing Herdr step warns once and the install goes on, under set -e.
   set +e
   ( set -e; broken_step() { return 3; }; herdr_step broken_step; echo "AFTER" ) >"$t/log2" 2>&1
@@ -4764,7 +4764,7 @@ run_herdr_link_fail_smoke() (
   echo "herdr link fail: ok"
 )
 
-# copy rows write and delete only inside ~/.config/herdr-app/mods/, physically: a linked mod folder or
+# copy rows write and delete only inside ~/.config/apollo-app/mods/, physically: a linked mod folder or
 # mods folder is refused and nothing outside is touched; a copy-manifest entry outside that folder is
 # ignored and never deleted, even when its sha matches.
 run_herdr_copy_boundary_smoke() (
@@ -4778,9 +4778,9 @@ run_herdr_copy_boundary_smoke() (
   repo_root="$t/repo"; manifest="$repo_root/config/manifest.tsv"
   src="$repo_root/config/herdr/mods/m"; mkdir -p "$src"; git -C "$repo_root" init -q
   printf 'new\n' >"$src/a.js"
-  printf 'copy\tconfig/herdr/mods/m/a.js\t.config/herdr-app/mods/m/a.js\n' >"$manifest"
+  printf 'copy\tconfig/herdr/mods/m/a.js\t.config/apollo-app/mods/m/a.js\n' >"$manifest"
   state="$HOME/.local/state/dot-configs/copy-manifest"
-  d="$HOME/.config/herdr-app/mods"
+  d="$HOME/.config/apollo-app/mods"
   fail() { echo "herdr copy boundary: $*" >&2; exit 1; }
   sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -c1-64; }
 
@@ -4788,7 +4788,7 @@ run_herdr_copy_boundary_smoke() (
   mkdir -p "$t/outside" "$d"; printf 'theirs\n' >"$t/outside/a.js"; ln -s "$t/outside" "$d/m"
   out="$(copy_manifest_files 2>&1)" || true
   [ "$(cat "$t/outside/a.js")" = theirs ] || fail "linked mod folder: the outside file was overwritten"
-  grep -q 'not inside ~/.config/herdr-app/mods' <<<"$out" || fail "linked mod folder: no warning: $out"
+  grep -q 'not inside ~/.config/apollo-app/mods' <<<"$out" || fail "linked mod folder: no warning: $out"
   ! grep -q "  $d/m/a.js\$" "$state" 2>/dev/null || fail "linked mod folder: the copy was recorded"
   # 2. The mods folder itself links outside: nothing is written there.
   rm "$d/m"; rmdir "$d"; mkdir -p "$t/outmods"; ln -s "$t/outmods" "$d"
@@ -4828,12 +4828,12 @@ run_herdr_adopt_smoke() (
     repo_root="$1"; manifest="$1/config/manifest.tsv"; export HOME="$2"; mkdir -p "$HOME"
     herdr_install_prepare; validate_manifest; link_manifest_files; copy_manifest_files; herdr_install_report
   }
-  live() { printf '%s\n' "$1/.config/herdr-app/$2"; }
+  live() { printf '%s\n' "$1/.config/apollo-app/$2"; }
   kept() { local p; p="$(live "$1" "$2")"; [ -f "$p" ] && [ ! -L "$p" ] && [ "$(cat "$p")" = "$3" ]; }
   rest() { # the rest of the install still ran: a non-Herdr link and another Herdr link exist
     [ "$(readlink "$2/.plain")" = "$1/config/plain.txt" ] && [ -L "$(live "$2" themes/x.json)" ]; }
   warns() { grep -c "could not keep your live $2" <<<"$1" || true; }
-  new() { git clone -q "$t/super.git" "$t/r$1"; git -C "$t/r$1" submodule update -q --init; mkdir -p "$t/h$1/.config/herdr-app"; }
+  new() { git clone -q "$t/super.git" "$t/r$1"; git -C "$t/r$1" submodule update -q --init; mkdir -p "$t/h$1/.config/apollo-app"; }
 
   # 1. The write into config/herdr/user/ is denied.
   new 1; printf '{"zoom":9}\n' >"$(live "$t/h1" settings.json)"
@@ -5215,7 +5215,7 @@ PYT
   L="$HOME/.config/herdr"; D="$L/config.toml"; S="$HOME/.local/state/dot-configs/herdr"; F="$S/config.toml"; stub; : >"$HERDR_STUB_LOG"
   out="$(herdr_tui_install 2>&1)"
   [ "$(readlink "$D")" = "$F" ] && [ -f "$F" ] || fail "a symlinked HOME was refused: $out"
-  copy_dest_ok "$HOME/.config/herdr-app/mods/apollo-tabs/main.js" || fail "copy_dest_ok refused a copy row under a symlinked HOME"
+  copy_dest_ok "$HOME/.config/apollo-app/mods/apollo-tabs/main.js" || fail "copy_dest_ok refused a copy row under a symlinked HOME"
   rm -f "$t/home"
 
   # (5) Missing or broken theme: one warning; an existing state file, link and server stay as they are.
@@ -5437,23 +5437,23 @@ run_herdr_preflight_smoke() (
   fresh; pre clean
   [ "$rc" = 0 ] || fail "clean HOME refused: $out"
   for p in .claude/agents/fc-pm.md .claude/agents/fc-tech-lead.md .claude/skills/fc-debug .claude/feature-crew.sha256 \
-      .local/share/wakatime-mcp .config/github-copilot/mcp.json .claude.json .tmux.conf .config/herdr-app/settings.json \
-      .config/herdr-app/layouts/apollo.json .local/state/dot-configs/copy-manifest; do
+      .local/share/wakatime-mcp .config/github-copilot/mcp.json .claude.json .tmux.conf .config/apollo-app/settings.json \
+      .config/apollo-app/layouts/apollo.json .local/state/dot-configs/copy-manifest; do
     grep -qxF "$HOME/$p" "$t/journal" || fail "the journal lacks $p"
   done
   grep -qxF "$root/config/herdr/user/settings.json" "$t/journal" || fail "the journal lacks config/herdr/user/settings.json"
   # A mod an earlier install copied has no row any more, and install removes it: the journal has it.
   fresh; mkdir -p "$HOME/.local/state/dot-configs"
-  printf '%064d  %s\n' 0 "$HOME/.config/herdr-app/mods/m/a.js" >"$HOME/.local/state/dot-configs/copy-manifest"; pre retired
-  for p in mods/m/a.js mods/m; do grep -qxF "$HOME/.config/herdr-app/$p" "$t/journal" || fail "the journal lacks a retired $p"; done
+  printf '%064d  %s\n' 0 "$HOME/.config/apollo-app/mods/m/a.js" >"$HOME/.local/state/dot-configs/copy-manifest"; pre retired
+  for p in mods/m/a.js mods/m; do grep -qxF "$HOME/.config/apollo-app/$p" "$t/journal" || fail "the journal lacks a retired $p"; done
   fresh; cp config/tmux/tmux.conf "$HOME/.tmux.conf"; pre equal
   [ "$rc" = 0 ] || fail "an equal .tmux.conf was refused: $out"
   fresh; printf 'mine\n' >"$HOME/.tmux.conf"; pre differs
   [ "$rc" = 1 ] && grep -q "REFUSE differs: $HOME/.tmux.conf" <<<"$out" || fail "a differing .tmux.conf was allowed"
   fresh; mkdir "$HOME/.tmux.conf"; pre folder
   [ "$rc" = 1 ] && grep -q "REFUSE differs: $HOME/.tmux.conf" <<<"$out" || fail "a folder at a link row was allowed"
-  fresh; mkdir -p "$HOME/.config/herdr-app"; printf '{"zoom":9}\n' >"$HOME/.config/herdr-app/settings.json"
-  printf '{}\n' >"$HOME/.config/herdr-app/keys.json"; pre live-values
+  fresh; mkdir -p "$HOME/.config/apollo-app"; printf '{"zoom":9}\n' >"$HOME/.config/apollo-app/settings.json"
+  printf '{}\n' >"$HOME/.config/apollo-app/keys.json"; pre live-values
   [ "$rc" = 0 ] || fail "differing live Herdr settings/keys were refused: $out"
   fresh; printf 'x\n' >"$t/elsewhere"; ln -s "$t/elsewhere" "$HOME/.tmux.conf"; pre outside
   [ "$rc" = 1 ] && grep -q "REFUSE link resolves outside this repo: $HOME/.tmux.conf" <<<"$out" || fail "a link outside the repo was allowed"
@@ -5490,11 +5490,10 @@ run_herdr_preflight_smoke() (
 
 # Herdr: the apollo-config submodule (config/herdr) follows apollo-config's main on every install.
 herdr_expected_rows() {
-  git -C config/herdr ls-files -- layouts themes mods user/settings.json user/keys.json agent/herdr-context.sh |
+  git -C config/herdr ls-files -- layouts themes mods user/settings.json user/keys.json |
     awk -v OFS='\t' '
-      $0 == "agent/herdr-context.sh" { print "link", "config/herdr/" $0, ".local/bin/herdr-agent-context"; next }
-      /^mods\// { print "copy", "config/herdr/" $0, ".config/herdr-app/" $0; next }
-      { d = $0; sub(/^user\//, "", d); print "link", "config/herdr/" $0, ".config/herdr-app/" d }'
+      /^mods\// { print "copy", "config/herdr/" $0, ".config/apollo-app/" $0; next }
+      { d = $0; sub(/^user\//, "", d); print "link", "config/herdr/" $0, ".config/apollo-app/" d }'
 }
 run_herdr_smoke() {
   (
@@ -5515,7 +5514,7 @@ run_herdr_smoke() {
     # after an install, or behind it when an install held the checkout (offline, a conflict, a capture failure).
     grep -q -- '--ignore-submodules=all' config/zsh/uu.zsh || { echo "herdr: uu's dirty check does not ignore submodules" >&2; exit 1; }
     # Manifest rows: one per installable tracked file. A mod would be a copy row (the app does not load
-    # its glyphs through links); themes, user settings/keys and the agent script are links.
+    # its glyphs through links); themes and user settings/keys are links.
     local rows want
     rows="$(awk -F'\t' '$2 ~ /^config\/herdr\// {print $1 "\t" $2 "\t" $3}' config/manifest.tsv | sort)"
     if [ -e config/herdr/.git ]; then
@@ -5537,22 +5536,11 @@ run_herdr_smoke() {
     fi
     awk -F'\t' '$2 ~ /^config\/herdr\/mods\// && $1 != "copy" {bad=1} END {exit bad}' config/manifest.tsv \
       || { echo "herdr: a mods row is not a copy row" >&2; exit 1; }
-    # Hooks: Herdr session context for Claude Code and Copilot CLI, a silent no-op without the script.
-    local claude_cmd copilot_cmd
-    claude_cmd='[ -x ~/.local/bin/herdr-agent-context ] && ~/.local/bin/herdr-agent-context claude || true'
-    copilot_cmd='[ -x ~/.local/bin/herdr-agent-context ] && ~/.local/bin/herdr-agent-context copilot || true'
-    jq -e --arg c "$claude_cmd" '.hooks.SessionStart[] | select(.matcher == "startup|resume|clear|compact")
-      | .hooks[] | select(.type == "command" and .command == $c and .timeout == 5)' config/claude/settings.json >/dev/null \
-      || { echo "herdr: config/claude/settings.json has no Herdr SessionStart hook" >&2; exit 1; }
-    jq -e --arg c "$copilot_cmd" '.hooks.sessionStart[1] == {type: "command", bash: $c, timeoutSec: 5}' \
-      config/copilot/settings.json >/dev/null || { echo "herdr: config/copilot/settings.json has no Herdr sessionStart hook" >&2; exit 1; }
+    # The old app's agent script is gone, and nothing calls it.
+    ! grep -q 'herdr-agent-context' config/manifest.tsv config/claude/settings.json config/copilot/settings.json \
+      || { echo "herdr: a hook or a manifest row still names herdr-agent-context" >&2; exit 1; }
     jq -e '.hooks.sessionStart[0].bash == "~/.copilot/subagent-state.sh reset"' config/copilot/settings.json >/dev/null \
       || { echo "herdr: the Copilot subagent reset hook is not first" >&2; exit 1; }
-    local nh out
-    nh="$(mktemp -d)"
-    out="$(HOME="$nh" bash -c "$claude_cmd" 2>&1)" || { rm -rf "$nh"; echo "herdr: the hook fails without the script" >&2; exit 1; }
-    rm -rf "$nh"
-    [ -z "$out" ] || { echo "herdr: the hook prints without the script: $out" >&2; exit 1; }
     echo "herdr: ok"
   )
 }
@@ -5560,14 +5548,11 @@ run_herdr_smoke() {
 run_apollo_claude_hook_smoke() {
   (
     local cmd test_root out
-    # Apollo's SessionStart hook sits beside Herdr's; both stay.
     cmd='[ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true'
     jq -e --arg c "$cmd" '[.hooks.SessionStart[] | select(.matcher == "^(startup|resume|clear|compact|fork)$")
       | .hooks[] | select(.type == "command" and .command == $c and .timeout == 10)] | length == 1' \
       config/claude/settings.json >/dev/null \
       || { echo "apollo: config/claude/settings.json has no Apollo SessionStart hook" >&2; exit 1; }
-    jq -e '[.hooks.SessionStart[].hooks[].command] | map(select(contains("herdr-agent-context"))) | length == 1' \
-      config/claude/settings.json >/dev/null || { echo "apollo: the Herdr SessionStart hook is missing" >&2; exit 1; }
     ! grep -q '/Users/\|/home/' config/claude/settings.json \
       || { echo "apollo: config/claude/settings.json names a home directory" >&2; exit 1; }
 

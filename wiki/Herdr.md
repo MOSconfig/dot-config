@@ -2,7 +2,7 @@
 
 English | [简体中文](Herdr-zh-CN.md)
 
-This page covers the settings for the terminal workspace app. The app is **Apollo.app**, a renamed copy of [Herdr](https://herdr.dev) that replaced Herdr.app. It loads Herdr's settings home, `~/.config/herdr-app`, so everything below still installs there. The app's own default layout and the Apollo theme are used; choose them once with `herdr-app do layout.switch --name main` and `herdr-app do app.theme --name apollo`. The keymap, the theme file and the agent script live in their own public repo, [apollo-config](https://github.com/MOSconfig/apollo-config). This repo includes it as a Git submodule at `config/herdr`. The submodule follows apollo-config's `main`: every install moves it to the latest commit.
+This page covers the settings for the terminal workspace app. The app is **[Apollo.app](https://github.com/apollo-dev-tools/apollo-app)**, version 1.0.0 or newer. It reads its settings from `~/.config/apollo-app`, and everything below installs there. The app's own default layout and the Apollo theme are used; choose them once with `apollo-app do layout.switch --name main` and `apollo-app do app.theme --name apollo`. The keymap and the theme file live in their own public repo, [apollo-config](https://github.com/MOSconfig/apollo-config). This repo includes it as a Git submodule at `config/herdr`. The submodule follows apollo-config's `main`: every install moves it to the latest commit.
 
 The separate `herdr` terminal app (the TUI) gets the same theme; see [Herdr TUI](#herdr-tui).
 
@@ -12,7 +12,7 @@ The separate `herdr` terminal app (the TUI) gets the same theme; see [Herdr TUI]
 
 1. **Update the submodule.** It runs `git submodule update --init --remote config/herdr`, which fetches apollo-config and checks out the latest `main`. Offline with a checkout, it prints one `Herdr config: could not update` line and installs from the current checkout. It never rolls back to the older commit that dot-configs records. If apollo-config's `main` no longer has `user/settings.json` or `user/keys.json`, the checkout stays put with one line, so your live settings and keys links never dangle. Offline without a checkout, the Herdr rows are skipped with one `Herdr config:` line. Everything else installs either way.
 2. **Keep your live values.** It reads the live `settings.json` and `keys.json`, and writes them into `config/herdr/user/` when they differ. A file you never edited follows apollo-config instead. If writing one back fails, the warning names the temp folder that still holds your values. If your `keys.json` is still Herdr's default, the Apollo keymap is used instead.
-3. **Install the files.** The theme, `settings.json`, `keys.json` and the agent script are links.
+3. **Install the files.** The theme, `settings.json` and `keys.json` are links.
 4. **Put the Dock icon back.** Re-signing or copying `Apollo.app` drops its custom icon. If `config/herdr/scripts/set-app-icon.sh --check --app <Apollo.app>` finds no custom icon, the installer sets the Apollo icon again. It looks in `~/Applications`, then `/Applications`. A failure prints a warning and goes on.
 
 No backup of any kind is kept: no seed folder, no archive, no `.bak` file.
@@ -21,10 +21,9 @@ No backup of any kind is kept: no seed folder, no archive, no `.bak` file.
 
 | Source | Home destination | Type |
 |---|---|---|
-| `config/herdr/themes/*` | `~/.config/herdr-app/themes/*` | `link` |
-| `config/herdr/user/settings.json` | `~/.config/herdr-app/settings.json` | `link` |
-| `config/herdr/user/keys.json` | `~/.config/herdr-app/keys.json` | `link` |
-| `config/herdr/agent/herdr-context.sh` | `~/.local/bin/herdr-agent-context` | `link` |
+| `config/herdr/themes/*` | `~/.config/apollo-app/themes/*` | `link` |
+| `config/herdr/user/settings.json` | `~/.config/apollo-app/settings.json` | `link` |
+| `config/herdr/user/keys.json` | `~/.config/apollo-app/keys.json` | `link` |
 
 ## Herdr TUI
 
@@ -152,15 +151,7 @@ Use the desired session name in place of `default`. `ctrl+q r` is the in-app rel
 
 ## Agent hooks
 
-Claude Code and Copilot CLI run this at session start:
-
-```sh
-[ -x ~/.local/bin/herdr-agent-context ] && ~/.local/bin/herdr-agent-context claude || true
-```
-
-(Copilot uses `copilot` in place of `claude`.) Inside a Herdr terminal it adds a short note: this is Herdr, the terminal's address, and to run `herdr-app --skill` and `hc --skill` first. Outside Herdr, in the Claude desktop app, or with the script missing, it prints nothing.
-
-Claude Code also runs Apollo TUI's session hook beside it. Both stay:
+Claude Code runs Apollo TUI's session hook at session start:
 
 ```sh
 [ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true

@@ -1253,7 +1253,7 @@ HERDR_SKIP_LINKS=""
 # herdr_skip <settings|keys> <reason>: that live file could not be kept in config/herdr/user/, so it is
 # not linked and stays exactly as it is. One warning; the rest of the install goes on.
 herdr_skip() {
-  HERDR_SKIP_LINKS="${HERDR_SKIP_LINKS}.config/herdr-app/$1.json"$'\n'
+  HERDR_SKIP_LINKS="${HERDR_SKIP_LINKS}.config/apollo-app/$1.json"$'\n'
   echo "Warning: Herdr config: could not keep your live $1.json ($2); left it as it is and did not link it." >&2
 }
 
@@ -1261,7 +1261,7 @@ herdr_skip() {
 herdr_seed_capture() {
   local f live ok=0
   for f in settings keys; do
-    live="$HOME/.config/herdr-app/$f.json"
+    live="$HOME/.config/apollo-app/$f.json"
     [ -e "$live" ] || [ -L "$live" ] || continue
     if ! cp -L "$live" "$1/$f.json" 2>/dev/null; then
       rm -f "$1/$f.json"
@@ -1331,7 +1331,7 @@ herdr_seed_apply() {
 herdr_seed_unavailable() {
   local f live
   for f in settings keys; do
-    live="$HOME/.config/herdr-app/$f.json"
+    live="$HOME/.config/apollo-app/$f.json"
     [ -e "$live" ] || [ -L "$live" ] || continue
     cmp -s "$live" "$repo_root/config/herdr/user/$f.json" 2>/dev/null || herdr_skip "$f" "no temp folder"
   done
@@ -1681,8 +1681,8 @@ herdr_source_missing() {
 }
 
 # Apollo.app, searched in ~/Applications then /Applications (APOLLO_APP_ROOTS,
-# colon-separated, overrides the list for tests). Apollo.app replaced Herdr.app and
-# loads the same ~/.config/herdr-app; install never installs either app.
+# colon-separated, overrides the list for tests). Its settings are in
+# ~/.config/apollo-app; install never installs the app.
 apollo_app_path() {
   local IFS=: root
   for root in ${APOLLO_APP_ROOTS:-${HOME}/Applications:/Applications}; do
@@ -1771,11 +1771,15 @@ herdr_install_report() {
   local skipped old
   # Links to the layout apollo-config had before the app shipped it; they point at nothing now.
   for old in apollo.json apollo.svg; do
-    if [ "$(readlink "$HOME/.config/herdr-app/layouts/$old" 2>/dev/null)" = "$repo_root/config/herdr/layouts/$old" ] \
-      && [ ! -e "$HOME/.config/herdr-app/layouts/$old" ]; then
-      rm -f "$HOME/.config/herdr-app/layouts/$old"
+    if [ "$(readlink "$HOME/.config/apollo-app/layouts/$old" 2>/dev/null)" = "$repo_root/config/herdr/layouts/$old" ] \
+      && [ ! -e "$HOME/.config/apollo-app/layouts/$old" ]; then
+      rm -f "$HOME/.config/apollo-app/layouts/$old"
     fi
   done
+  # The script that told agents about the old app's herdr-app command.
+  if [ "$(readlink "$HOME/.local/bin/herdr-agent-context" 2>/dev/null)" = "$repo_root/config/herdr/agent/herdr-context.sh" ]; then
+    rm -f "$HOME/.local/bin/herdr-agent-context"
+  fi
   skipped="$(awk -F'\t' '$2 ~ /^config\/herdr\// {print $2}' "$manifest" | while IFS= read -r src; do
     [ -f "${repo_root}/${src}" ] || echo x; done | grep -c x || true)"
   [ "$HERDR_CONFLICT" = 1 ] && return 0
@@ -2114,11 +2118,11 @@ link_points_into_repo() {
   return 1
 }
 
-# copy rows may write or delete only inside ~/.config/herdr-app/mods/, physically: every folder that
+# copy rows may write or delete only inside ~/.config/apollo-app/mods/, physically: every folder that
 # already exists between $HOME and the destination's folder must be a real folder (no link), so a
 # linked mod folder, mods folder or ~/.config can never send a write or a delete elsewhere.
 copy_dest_ok() {
-  local dest="$1" root="${HOME}/.config/herdr-app/mods"
+  local dest="$1" root="${HOME}/.config/apollo-app/mods"
   case "$dest" in "$root"/?*) ;; *) return 1 ;; esac
   case "$dest" in */../*|*/./*|*/..|*/.) return 1 ;; esac
   home_path_physical "$(dirname "$dest")"
@@ -2144,7 +2148,7 @@ copy_file() {
     ''|*/|*/.|*/..|*/../*) echo "Error: unsafe copy destination: $dest" >&2; return 1 ;;
   esac
   copy_dest_ok "$dest" || {
-    echo "Warning: $dest is not inside ~/.config/herdr-app/mods (a linked folder is on the way); left it alone" >&2
+    echo "Warning: $dest is not inside ~/.config/apollo-app/mods (a linked folder is on the way); left it alone" >&2
     return 1
   }
   if [ -L "$dest" ]; then
@@ -2196,12 +2200,12 @@ copy_manifest_files() {
       [ -n "$path" ] || continue
       printf '%s\n' "$dests" | grep -qxF -- "$path" && continue
       if ! copy_dest_ok "$path"; then
-        echo "Warning: Ignored a copy-manifest entry outside ~/.config/herdr-app/mods: $path" >&2
+        echo "Warning: Ignored a copy-manifest entry outside ~/.config/apollo-app/mods: $path" >&2
         continue
       fi
       [ -f "$path" ] && [ ! -L "$path" ] || continue
       # Offline, the old checkout and its layout are still in use: its mods stay until the update comes.
-      if [ -f "$repo_root/config/herdr/${path#"$HOME/.config/herdr-app/"}" ]; then
+      if [ -f "$repo_root/config/herdr/${path#"$HOME/.config/apollo-app/"}" ]; then
         printf '%s\n' "$line" >>"$tmp"
         continue
       fi

@@ -44,7 +44,7 @@ targets() {
     "$HOME/.local/libexec/Copilot Relay" "$HOME/.local/libexec/Copilot Relay Health Check" "$HOME"/.oh-my-zsh/custom/zzz-local-*.zsh \
     "$root"/config/herdr/user/{settings,keys}.json \
     "$HOME/.local/state/dot-configs/copy-manifest" "$HOME/.local/state/dot-configs" \
-    "$HOME/.local/bin/ww" "$HOME/.config/zed/settings.json" "$HOME"/.config/herdr-app/layouts/apollo.{json,svg}
+    "$HOME/.local/bin/ww" "$HOME/.local/bin/herdr-agent-context" "$HOME/.config/zed/settings.json" "$HOME"/.config/apollo-app/layouts/apollo.{json,svg}
   # Each mod file an earlier install copied, and its folder: install removes those that have no row any more.
   [ ! -f "$HOME/.local/state/dot-configs/copy-manifest" ] \
     || awk '{ f = substr($0, 67); if (f == "") next; print "legacy\t-\t" f; d = f; sub(/\/[^\/]*$/, "", d); if (!seen[d]++) print "legacy\t-\t" d }' \
@@ -77,7 +77,7 @@ while IFS=$'\t' read -r type src t; do
     esac
   elif [ -e "$t" ]; then
     echo "replace ($type): $t"
-    case "$type:$t" in link:*/.config/herdr-app/settings.json|link:*/.config/herdr-app/keys.json) continue ;; esac
+    case "$type:$t" in link:*/.config/apollo-app/settings.json|link:*/.config/apollo-app/keys.json) continue ;; esac
     if [ "$type" = link ] || [ "$type" = firefox ]; then
       cmp -s "$t" "$root/$src" || no "differs: $t"
     fi

@@ -66,8 +66,7 @@ The manifest check excludes SonicTerm `*.save.lock` runtime files and the `confi
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | merge into local Copilot MCP data |
 | `config/launchd/*.plist` | render into `~/Library/LaunchAgents/` |
-| `config/herdr/themes/*`, `config/herdr/user/{settings,keys}.json` | links under `~/.config/herdr-app/`; see [Herdr](Herdr.md) |
-| `config/herdr/agent/herdr-context.sh` | `~/.local/bin/herdr-agent-context` |
+| `config/herdr/themes/*`, `config/herdr/user/{settings,keys}.json` | links under `~/.config/apollo-app/`; see [Herdr](Herdr.md) |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
 | `scripts/rmux/store.py` | `~/.local/lib/rmux-store/store.py` |

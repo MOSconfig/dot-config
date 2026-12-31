@@ -66,8 +66,7 @@ type<TAB>source<TAB>home destination
 | `config/neovide/config.toml` | `~/.config/neovide/config.toml` |
 | `config/mcp/mcp-shared.json` | 合并到本机 Copilot MCP 数据 |
 | `config/launchd/*.plist` | 渲染到 `~/Library/LaunchAgents/` |
-| `config/herdr/themes/*`、`config/herdr/user/{settings,keys}.json` | 链接到 `~/.config/herdr-app/` 下；见 [Herdr](Herdr-zh-CN.md) |
-| `config/herdr/agent/herdr-context.sh` | `~/.local/bin/herdr-agent-context` |
+| `config/herdr/themes/*`、`config/herdr/user/{settings,keys}.json` | 链接到 `~/.config/apollo-app/` 下；见 [Herdr](Herdr-zh-CN.md) |
 | `scripts/copilot/cleanup-legacy.sh` | `~/.copilot/cleanup-legacy.sh` |
 | `scripts/rmux/rmux-store` | `~/.local/bin/rmux-store` |
 | `scripts/rmux/store.py` | `~/.local/lib/rmux-store/store.py` |
