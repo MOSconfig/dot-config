@@ -14,16 +14,18 @@
 #                                               MODEL_REASONING_EFFORT)
 #   .context_window.used_percentage          -> Context bar (color-graded)
 #   .context_window.context_window_size      -> Context capacity
+#   .cost.total_duration_ms                 -> Session time
 #   .cost.total_lines_added/removed          -> Diff (+a -r)
 #   .session_id                              -> btw (mermaid-tty's marker)
 #
 # Layout: a padding row, then two lines.
-#   L1: Model (aqua), Effort (purple), WakaTime (yellow), Venv (green), and
-#       Context last (blue): a ten-cell bar, the percentage in
+#   L1: Model (aqua), Effort (purple), Venv (green), Session time (purple),
+#       and Context last (blue): a ten-cell bar, the percentage in
 #       green/yellow/red, and the capacity, e.g. "45% of 1.0M".
 #   L2: Branch (orange) with its indicators (✓ clean or ● dirty, aqua
 #       ahead/behind, and a purple stash icon with the count only when
-#       there are stashes), then Diff (blue): this session's +added in green
+#       there are stashes), then Worktrees (purple): how many the repo has
+#       besides the main one, hidden at 0; then Diff (blue): this session's +added in green
 #       and -removed in red, nonzero parts only, hidden when both are 0;
 #       then btw (yellow): "answering Ns" while mermaid-tty answers a /btw
 #       in this session (its marker, ~/.cache/mermaid-tty/btw-<session_id>,
@@ -31,11 +33,17 @@
 #       then Path (aqua) at the right end. With COLUMNS known, the path is
 #       right-aligned and shortened from the left (…/) to fit; otherwise it
 #       follows the other items after the rule.
+# In a window under 80 columns or 30 rows: one line, no padding row, with
+# "Opus 5.6 · high" as one item with no label, Context as a percentage only,
+# Branch, and Diff.
 #
 # Env overrides (mirror the copilot one for muscle memory):
 #   CLAUDE_STATUSLINE_NO_ICONS=1  drop icons, keep text labels
 #   CLAUDE_STATUSLINE_NO_COLOR=1  drop color (still pads + separators)
-#   CLAUDE_STATUSLINE_PAD_TOP=N   padding rows before the lines (default 1)
+#   CLAUDE_STATUSLINE_MIN_COLS=N  columns the two lines need (default 80; 0: any)
+#   CLAUDE_STATUSLINE_MIN_ROWS=N  rows the two lines need    (default 30; 0: any)
+#   CLAUDE_STATUSLINE_PAD_TOP=N   padding rows before the lines (default 1,
+#                                 or 0 in a small window)
 #   CLAUDE_STATUSLINE_PAD_LEFT=N  spaces before the lines     (default 0)
 #   CLAUDE_STATUSLINE_PAD_RIGHT=N spaces after the lines      (default 0)
 #
@@ -61,8 +69,25 @@ file_mtime() {
 # --- Configuration ---------------------------------------------------------
 # A literal `\n` token in SEGMENTS starts the next line. `path` is placed at
 # the right end of its line. Segments without data take no space.
-SEGMENTS="model effort waka venv ctx \n branch diff btw path"
+SEGMENTS="model effort venv session ctx \n branch worktrees diff btw path"
 SEP=' │ '
+PAD_TOP=1
+COMPACT=0
+
+# A whole number of at most nine digits with no leading zero (Bash would read it
+# as octal), or the default $2.
+int_or() { case "$1" in '' | *[!0-9]* | 0?* | ??????????*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac; }
+
+# Claude Code sends the live window size. Unknown size: the two lines.
+cols="$(int_or "${COLUMNS:-}" 0)"
+rows="$(int_or "${LINES:-}" 0)"
+if [ "$cols" -gt 0 ] && [ "$rows" -gt 0 ] &&
+  { [ "$cols" -lt "$(int_or "${CLAUDE_STATUSLINE_MIN_COLS:-}" 80)" ] ||
+    [ "$rows" -lt "$(int_or "${CLAUDE_STATUSLINE_MIN_ROWS:-}" 30)" ]; }; then
+  COMPACT=1
+  SEGMENTS="model ctx branch diff"
+  PAD_TOP=0
+fi
 
 ICONS_ON=1
 [ -n "${CLAUDE_STATUSLINE_NO_ICONS:-}" ] && ICONS_ON=0
@@ -74,21 +99,23 @@ ICONS_ON=1
 #
 #   U+F2DB microchip        = EF 8B 9B   Model
 #   U+F0E4 dashboard        = EF 83 A4   Effort
-#   U+F11C keyboard         = EF 84 9C   WakaTime
+#   U+F254 hourglass        = EF 89 94   Session
 #   U+F1AE flask            = EF 86 AE   Venv
 #   U+F1C0 database         = EF 87 80   Context
 #   U+F126 code-fork        = EF 84 A6   Branch
 #   U+F27A commenting       = EF 89 BA   btw
+#   U+F1BB tree             = EF 86 BB   Worktrees
 #   U+F187 archive          = EF 86 87   Stash
 #   U+F440 diff             = EF 91 80   Diff
 #   U+F07C folder-open      = EF 81 BC   Path
 ICON_MODEL=$'\xef\x8b\x9b'
 ICON_EFFORT=$'\xef\x83\xa4'
-ICON_WAKA=$'\xef\x84\x9c'
+ICON_SESSION=$'\xef\x89\x94'
 ICON_VENV=$'\xef\x86\xae'
 ICON_CTX=$'\xef\x87\x80'
 ICON_BRANCH=$'\xef\x84\xa6'
 ICON_BTW=$'\xef\x89\xba'
+ICON_WORKTREE=$'\xef\x86\xbb'
 ICON_STASH=$'\xef\x86\x87'
 ICON_DIFF=$'\xef\x91\x80'
 ICON_PATH=$'\xef\x81\xbc'
@@ -106,7 +133,7 @@ C_MUTED="$C_FG_DIM"
 C_RULE="$C_FG_DIM"
 C_PATH_VALUE="$C_FG"
 
-PAD_TOP="${CLAUDE_STATUSLINE_PAD_TOP:-1}"
+PAD_TOP="${CLAUDE_STATUSLINE_PAD_TOP:-$PAD_TOP}"
 PAD_LEFT="${CLAUDE_STATUSLINE_PAD_LEFT:-0}"
 PAD_RIGHT="${CLAUDE_STATUSLINE_PAD_RIGHT:-0}"
 
@@ -141,11 +168,12 @@ if [ "${1:-}" = "--test" ]; then
   done <<TEST_ICONS_EOF
 f2db|${ICON_MODEL}|Model
 f0e4|${ICON_EFFORT}|Effort
-f11c|${ICON_WAKA}|WakaTime
+f254|${ICON_SESSION}|Session
 f1ae|${ICON_VENV}|Venv
 f1c0|${ICON_CTX}|Context
 f126|${ICON_BRANCH}|Branch
 f27a|${ICON_BTW}|btw
+f1bb|${ICON_WORKTREE}|Worktrees
 f187|${ICON_STASH}|Stash
 f440|${ICON_DIFF}|Diff
 f07c|${ICON_PATH}|Path
@@ -168,6 +196,7 @@ cwd=""
 effort_level=""
 ctx_pct=""
 ctx_size=""
+total_ms="0"
 lines_added="0"
 lines_removed="0"
 
@@ -194,6 +223,7 @@ if [ -n "$session_json" ]; then
   jget_str "level";                     effort_level="$__JV"
   jget_num "used_percentage";           ctx_pct="$__JV"
   jget_num "context_window_size";       ctx_size="$__JV"
+  jget_num "total_duration_ms";         total_ms="${__JV%%.*}"
   jget_num "total_lines_added";         lines_added="${__JV:-0}"
   jget_num "total_lines_removed";       lines_removed="${__JV:-0}"
 fi
@@ -257,12 +287,11 @@ is_pos_int() {
   esac
 }
 
-# Format a duration in seconds as "Nd Hh Mm" / "Nh Mm" / "Nm".
-fmt_dhm() {
-  local s=${1:-0}
-  if [ "$s" -ge 86400 ]; then
-    printf '%dd%dh%dm' $((s / 86400)) $(((s % 86400) / 3600)) $(((s % 3600) / 60))
-  elif [ "$s" -ge 3600 ]; then
+# Format milliseconds as "1h23m", "23m" or "45s".
+fmt_ms() {
+  local ms=${1:-0}
+  local s=$((ms / 1000))
+  if [ "$s" -ge 3600 ]; then
     printf '%dh%dm' $((s / 3600)) $(((s % 3600) / 60))
   elif [ "$s" -ge 60 ]; then
     printf '%dm' $((s / 60))
@@ -330,8 +359,7 @@ finish_path_line() {
   [ -n "$__PATH_TEXT" ] || return 0
   label "$C_AQUA" "$ICON_PATH" 'Path'
   prefix="$__LBL"
-  cols="${COLUMNS:-0}"
-  case "$cols" in '' | *[!0-9]*) cols=0 ;; esac
+  cols="$(int_or "${COLUMNS:-}" 0)"
   if [ "$cols" -gt 0 ] && [ -n "$left" ]; then
     usable=$((cols - 6 - PAD_LEFT - PAD_RIGHT))
     lw="$(vis_width "$left")"
@@ -363,6 +391,14 @@ seg_model() {
   local short="$model_name"
   short="${short#claude-}"
   short="${short%-internal}"
+  if [ "$COMPACT" = 1 ]; then
+    # One item with no label, to save space: "Opus 5.6 · high".
+    local lvl="${effort_level:-${MODEL_REASONING_EFFORT:-}}"
+    __SEG="${C_FG}${short}${C_RESET}"
+    [ "$ICONS_ON" = 0 ] || __SEG="${C_AQUA}${ICON_MODEL}${C_RESET} ${__SEG}"
+    [ -z "$lvl" ] || __SEG="${__SEG}${C_MUTED} · ${C_RESET}${C_FG}${lvl}${C_RESET}"
+    return 0
+  fi
   label "$C_AQUA" "$ICON_MODEL" 'Model'
   printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$short" "$C_RESET"
 }
@@ -380,6 +416,13 @@ seg_effort() {
   printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$lvl" "$C_RESET"
 }
 
+# Session time — how long this session has run, as Claude Code counts it.
+seg_session() {
+  is_pos_int "$total_ms" || return 0
+  label "$C_PURPLE" "$ICON_SESSION" 'Session'
+  printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$(fmt_ms "$total_ms")" "$C_RESET"
+}
+
 # Context — a ten-cell bar, the used percentage graded green → yellow → red,
 # and the muted capacity. Hidden while the percentage is 0 or missing.
 seg_ctx() {
@@ -393,11 +436,14 @@ seg_ctx() {
   elif [ "$pct_int" -ge 50 ]; then
     color="$C_YELLOW"
   fi
-  filled=$(( (pct_int + 5) / 10 ))
-  [ "$filled" -le 10 ] || filled=10
-  body="${color}$(repeat '▰' "$filled")${C_RESET}${C_RULE}$(repeat '▱' $((10 - filled)))${C_RESET} ${color}${pct_int}%${C_RESET}"
-  if is_pos_int "$ctx_size"; then
-    body="${body}${C_MUTED} of $(fmt_tokens "$ctx_size")${C_RESET}"
+  body="${color}${pct_int}%${C_RESET}"
+  if [ "$COMPACT" = 0 ]; then
+    filled=$(( (pct_int + 5) / 10 ))
+    [ "$filled" -le 10 ] || filled=10
+    body="${color}$(repeat '▰' "$filled")${C_RESET}${C_RULE}$(repeat '▱' $((10 - filled)))${C_RESET} ${body}"
+    if is_pos_int "$ctx_size"; then
+      body="${body}${C_MUTED} of $(fmt_tokens "$ctx_size")${C_RESET}"
+    fi
   fi
   label "$C_BLUE" "$ICON_CTX" 'Context'
   printf -v __SEG '%s%s' "$__LBL" "$body"
@@ -434,6 +480,7 @@ GIT_DIRTY=""
 GIT_BRANCH=""
 GIT_SYNC=""
 GIT_STASH_COUNT=0
+GIT_WORKTREES=0
 
 # Per-cwd cache key. Keep it short — just the cwd hash, since we don't
 # invalidate across branches; that's fine because the TTL caps staleness.
@@ -468,6 +515,9 @@ if [ "$__use_cache" = 0 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1
     GIT_BRANCH="$(git rev-parse --short HEAD 2>/dev/null)"
   fi
   GIT_STASH_COUNT="$(git stash list 2>/dev/null | wc -l | tr -d ' ')"
+  # Worktrees besides the main one, without those whose folder is gone.
+  GIT_WORKTREES="$(git worktree list --porcelain 2>/dev/null |
+    awk '/^worktree /{n++} /^prunable/{n--} END{print n-1}')"
   # Persist for the next renders within the TTL window.
   {
     printf 'GIT_INSIDE=%s\n' "$GIT_INSIDE"
@@ -475,6 +525,7 @@ if [ "$__use_cache" = 0 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1
     printf 'GIT_BRANCH=%q\n' "$GIT_BRANCH"
     printf 'GIT_SYNC=%q\n' "$GIT_SYNC"
     printf 'GIT_STASH_COUNT=%s\n' "$GIT_STASH_COUNT"
+    printf 'GIT_WORKTREES=%s\n' "$GIT_WORKTREES"
   } >"$__git_cache" 2>/dev/null || true
 fi
 
@@ -503,6 +554,12 @@ seg_branch() {
       __SEG="${__SEG} ${C_PURPLE}stash ${GIT_STASH_COUNT}${C_RESET}"
     fi
   fi
+}
+
+seg_worktrees() {
+  is_pos_int "$GIT_WORKTREES" || return 0
+  label "$C_PURPLE" "$ICON_WORKTREE" 'Worktrees'
+  printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$GIT_WORKTREES" "$C_RESET"
 }
 
 # btw — mermaid-tty answering a /btw side question in this session. With
@@ -555,79 +612,6 @@ btw_top_id() {
 btw_confirm_id() {
   btw_top_id
   [ -n "$BTW_TOP" ] && [ "$BTW_TOP" = "$1" ]
-}
-
-# WakaTime — today's coding time as recorded by WakaTime. The `wakatime-cli
-# --today` call hits the network internally (~250ms), way too slow for
-# every render. Cache for 5 minutes; on a miss, kick off a background
-# refresh and serve the previous value (returns nothing the first time
-# until the bg fetch lands). Skipped if wakatime-cli isn't installed.
-seg_waka() {
-  local wt="$HOME/.wakatime/wakatime-cli"
-  [ -x "$wt" ] || return 0
-  local cf="$CACHE_DIR/waka_today"
-  local lock="$CACHE_DIR/waka_today.lock"
-  local now mtime val=""
-  now="$(date +%s)"
-  mtime=0
-  [ -f "$cf" ] && mtime="$(file_mtime "$cf")"
-  if [ -f "$cf" ] && [ $((now - mtime)) -lt 300 ]; then
-    read -r val <"$cf" 2>/dev/null || val=""
-  else
-    # Stale-lock recovery: if the lockdir is older than 60s the previous
-    # bg fetch died (network hang, SIGKILL on logout, OOM) without
-    # cleanup. Without this guard the dir persists forever, no further
-    # refresh ever runs, and the segment silently freezes on the last
-    # cached value — invisible failure mode. (Reviewer flagged this.)
-    if [ -d "$lock" ]; then
-      local lock_mtime
-      lock_mtime="$(file_mtime "$lock")"
-      [ $((now - lock_mtime)) -gt 60 ] && rmdir "$lock" 2>/dev/null
-    fi
-    # Background refresh — don't block the render. mkdir-based lock so
-    # multiple concurrent statusline runs don't all spawn fetchers. The
-    # subshell's EXIT trap guarantees the lock is removed even if the
-    # fetch hangs and we get killed mid-call.
-    # A fetch is tried at most once per 5 minutes, failed or not: the status
-    # line reruns every 2 s, and a failing CLI (offline, no key) would
-    # otherwise be started on every render. The stamp is read again once the
-    # lock is held, so two renders at once start one fetch, not two.
-    local tried="$CACHE_DIR/waka_today.tried"
-    if mkdir "$lock" 2>/dev/null; then
-      if [ -f "$tried" ] && [ $((now - $(file_mtime "$tried"))) -lt 300 ]; then
-        rmdir "$lock" 2>/dev/null
-      else
-        : >"$tried" 2>/dev/null
-        (
-          trap 'rmdir "'"$lock"'" 2>/dev/null' EXIT
-          "$wt" --today >"$cf.tmp" 2>/dev/null \
-            && mv "$cf.tmp" "$cf" 2>/dev/null
-        ) &
-      fi
-    fi
-    # Serve stale value while the bg refresh runs (avoids flicker).
-    [ -f "$cf" ] && read -r val <"$cf" 2>/dev/null
-  fi
-  [ -n "$val" ] || return 0
-  # wakatime-cli prints variants: "2 hrs 9 mins" / "1 hr 5 mins" /
-  # "47 mins" / "1 min" / "8 secs". Convert to total seconds, then
-  # render via fmt_dhm so multi-day totals format as "Nd Hh Mm" / "Nh Mm"
-  # consistently with seg_timer.
-  local hrs=0 mins=0 secs=0 total
-  case "$val" in *' hr'*) hrs="${val%% hr*}" ;; esac
-  local rest="$val"
-  case "$rest" in *' hr'*) rest="${rest#*hrs }"; rest="${rest#*hr }" ;; esac
-  case "$rest" in *' min'*) mins="${rest%% min*}" ;; esac
-  rest="$val"
-  case "$rest" in *' min'*) rest="${rest#*mins }"; rest="${rest#*min }" ;; esac
-  case "$rest" in *' sec'*) secs="${rest%% sec*}" ;; esac
-  case "$hrs" in '' | *[!0-9]*) hrs=0 ;; esac
-  case "$mins" in '' | *[!0-9]*) mins=0 ;; esac
-  case "$secs" in '' | *[!0-9]*) secs=0 ;; esac
-  total=$(( hrs * 3600 + mins * 60 + secs ))
-  [ "$total" -ge 60 ] || return 0
-  label "$C_YELLOW" "$ICON_WAKA" 'WakaTime'
-  printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$(fmt_dhm "$total")" "$C_RESET"
 }
 
 # --- 5. Render -------------------------------------------------------------

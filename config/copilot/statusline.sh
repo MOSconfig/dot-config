@@ -34,12 +34,14 @@
 # Default layout: a padding row, then two lines (same design as
 # ~/.claude/statusline.sh). Every item is an accent-colored icon, a muted
 # label and its value; items are separated by a thin rule.
-#   L1: Model (aqua), Effort (purple), Req (yellow), WakaTime (green),
-#       Tasks (orange; hidden at 0), Venv (green), and Context last (blue):
-#       a ten-cell bar, the percentage in green/yellow/red, and the capacity.
+#   L1: Model (aqua), Effort (purple), Req (yellow), Tasks (orange; hidden at
+#       0), Venv (green), Session time (purple; segment `wall`), and Context
+#       last (blue): a ten-cell bar, the percentage in green/yellow/red, and
+#       the capacity.
 #   L2: Branch (orange) with its indicators (✓ clean or ● dirty, aqua
 #       ahead/behind, a purple stash icon with the count when there are
-#       stashes), Diff (blue): this session's +added in green and -removed
+#       stashes), Worktrees (purple): how many the repo has besides the main
+#       one, hidden at 0; Diff (blue): this session's +added in green and -removed
 #       in red, nonzero parts only, hidden when both are 0; btw (yellow):
 #       "answering Ns" while a mermaid-tty marker,
 #       ~/.cache/mermaid-tty/btw-<session_id>, is 1 and under 300 s old
@@ -49,9 +51,13 @@
 #       left (…/) to fit, otherwise after the rule.
 #   Bottom: separator + active subagents — root + one line per live task subagent
 #           each row shows: agent name, purpose, and running time
+# In a window under 80 columns or 30 rows: one line, no padding row and no
+# subagent rows, with "Opus 5.6 · high" as one item with no label, Context as a
+# percentage only, Branch, and Diff.
+# COPILOT_STATUSLINE_SEGMENTS turns this layout off.
 #
-# More segments stay available via COPILOT_STATUSLINE_SEGMENTS: time, timer,
-# wall, api, cache_pct, last_call, mcp, skills, agent, repo, stash,
+# More segments stay available via COPILOT_STATUSLINE_SEGMENTS: waka, time, timer,
+# api, cache_pct, last_call, mcp, skills, agent, repo, stash,
 # worktree, gh_account, ext_count.
 #
 # Env overrides (mirror the Claude one for muscle memory):
@@ -59,7 +65,10 @@
 #   COPILOT_STATUSLINE_NO_COLOR=1   drop color (still pads + separators);
 #                                   legacy COPILOT_STATUSLINE_NO_DIM=1
 #                                   is honored as an alias.
-#   COPILOT_STATUSLINE_PAD_TOP=N    blank rows before the lines (default 1)
+#   COPILOT_STATUSLINE_MIN_COLS=N   columns the two lines need (default 80; 0: any)
+#   COPILOT_STATUSLINE_MIN_ROWS=N   rows the two lines need    (default 30; 0: any)
+#   COPILOT_STATUSLINE_PAD_TOP=N    blank rows before the lines (default 1,
+#                                   or 0 in a small window)
 #   COPILOT_STATUSLINE_PAD_LEFT=N   spaces before the line     (default 0)
 #   COPILOT_STATUSLINE_PAD_RIGHT=N  spaces after the line      (default 0)
 #   COPILOT_STATUSLINE_SEGMENTS="…" override the segment list (and order)
@@ -89,8 +98,37 @@ file_mtime() {
 # --- Configuration ---------------------------------------------------------
 # A literal `\n` token in SEGMENTS starts the next line. `path` is placed
 # at the right end of its line. Segments without data take no space.
-SEGMENTS="${COPILOT_STATUSLINE_SEGMENTS:-model effort premium waka subagents venv ctx \n branch diff btw path}"
+SEGMENTS="${COPILOT_STATUSLINE_SEGMENTS:-model effort premium subagents venv wall ctx \n branch worktrees diff btw path}"
 SEP=' │ '
+PAD_TOP=1
+COMPACT=0
+
+statusline_int_or_default() {
+  local val="${1:-}" default="$2"
+  case "$val" in
+    '' | *[!0-9]* | 0?* | ??????????*) printf '%s' "$default" ;; # octal, or may not fit
+    *) printf '%s' "$val" ;;
+  esac
+}
+
+# Copilot CLI sends no COLUMNS or LINES, so ask the terminal. Unknown size:
+# the two lines.
+cols="$(statusline_int_or_default "${COLUMNS:-}" 0)"
+rows="$(statusline_int_or_default "${LINES:-}" 0)"
+if [ "$cols" -eq 0 ] || [ "$rows" -eq 0 ]; then
+  read -r rows cols <<EOF
+$({ stty size </dev/tty; } 2>/dev/null)
+EOF
+  cols="$(statusline_int_or_default "$cols" 0)"
+  rows="$(statusline_int_or_default "$rows" 0)"
+fi
+if [ -z "${COPILOT_STATUSLINE_SEGMENTS:-}" ] && [ "$cols" -gt 0 ] && [ "$rows" -gt 0 ] &&
+  { [ "$cols" -lt "$(statusline_int_or_default "${COPILOT_STATUSLINE_MIN_COLS:-}" 80)" ] ||
+    [ "$rows" -lt "$(statusline_int_or_default "${COPILOT_STATUSLINE_MIN_ROWS:-}" 30)" ]; }; then
+  COMPACT=1
+  SEGMENTS="model ctx branch diff"
+  PAD_TOP=0
+fi
 SUBAGENT_SEPARATOR='----------------------------------------'
 
 ICONS_ON=1
@@ -105,7 +143,7 @@ ICONS_ON=1
 #   U+F017 clock           = EF 80 97   Time
 #   U+F2DB microchip        = EF 8B 9B   Model
 #   U+F0E4 dashboard        = EF 83 A4   Effort
-#   U+F254 hourglass        = EF 89 94   Wall
+#   U+F254 hourglass        = EF 89 94   Session (wall)
 #   U+F233 server           = EF 88 B3   API
 #   U+F155 dollar           = EF 85 95   Req (premium request count)
 #   U+F021 refresh          = EF 80 A1   Cache
@@ -176,7 +214,7 @@ C_PATH_VALUE="$C_FG_BRIGHT"
 # statusLine.padding* fields are silently ignored — only the single
 # `padding` key is honored — so we apply our own spacing here for
 # finer control.
-PAD_TOP="${COPILOT_STATUSLINE_PAD_TOP:-1}"
+PAD_TOP="${COPILOT_STATUSLINE_PAD_TOP:-$PAD_TOP}"
 PAD_LEFT="${COPILOT_STATUSLINE_PAD_LEFT:-0}"
 PAD_RIGHT="${COPILOT_STATUSLINE_PAD_RIGHT:-0}"
 
@@ -213,7 +251,7 @@ f017|${ICON_TIME}|Time
 f2db|${ICON_MODEL}|Model
 f0e4|${ICON_EFFORT}|Effort
 f135|${ICON_RUN}|Run
-f254|${ICON_WALL}|Wall
+f254|${ICON_WALL}|Session
 f233|${ICON_API}|API
 f155|${ICON_REQ}|Req
 f021|${ICON_CACHE}|Cache
@@ -458,6 +496,14 @@ seg_model() {
         s/  +/ /g
         s/ +$//
       ')"
+  if [ "$COMPACT" = 1 ]; then
+    # One item with no label, to save space: "Opus 5.6 · high".
+    short="${C_FG_BRIGHT}${short}${C_RESET}"
+    [ "$ICONS_ON" = 0 ] || short="${C_AQUA}${ICON_MODEL}${C_RESET} ${short}"
+    [ -z "$effort_level" ] || short="${short}${C_MUTED} · ${C_RESET}${C_FG_BRIGHT}${effort_level}${C_RESET}"
+    printf '%s' "$short"
+    return 0
+  fi
   printf '%s%s%s%s' "$(label "$C_AQUA" "$ICON_MODEL" 'Model')" "$C_FG_BRIGHT" "$short" "$C_RESET"
 }
 
@@ -484,7 +530,7 @@ seg_timer() {
 
 seg_wall() {
   is_pos_int "$total_ms" || return 0
-  printf '%s%s%s%s' "$(label "$C_PURPLE" "$ICON_WALL" 'Wall')" "$C_FG" "$(fmt_ms "$total_ms")" "$C_RESET"
+  printf '%s%s%s%s' "$(label "$C_PURPLE" "$ICON_WALL" 'Session')" "$C_FG" "$(fmt_ms "$total_ms")" "$C_RESET"
 }
 
 seg_api() {
@@ -546,11 +592,14 @@ seg_ctx() {
   elif [ "$pct_int" -ge 50 ]; then
     color="$C_YELLOW"
   fi
-  filled=$(( (pct_int + 5) / 10 ))
-  [ "$filled" -le 10 ] || filled=10
-  body="${color}$(repeat '▰' "$filled")${C_RESET}${C_RULE}$(repeat '▱' $((10 - filled)))${C_RESET} ${color}${pct_int}%${C_RESET}"
-  if is_pos_int "$ctx_size"; then
-    body="${body}${C_MUTED} of $(fmt_tokens "$ctx_size")${C_RESET}"
+  body="${color}${pct_int}%${C_RESET}"
+  if [ "$COMPACT" = 0 ]; then
+    filled=$(( (pct_int + 5) / 10 ))
+    [ "$filled" -le 10 ] || filled=10
+    body="${color}$(repeat '▰' "$filled")${C_RESET}${C_RULE}$(repeat '▱' $((10 - filled)))${C_RESET} ${body}"
+    if is_pos_int "$ctx_size"; then
+      body="${body}${C_MUTED} of $(fmt_tokens "$ctx_size")${C_RESET}"
+    fi
   fi
   printf '%s%s' "$(label "$C_BLUE" "$ICON_CTX" 'Context')" "$body"
 }
@@ -598,8 +647,7 @@ finish_path_line() {
   __LINE="$left"
   [ -n "$__PATH_TEXT" ] || return 0
   prefix="$(label "$C_AQUA" "$ICON_PATH" 'Path')"
-  cols="${COLUMNS:-0}"
-  case "$cols" in '' | *[!0-9]*) cols=0 ;; esac
+  cols="$(statusline_int_or_default "${COLUMNS:-}" 0)"
   if [ "$cols" -gt 0 ] && [ -n "$left" ]; then
     usable=$((cols - 6 - PAD_LEFT - PAD_RIGHT))
     lw="$(vis_width "$left")"
@@ -722,6 +770,7 @@ GIT_SYNC=""
 GIT_BRANCH=""
 GIT_STASH="0"
 GIT_WORKTREE=""
+GIT_WORKTREES="0"
 GIT_STATE_READY=0
 
 load_git_state() {
@@ -734,6 +783,7 @@ load_git_state() {
   GIT_BRANCH=""
   GIT_STASH="0"
   GIT_WORKTREE=""
+  GIT_WORKTREES="0"
 
   local key cf now mtime ttl cache_src
   cache_src="${cwd:-$PWD}"
@@ -753,6 +803,7 @@ load_git_state() {
       IFS= read -r GIT_BRANCH || GIT_BRANCH=""
       IFS= read -r GIT_STASH || GIT_STASH="0"
       IFS= read -r GIT_WORKTREE || GIT_WORKTREE=""
+      IFS= read -r GIT_WORKTREES || GIT_WORKTREES="0"
     } <"$cf" 2>/dev/null || GIT_INSIDE=0
     return 0
   fi
@@ -765,6 +816,7 @@ load_git_state() {
       printf '\n'
       printf '0\n'
       printf '\n'
+      printf '0\n'
     } >"$cf" 2>/dev/null || true
     return 0
   fi
@@ -804,6 +856,9 @@ load_git_state() {
       GIT_WORKTREE="${name%%/*}"
       ;;
   esac
+  # Worktrees besides the main one, without those whose folder is gone.
+  GIT_WORKTREES="$(git worktree list --porcelain 2>/dev/null |
+    awk '/^worktree /{n++} /^prunable/{n--} END{print n-1}')"
 
   {
     printf '%s\n' "$GIT_INSIDE"
@@ -812,6 +867,7 @@ load_git_state() {
     printf '%s\n' "$GIT_BRANCH"
     printf '%s\n' "$GIT_STASH"
     printf '%s\n' "$GIT_WORKTREE"
+    printf '%s\n' "$GIT_WORKTREES"
   } >"$cf" 2>/dev/null || true
 }
 
@@ -820,6 +876,11 @@ seg_worktree() {
   [ "$GIT_INSIDE" = "1" ] || return 0
   [ -n "$GIT_WORKTREE" ] || return 0
   printf '%s%s%s%s' "$(label "$C_PURPLE" "$ICON_WORKTREE" 'Worktree')" "$C_FG" "$GIT_WORKTREE" "$C_RESET"
+}
+
+seg_worktrees() {
+  is_pos_int "$GIT_WORKTREES" || return 0
+  printf '%s%s%s%s' "$(label "$C_PURPLE" "$ICON_WORKTREE" 'Worktrees')" "$C_FG" "$GIT_WORKTREES" "$C_RESET"
 }
 
 seg_repo() {
@@ -1153,14 +1214,6 @@ seg_mode() {
   printf '%s%s%s%s' "$(label "$C_AQUA" "$ICON_MODE" 'Mode')" "$color" "$mode" "$C_RESET"
 }
 
-statusline_int_or_default() {
-  local val="${1:-}" default="$2"
-  case "$val" in
-    '' | *[!0-9]*) printf '%s' "$default" ;;
-    *) printf '%s' "$val" ;;
-  esac
-}
-
 statusline_file_sig() {
   stat -f '%m:%z' "$1" 2>/dev/null || stat -c '%Y:%s' "$1" 2>/dev/null || echo 0
 }
@@ -1348,7 +1401,8 @@ load_plugin_counts
 
 # Pre-compute hook-maintained subagent rows so seg_subagents (inline count)
 # and the bottom rows agree without scanning the session event log.
-__SUBAGENT_BLOCK="$(render_subagents 2>/dev/null || true)"
+__SUBAGENT_BLOCK=""
+[ "$COMPACT" = 1 ] || __SUBAGENT_BLOCK="$(render_subagents 2>/dev/null || true)"
 __SUBAGENT_COUNT=0
 if [ -n "$__SUBAGENT_BLOCK" ]; then
   _total_lines=0

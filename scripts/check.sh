@@ -8,6 +8,9 @@ cd "$repo_root"
 # An inherited TMUX makes RMUX refuse the nested sessions the checks start, and an inherited RMUX
 # makes the sourced zsh exit wrapper detach instead of exiting, so clear the caller's variables.
 unset RMUX RMUX_PANE TMUX TMUX_PANE
+# The status lines follow the window size; the checks must not follow the caller's window.
+export CLAUDE_STATUSLINE_MIN_COLS=0 CLAUDE_STATUSLINE_MIN_ROWS=0
+export COPILOT_STATUSLINE_MIN_COLS=0 COPILOT_STATUSLINE_MIN_ROWS=0
 CHECK_STATE_DIR=""
 CHECK_EVENTS=""
 
@@ -174,6 +177,202 @@ run_statusline_btw_smoke() (
     config/claude/settings.json >/dev/null ||
     { echo "claude settings: MERMAID_TTY_BTW_STATUS=file and refreshInterval 2 are required" >&2; exit 1; }
   echo "statusline btw ok"
+)
+
+# The layout follows the window size: at 80 columns and 30 rows or more, or with
+# an unknown size, the padding row and two lines; below either limit one line of
+# model · effort with no label, the Context percentage, Branch and Diff, with no padding row
+# (and no subagent rows for Copilot). WakaTime is installed here, so each whole-line
+# check also proves that neither layout shows it. Copilot CLI sends no COLUMNS or LINES, so its script reads the
+# terminal: a pty of each size checks that. Lines are compared whole, and every
+# render must leave stderr empty. A subshell, so its settings stay in it.
+run_statusline_layout_smoke() (
+  set -euo pipefail
+  root="$(mktemp -d)"
+  trap 'rm -rf "$root"' EXIT
+  mkdir -p "$root/home" "$root/tmp"
+  for name in $(compgen -v | grep -E '^(CLAUDE|COPILOT)_STATUSLINE_' || true); do unset "$name"; done
+  unset VIRTUAL_ENV CONDA_DEFAULT_ENV
+  export COPILOT_STATUSLINE_SUBAGENT_STATE_DIR="$root/state"
+  export HOME="$root/home" TMPDIR="$root/tmp/" LC_ALL=en_US.UTF-8
+  export CLAUDE_STATUSLINE_NO_COLOR=1 COPILOT_STATUSLINE_NO_COLOR=1
+  export CLAUDE_STATUSLINE_NO_ICONS=1 COPILOT_STATUSLINE_NO_ICONS=1
+  mkdir -p "$HOME/.wakatime"
+  printf '#!/bin/sh\necho "2 hrs 9 mins"\n' >"$HOME/.wakatime/wakatime-cli"
+  chmod +x "$HOME/.wakatime/wakatime-cli"
+  for cli in claude copilot; do
+    mkdir -p "$TMPDIR/$cli-statusline-cache-$USER"
+    echo '2 hrs 9 mins' >"$TMPDIR/$cli-statusline-cache-$USER/waka_today"
+  done
+  # A live subagent, so Copilot's rows would show if the compact layout kept them.
+  printf '{"sessionId":"s1","toolCallId":"c1","agentDisplayName":"Explorer","agentDescription":"look around"}' |
+    bash config/copilot/subagent-state.sh start
+  layout_payload() {
+    printf '{"session_id":"s1","model":{"display_name":"%s"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000},"cost":{"total_duration_ms":4980000,"total_lines_added":12,"total_lines_removed":3},"cwd":"/","workspace":{"current_dir":"/"}}' "$1"
+  }
+
+  # $1 claude or copilot, $2 COLUMNS, $3 LINES; the rest are extra VAR=value settings.
+  layout_render() {
+    local cli="$1" cols="$2" rows="$3" model=Opus
+    shift 3
+    [ "$cli" = claude ] || model='Opus (high)'
+    layout_payload "$model" |
+      env COLUMNS="$cols" LINES="$rows" "$@" bash "config/$cli/statusline.sh" 2>"$root/err" | tr -d '\r'
+  }
+  # Copilot's script in a terminal of $1 rows and $2 columns (0 0 is no terminal);
+  # the rest are extra VAR=value settings.
+  layout_pty() {
+    local rows="$1" cols="$2"
+    shift 2
+    layout_payload 'Opus (high)' | env -u COLUMNS -u LINES "$@" python3 -c '
+import fcntl, os, pty, struct, subprocess, sys, termios
+rows, cols = int(sys.argv[1]), int(sys.argv[2])
+main, side = pty.openpty()
+fcntl.ioctl(side, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+def attach():
+    os.setsid()
+    if rows:
+        fcntl.ioctl(side, termios.TIOCSCTTY, 0)
+subprocess.run(["bash", "config/copilot/statusline.sh"], preexec_fn=attach, check=True)
+' "$rows" "$cols" 2>"$root/err"
+  }
+  bar='Context ▰▰▰▰▰▱▱▱▱▱ 45% of 1.0M'
+  rule='----------------------------------------'
+  line1='Model Opus │ Effort high │'
+  time='Session 1h23m │'
+  line2='Diff +12 -3 │ Path /'
+  # $1 what, $2 claude or copilot, $3 full or compact, $4 output. Path is right-aligned
+  # when the columns are known, so the gap before it is compared as a rule.
+  layout_is() {
+    local want got
+    got="$(printf '%s\n' "$4" | sed -E 's/^(Diff [+]12 -3) +Path /\1 │ Path /')"
+    case "$2 $3" in
+      *compact) want='Opus · high │ Context 45% │ Diff +12 -3' ;;
+      claude*) want="$(printf '\302\240\n%s %s\n%s' "$line1" "$time $bar" "$line2")" ;;
+      # The subagent rows end in a running time, so only their start is compared.
+      copilot*)
+        want="$(printf '\n%s Tasks 1 │ %s\n%s\n%s' "$line1" "$time $bar" "$line2" "$rule")"
+        case "$got" in *"$rule"*"Explorer: look around"*) got="${got%%"$rule"*}$rule" ;; esac
+        ;;
+    esac
+    [ "$got" = "$want" ] || { printf '%s: expected the %s layout:\n%s\ngot:\n%s\n' "$1" "$3" "$want" "$4" >&2; exit 1; }
+    [ ! -s "$root/err" ] || { echo "$1: wrote to stderr: $(cat "$root/err")" >&2; exit 1; }
+  }
+
+  huge=9999999999999999999999
+  for cli in claude copilot; do
+    p=CLAUDE_STATUSLINE
+    [ "$cli" = claude ] || p=COPILOT_STATUSLINE
+    layout_is "$cli 80x30" "$cli" full "$(layout_render "$cli" 80 30)"
+    layout_is "$cli 79x30" "$cli" compact "$(layout_render "$cli" 79 30)"
+    layout_is "$cli 80x29" "$cli" compact "$(layout_render "$cli" 80 29)"
+    layout_is "$cli 20x10" "$cli" compact "$(layout_render "$cli" 20 10)"
+    layout_is "$cli own limits met" "$cli" full "$(layout_render "$cli" 60 20 "${p}_MIN_COLS=60" "${p}_MIN_ROWS=20")"
+    layout_is "$cli own column limit" "$cli" compact "$(layout_render "$cli" 150 40 "${p}_MIN_COLS=151")"
+    layout_is "$cli own row limit" "$cli" compact "$(layout_render "$cli" 150 40 "${p}_MIN_ROWS=41")"
+    layout_is "$cli limits off" "$cli" full "$(layout_render "$cli" 60 20 "${p}_MIN_COLS=0" "${p}_MIN_ROWS=0")"
+    layout_is "$cli one limit off" "$cli" compact "$(layout_render "$cli" 90 20 "${p}_MIN_COLS=0")"
+    for bad in wide -1 001 1234567890 "$huge"; do
+      layout_is "$cli limit '$bad'" "$cli" compact "$(layout_render "$cli" 79 30 "${p}_MIN_COLS=$bad")"
+      layout_is "$cli row limit '$bad'" "$cli" compact "$(layout_render "$cli" 80 29 "${p}_MIN_ROWS=$bad")"
+      layout_is "$cli limit '$bad' at 80x30" "$cli" full "$(layout_render "$cli" 80 30 "${p}_MIN_COLS=$bad" "${p}_MIN_ROWS=$bad")"
+    done
+    out="$(layout_render "$cli" 90 20 "${p}_PAD_TOP=1")"
+    [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] ||
+      { echo "$cli: an explicit PAD_TOP should hold in the compact layout: $out" >&2; exit 1; }
+    out="$(layout_render "$cli" 120 30 "${p}_PAD_TOP=0")"
+    [ "$(printf '%s\n' "$out" | sed -n 1p)" = "$line1 $([ "$cli" = claude ] || printf 'Tasks 1 │ ')$time $bar" ] ||
+      { echo "$cli: an explicit PAD_TOP should hold in the full layout: $out" >&2; exit 1; }
+  done
+
+  # An unknown or malformed size is the full layout. Copilot asks the terminal first.
+  while IFS='|' read -r cols rows; do
+    layout_is "claude size '$cols' '$rows'" claude full "$(layout_render claude "$cols" "$rows")"
+    layout_is "copilot size '$cols' '$rows', no terminal" copilot full "$(layout_pty 0 0 "COLUMNS=$cols" "LINES=$rows")"
+    layout_is "copilot size '$cols' '$rows', 70x50 terminal" copilot compact "$(layout_pty 50 70 "COLUMNS=$cols" "LINES=$rows")"
+  done <<SIZES
+|
+120|
+|30
+90|
+|20
+abc|30
+90|-5
+0|0
+079|30
+90|$huge
+$huge|20
+SIZES
+  layout_is "copilot 160x50 terminal" copilot full "$(layout_pty 50 160)"
+  layout_is "copilot 70x50 terminal" copilot compact "$(layout_pty 50 70)"
+  layout_is "copilot 160x20 terminal" copilot compact "$(layout_pty 20 160)"
+  layout_is "copilot given size before the terminal's" copilot compact "$(layout_pty 50 160 COLUMNS=70 LINES=50)"
+
+  # An explicit segment list keeps the padding row, the whole Context item and the rows.
+  out="$(layout_render copilot 90 20 'COPILOT_STATUSLINE_SEGMENTS=model effort ctx')"
+  case "$out" in
+    $'\n'"$line1 $bar"$'\n'"$rule"$'\n'*"Explorer: look around"*) ;;
+    *) echo "copilot: an explicit segment list should turn the compact layout off: $out" >&2; exit 1 ;;
+  esac
+  for cli in claude copilot; do
+    jq -e '.statusLine.refreshInterval == 2' "config/$cli/settings.json" >/dev/null ||
+      { echo "$cli settings: refreshInterval 2 is required, or a resize does not rerun the status line" >&2; exit 1; }
+  done
+
+  # Every item at once, in order. Line 2 counts the repo's extra worktrees, without one
+  # whose folder is gone; the btw check covers a repo with none, where the item hides.
+  # A worktree added after the first render is not counted while the Git data is cached.
+  repo="$root/repo"
+  git init -q -b plain "$repo"
+  git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m one
+  for name in a b gone; do git -C "$repo" worktree add -q -b "$name" "$root/wt-$name" 2>/dev/null; done
+  rm -rf "$root/wt-gone"
+  mkdir -p "$HOME/.cache/mermaid-tty"
+  printf 1 >"$HOME/.cache/mermaid-tty/btw-s1"
+  export CLAUDE_STATUSLINE_MIN_COLS=0 CLAUDE_STATUSLINE_MIN_ROWS=0 COPILOT_STATUSLINE_MIN_COLS=0 COPILOT_STATUSLINE_MIN_ROWS=0
+  everything='{"session_id":"s1","model":{"display_name":"Opus (high)"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000},"cost":{"total_duration_ms":59000,"total_lines_added":3,"total_premium_requests":5}}'
+  for cli in claude copilot; do
+    script="$PWD/config/$cli/statusline.sh"
+    for dir in "$repo" "$root/wt-a"; do
+      full_lines() { (cd "$dir" && printf '%s' "$everything" | env -u COLUMNS -u LINES VIRTUAL_ENV=/x/env bash "$script" | tr -d '\r'); }
+      # The first word of each item on lines 2 and 3; line 1 is the padding row.
+      order="$(full_lines | sed -n 2,3p | sed 's/ │ /|/g' | awk -F'|' '{for (i = 1; i <= NF; i++) {split($i, w, " "); printf "%s ", w[1]}; print ""}')"
+      want="$([ "$cli" = claude ] && echo 'Model Effort Venv Session Context ' || echo 'Model Effort Req Tasks Venv Session Context ')"
+      [ "$order" = "$want"$'\n''Branch Worktrees Diff btw Path ' ] ||
+        { echo "$cli: wrong item order in $dir: $order" >&2; exit 1; }
+      branch=plain
+      [ "$dir" = "$repo" ] || branch=a
+      out="$(cd "$dir" && printf '%s' "$everything" | sed "s/Opus (high)/$([ "$cli" = claude ] && echo Opus || echo 'Opus (high)')/" |
+        env COLUMNS=60 LINES=20 "$([ "$cli" = claude ] && echo CLAUDE || echo COPILOT)_STATUSLINE_MIN_COLS=80" VIRTUAL_ENV=/x/env bash "$script" | tr -d '\r')"
+      [ "$out" = "Opus · high │ Context 45% │ Branch $branch clean │ Diff +3" ] ||
+        { echo "$cli: wrong compact line in $dir: $out" >&2; exit 1; }
+      git -C "$repo" worktree add -q -b "late-$cli" "$root/wt-late" 2>/dev/null
+      find "$TMPDIR" -type f -name 'git*' -exec touch {} +
+      case "$(full_lines)" in *"│ Worktrees 2 │"*) ;; *) echo "$cli: the worktree count should be cached in $dir" >&2; exit 1 ;; esac
+      find "$TMPDIR" -type f -name 'git*' -exec rm -f {} +
+      case "$(full_lines)" in *"│ Worktrees 3 │"*) ;; *) echo "$cli: a new worktree should be counted in $dir" >&2; exit 1 ;; esac
+      find "$TMPDIR" -type f -name 'git*' -exec rm -f {} +
+      git -C "$repo" worktree remove --force "$root/wt-late"
+      git -C "$repo" branch -q -D "late-$cli"
+    done
+  done
+  unset CLAUDE_STATUSLINE_MIN_COLS CLAUDE_STATUSLINE_MIN_ROWS COPILOT_STATUSLINE_MIN_COLS COPILOT_STATUSLINE_MIN_ROWS
+
+  # A session with no time yet hides the item.
+  for cli in claude copilot; do
+    out="$(printf '{"model":{"display_name":"Opus"},"cost":{"total_duration_ms":0}}' |
+      env COLUMNS=120 LINES=30 bash "config/$cli/statusline.sh")"
+    case "$out" in
+      *Session*) echo "$cli: a zero session time should hide Session: $out" >&2; exit 1 ;;
+      *"Model Opus"*) ;;
+      *) echo "$cli: the line should still render with a zero session time: $out" >&2; exit 1 ;;
+    esac
+  done
+
+  # Copilot still offers WakaTime by name.
+  out="$(layout_render copilot 120 30 COPILOT_STATUSLINE_SEGMENTS=waka)"
+  case "$out" in *"WakaTime 2h 9m"*) ;; *) echo "copilot: the waka segment should still work by name: $out" >&2; exit 1 ;; esac
+  echo "statusline layout ok"
 )
 
 run_statusline_plugin_smoke() {
@@ -2668,6 +2867,17 @@ SH
     echo "Model icon lost its aqua accent / muted label" >&2
     return 1
   }
+  # The compact layout's model item has no label: an aqua icon, a muted dot.
+  for script in config/claude/statusline.sh config/copilot/statusline.sh; do
+    code=39
+    [ "$script" = config/claude/statusline.sh ] || code=97
+    out_icons="$(printf '{"model":{"display_name":"Sonnet (max)"},"effort":{"level":"max"}}' | HOME="$test_home" \
+      CLAUDE_STATUSLINE_MIN_COLS=80 COPILOT_STATUSLINE_MIN_COLS=80 COLUMNS=70 LINES=40 bash "$script")"
+    case "$out_icons" in
+      *$'\033[36m\xef\x8b\x9b\033[0m \033['"$code"mSonnet*$'\033[90m · \033[0m\033['"$code"mmax$'\033[0m'*) ;;
+      *) echo "$script: compact model item lost its styling: $out_icons" >&2; return 1 ;;
+    esac
+  done
   # Capacity suffix and ordinary separators use the dim foreground, not C_DIM.
   printf '%s' "$out" | grep -Fq $'\033[90m of 100k\033[0m' || {
     echo "context capacity is not using the dim foreground role" >&2
@@ -5276,6 +5486,7 @@ run_smoke() {
   run_apollo_claude_hook_smoke
   run_statusline_smoke
   run_statusline_btw_smoke
+  run_statusline_layout_smoke
   run_statusline_plugin_smoke
   bash -n install.sh
   run_zsh_syntax
