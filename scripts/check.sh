@@ -272,8 +272,9 @@ subprocess.run(["bash", "config/copilot/statusline.sh"], preexec_fn=attach, chec
     layout_is "$cli own row limit" "$cli" compact "$(layout_render "$cli" 150 40 "${p}_MIN_ROWS=41")"
     layout_is "$cli limits off" "$cli" full "$(layout_render "$cli" 60 20 "${p}_MIN_COLS=0" "${p}_MIN_ROWS=0")"
     layout_is "$cli one limit off" "$cli" compact "$(layout_render "$cli" 90 20 "${p}_MIN_COLS=0")"
-    for bad in wide -1 1234567890 "$huge"; do
+    for bad in wide -1 001 1234567890 "$huge"; do
       layout_is "$cli limit '$bad'" "$cli" compact "$(layout_render "$cli" 79 30 "${p}_MIN_COLS=$bad")"
+      layout_is "$cli row limit '$bad'" "$cli" compact "$(layout_render "$cli" 80 29 "${p}_MIN_ROWS=$bad")"
       layout_is "$cli limit '$bad' at 80x30" "$cli" full "$(layout_render "$cli" 80 30 "${p}_MIN_COLS=$bad" "${p}_MIN_ROWS=$bad")"
     done
     out="$(layout_render "$cli" 90 20 "${p}_PAD_TOP=1")"
@@ -356,6 +357,17 @@ SIZES
     done
   done
   unset CLAUDE_STATUSLINE_MIN_COLS CLAUDE_STATUSLINE_MIN_ROWS COPILOT_STATUSLINE_MIN_COLS COPILOT_STATUSLINE_MIN_ROWS
+
+  # A session with no time yet hides the item.
+  for cli in claude copilot; do
+    out="$(printf '{"model":{"display_name":"Opus"},"cost":{"total_duration_ms":0}}' |
+      env COLUMNS=120 LINES=30 bash "config/$cli/statusline.sh")"
+    case "$out" in
+      *Session*) echo "$cli: a zero session time should hide Session: $out" >&2; exit 1 ;;
+      *"Model Opus"*) ;;
+      *) echo "$cli: the line should still render with a zero session time: $out" >&2; exit 1 ;;
+    esac
+  done
 
   # Copilot still offers WakaTime by name.
   out="$(layout_render copilot 120 30 COPILOT_STATUSLINE_SEGMENTS=waka)"
