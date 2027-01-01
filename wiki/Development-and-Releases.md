@@ -38,7 +38,7 @@ config/claude/statusline.sh
 config/copilot/statusline.sh
 ```
 
-Keep the same two-line shape (a padding row, then two lines), ANSI colors, and per-directory Git cache. Keep the provider fields different: Copilot shows premium requests and custom live-subagent rows; Claude shows neither.
+Keep the same full layout (a padding row, then two lines), the same one-line compact layout (model and effort, context percentage, branch, Diff) below 80 columns or 30 rows, ANSI colors, and per-directory Git cache. Keep the provider fields of the full layout different: Copilot shows premium requests and custom live-subagent rows; Claude shows neither.
 
 Keep these model routes:
 

@@ -24,7 +24,7 @@ Change the managed model in `config/copilot/settings.json`; `gg` does not add a 
 
 The custom footer hides built-in fields and runs `~/.copilot/statusline.sh`.
 
-Copilot can add or remove a `staff` field at runtime. Keep that field out of the tracked file. In `statusLine`, only the simple `padding` field is supported. Per-side spacing belongs in the shell script.
+Copilot can add or remove a `staff` field at runtime. Keep that field out of the tracked file. In `statusLine`, `padding` is the only spacing field that works. Per-side spacing belongs in the shell script. `refreshInterval` is `2` seconds, so the status line follows a window resize.
 
 ## Global instructions
 
@@ -99,14 +99,16 @@ Remove any later `alias copilot=...` from `~/.zshrc`; it would override the mana
 
 The Copilot status line shares the two-line design and the terminal's ANSI colors with Claude. A padding row comes first, then:
 
-1. model, effort, requests, WakaTime, tasks (hidden when no subagent runs), venv, and context last (a ten-cell bar, the percentage, and the capacity)
-2. branch first, with its indicators (✓ clean or ● dirty, ahead/behind, and a stash icon with the count when there are stashes), then Diff (this session's `+added` in green and `-removed` in red, only the nonzero parts, hidden when both are 0), then btw (mermaid-tty's `/btw` item, shared with Claude's status line; hidden here, as mermaid-tty runs only in Claude Code), and the folder path at the right end
+1. model, effort, requests, tasks (hidden when no subagent runs), venv, Session (the `wall` segment: how long the session has run, such as `1h23m`), and context last (a ten-cell bar, the percentage, and the capacity)
+2. branch first, with its indicators (✓ clean or ● dirty, ahead/behind, and a stash icon with the count when there are stashes), then Worktrees (how many the repository has besides the main one, whoever made them; hidden at 0), then Diff (this session's `+added` in green and `-removed` in red, only the nonzero parts, hidden when both are 0), then btw (mermaid-tty's `/btw` item, shared with Claude's status line; hidden here, as mermaid-tty runs only in Claude Code), and the folder path at the right end
 
 Every item is an accent-colored Nerd Font icon, a muted label, and its value; a thin rule separates items, and an item without data is hidden. With `COLUMNS` known, the path is right-aligned and shortened from the left (`…/`) to fit; otherwise it follows the other items. Live-subagent rows stay below the two lines.
 
+The layout follows the window or pane size. Below 80 columns or 30 rows, both status lines use a compact layout: one line with model and effort as one item without a label (`Opus 5.6 · high`), context, branch, and Diff, and no padding row. Context shows only its percentage there, without the bar and the capacity. The other items and the live-subagent rows are not shown there. After a resize the layout changes at the next refresh, within about two seconds. Copilot does not send the size, so the script asks the terminal (`stty size` on `/dev/tty`). When the size is unknown, the two lines show. Setting `COPILOT_STATUSLINE_SEGMENTS` turns the compact layout off.
+
 It reads session JSON with one `jq` call. Both provider status scripts use only the terminal's 16 ANSI colors, so they follow the terminal theme. Git data is cached for five seconds per working directory. GitHub auth data is cached for five minutes.
 
-The `skills` and `agent` segments are no longer in the default list; add them with `COPILOT_STATUSLINE_SEGMENTS`. They count user and project files plus the skills and agents of each enabled plugin. The script reads `installedPlugins[]` (`cache_path`, `enabled`) from `~/.copilot/config.json`, skipping its `//` comment lines, and counts `skills/*/SKILL.md` and `agents/*.md` there. The plugin counts are cached until that file changes.
+The `waka` (WakaTime), `skills`, and `agent` segments are no longer in the default list; add them with `COPILOT_STATUSLINE_SEGMENTS`. `skills` and `agent` count user and project files plus the skills and agents of each enabled plugin. The script reads `installedPlugins[]` (`cache_path`, `enabled`) from `~/.copilot/config.json`, skipping its `//` comment lines, and counts `skills/*/SKILL.md` and `agents/*.md` there. The plugin counts are cached until that file changes.
 
 Copilot uses one color that Claude's status line does not: bright white. Model, Effort, Path, and Branch print their values in the bright foreground role, so the identity of the session stands out from ordinary values. Labels use the inactive foreground role; the icon before each label carries its accent: Model and Path are aqua, Branch is orange (ANSI yellow), Context is blue. Segment separators, the empty context cells, and the context capacity suffix also use the inactive foreground role rather than the plain dim attribute. The live-subagent rows and their separator are unchanged. Labels are bright black, the ANSI gray.
 
@@ -116,10 +118,12 @@ Useful environment switches:
 |---|---|
 | `COPILOT_STATUSLINE_NO_ICONS=1` | Hide icons |
 | `COPILOT_STATUSLINE_NO_COLOR=1` | Hide colors |
-| `COPILOT_STATUSLINE_PAD_TOP=N` | Set padding rows (default 1) |
+| `COPILOT_STATUSLINE_MIN_COLS=N` | Set the columns the two lines need (default 80; `0` turns the limit off) |
+| `COPILOT_STATUSLINE_MIN_ROWS=N` | Set the rows the two lines need (default 30; `0` turns the limit off) |
+| `COPILOT_STATUSLINE_PAD_TOP=N` | Set padding rows (default 1, or 0 in the compact layout) |
 | `COPILOT_STATUSLINE_PAD_LEFT=N` | Add left space |
 | `COPILOT_STATUSLINE_PAD_RIGHT=N` | Add right space |
-| `COPILOT_STATUSLINE_SEGMENTS="..."` | Set segment order |
+| `COPILOT_STATUSLINE_SEGMENTS="..."` | Set segment order; turns the compact layout off |
 | `COPILOT_STATUSLINE_GIT_TTL=N` | Set Git cache seconds |
 | `COPILOT_STATUSLINE_MAX_SUBAGENTS=N` | Limit live rows |
 

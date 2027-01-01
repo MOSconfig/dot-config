@@ -29,7 +29,8 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.copilot/statusline.sh"
+    "command": "~/.copilot/statusline.sh",
+    "refreshInterval": 2
   },
   "hooks": {
     "sessionStart": [

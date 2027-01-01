@@ -24,7 +24,7 @@ streaming:   on
 
 自定义 footer 隐藏内置字段，并运行 `~/.copilot/statusline.sh`。
 
-Copilot 可能在运行时添加或删除 `staff` 字段。不要把它留在受管文件中。在 `statusLine` 中，只有简单的 `padding` 字段受支持。每个方向的间距应由 shell 脚本处理。
+Copilot 可能在运行时添加或删除 `staff` 字段。不要把它留在受管文件中。在 `statusLine` 中，`padding` 是唯一有效的间距字段。每个方向的间距应由 shell 脚本处理。`refreshInterval` 为 `2` 秒，因此状态栏会跟随窗口大小的变化。
 
 ## 全局指令
 
@@ -99,14 +99,16 @@ source ~/.oh-my-zsh/custom/gg.zsh
 
 Copilot 状态栏与 Claude 共享两行设计和终端的 ANSI 颜色。最上面是一行留白，然后是：
 
-1. 模型、effort、请求、WakaTime、tasks（没有 subagent 运行时隐藏）、venv，最后是 context（十格进度条、百分比和容量）
-2. 先是 branch 及其标记（✓ 干净或 ● 有修改、领先/落后，有 stash 时显示 stash 图标和数量），然后是 Diff（本会话绿色的 `+新增` 和红色的 `-删除`，只显示非零部分，两者都为 0 时隐藏），然后是 btw（mermaid-tty 的 `/btw` 项，与 Claude 状态栏共用；由于 mermaid-tty 只在 Claude Code 中运行，这里始终隐藏），文件夹路径在行的最右端
+1. 模型、effort、请求、tasks（没有 subagent 运行时隐藏）、venv、Session（`wall` 段：会话已运行的时间，例如 `1h23m`），最后是 context（十格进度条、百分比和容量）
+2. 先是 branch 及其标记（✓ 干净或 ● 有修改、领先/落后，有 stash 时显示 stash 图标和数量），然后是 Worktrees（仓库中除主 worktree 之外的数量，不论由谁创建；为 0 时隐藏），然后是 Diff（本会话绿色的 `+新增` 和红色的 `-删除`，只显示非零部分，两者都为 0 时隐藏），然后是 btw（mermaid-tty 的 `/btw` 项，与 Claude 状态栏共用；由于 mermaid-tty 只在 Claude Code 中运行，这里始终隐藏），文件夹路径在行的最右端
 
 每一项都是带强调色的 Nerd Font 图标、弱化的标签和值；项之间用细竖线分隔，没有数据的项会隐藏。已知 `COLUMNS` 时，路径右对齐，并从左侧缩短（`…/`）以适应宽度；否则路径跟在其他项后面。live-subagent rows 仍显示在两行下面。
 
+布局跟随窗口或 pane 的大小。少于 80 列或 30 行时，两个状态栏都使用紧凑布局：只有一行，依次为合为一项且不带标签的模型和 effort（`Opus 5.6 · high`）、context、branch 和 Diff，没有留白行。此时 context 只显示百分比，不显示进度条和容量。其他项和 live-subagent rows 在紧凑布局中不显示。调整大小后，布局在下一次刷新时改变，约两秒之内。Copilot 不提供大小，因此脚本向终端查询（对 `/dev/tty` 运行 `stty size`）。大小未知时显示两行。设置 `COPILOT_STATUSLINE_SEGMENTS` 会关闭紧凑布局。
+
 它用一次 `jq` 读取 session JSON。两个 provider 状态脚本只使用终端的 16 种 ANSI 颜色，因此会跟随终端主题。Git 数据按工作目录缓存五秒。GitHub auth 数据缓存五分钟。
 
-`skills` 和 `agent` 段不再在默认列表中；可用 `COPILOT_STATUSLINE_SEGMENTS` 加回。它们统计 user 和 project 文件，也统计每个已启用 plugin 的 skills 和 agents。脚本从 `~/.copilot/config.json` 读取 `installedPlugins[]`（`cache_path`、`enabled`），跳过其中的 `//` 注释行，并统计其中的 `skills/*/SKILL.md` 和 `agents/*.md`。plugin 数量会缓存到该文件变化为止。
+`waka`（WakaTime）、`skills` 和 `agent` 段不再在默认列表中；可用 `COPILOT_STATUSLINE_SEGMENTS` 加回。`skills` 和 `agent` 统计 user 和 project 文件，也统计每个已启用 plugin 的 skills 和 agents。脚本从 `~/.copilot/config.json` 读取 `installedPlugins[]`（`cache_path`、`enabled`），跳过其中的 `//` 注释行，并统计其中的 `skills/*/SKILL.md` 和 `agents/*.md`。plugin 数量会缓存到该文件变化为止。
 
 Copilot 使用一种 Claude 状态栏不用的颜色：亮白色。Model、Effort、Path 和 Branch 的值使用亮前景角色，让会话身份从普通值中突出。标签使用暗前景角色；标签前的图标带强调色：Model 和 Path 为青色，Branch 为橙色（ANSI 黄色），Context 为蓝色。普通分隔符、空的 context 格和 context 容量后缀也使用暗前景角色，而不是纯 dim 属性。实时 subagent 行及其分隔线保持不变。标签为亮黑色，即 ANSI 灰色。
 
@@ -116,10 +118,12 @@ Copilot 使用一种 Claude 状态栏不用的颜色：亮白色。Model、Effor
 |---|---|
 | `COPILOT_STATUSLINE_NO_ICONS=1` | 隐藏图标 |
 | `COPILOT_STATUSLINE_NO_COLOR=1` | 隐藏颜色 |
-| `COPILOT_STATUSLINE_PAD_TOP=N` | 设置留白行数（默认 1） |
+| `COPILOT_STATUSLINE_MIN_COLS=N` | 设置两行布局所需的列数（默认 80；`0` 关闭该界限） |
+| `COPILOT_STATUSLINE_MIN_ROWS=N` | 设置两行布局所需的行数（默认 30；`0` 关闭该界限） |
+| `COPILOT_STATUSLINE_PAD_TOP=N` | 设置留白行数（默认 1，紧凑布局中为 0） |
 | `COPILOT_STATUSLINE_PAD_LEFT=N` | 添加左侧空白 |
 | `COPILOT_STATUSLINE_PAD_RIGHT=N` | 添加右侧空白 |
-| `COPILOT_STATUSLINE_SEGMENTS="..."` | 设置 segment 顺序 |
+| `COPILOT_STATUSLINE_SEGMENTS="..."` | 设置 segment 顺序；会关闭紧凑布局 |
 | `COPILOT_STATUSLINE_GIT_TTL=N` | 设置 Git cache 秒数 |
 | `COPILOT_STATUSLINE_MAX_SUBAGENTS=N` | 限制 live rows |
 

@@ -213,12 +213,14 @@ source ~/.oh-my-zsh/custom/cc.zsh
 
 Claude 与 Copilot 状态栏共享两行设计、终端的 ANSI 颜色和每目录五秒 Git cache。最上面是一行留白，然后是：
 
-1. 模型、effort、WakaTime、venv，最后是 context（十格进度条、百分比和容量，例如 `45% of 1.0M`）
-2. 先是 branch 及其标记（✓ 干净或 ● 有修改、领先/落后，有 stash 时显示 stash 图标和数量），然后是 Diff（本会话绿色的 `+新增` 和红色的 `-删除`，只显示非零部分，两者都为 0 时隐藏），然后是 btw（mermaid-tty 在本会话中回答 `/btw` 期间显示 `answering Ns`），文件夹路径在行的最右端
+1. 模型、effort、venv、Session（会话已运行的时间，例如 `1h23m`），最后是 context（十格进度条、百分比和容量，例如 `45% of 1.0M`）
+2. 先是 branch 及其标记（✓ 干净或 ● 有修改、领先/落后，有 stash 时显示 stash 图标和数量），然后是 Worktrees（仓库中除主 worktree 之外的数量，不论由谁创建；为 0 时隐藏），然后是 Diff（本会话绿色的 `+新增` 和红色的 `-删除`，只显示非零部分，两者都为 0 时隐藏），然后是 btw（mermaid-tty 在本会话中回答 `/btw` 期间显示 `answering Ns`），文件夹路径在行的最右端
 
-每一项都是带强调色的 Nerd Font 图标、弱化的标签和值；项之间用细竖线分隔，没有数据的项会隐藏。已知 `COLUMNS` 时，路径右对齐，并从左侧缩短（`…/`）以适应宽度；否则路径跟在其他项后面。`CLAUDE_STATUSLINE_PAD_TOP` 设置留白行数（默认 1）。
+每一项都是带强调色的 Nerd Font 图标、弱化的标签和值；项之间用细竖线分隔，没有数据的项会隐藏。已知 `COLUMNS` 时，路径右对齐，并从左侧缩短（`…/`）以适应宽度；否则路径跟在其他项后面。`CLAUDE_STATUSLINE_PAD_TOP` 设置留白行数（默认 1，紧凑布局中为 0）。
 
-WakaTime 的数值缓存五分钟；无论成功与否，五分钟内最多尝试获取一次，因此两秒的刷新间隔不会在每次渲染时都启动一个失败的 `wakatime-cli`。两个脚本只使用终端的 16 种 ANSI 颜色，因此会跟随终端主题。禁用颜色时，它们仍会输出可读的无色内容。Claude 自定义状态栏没有 live-subagent 数量或树，因为 Claude Code 已有原生 subagent UI。Copilot 保留自定义 rows。
+布局跟随窗口或 pane 的大小。少于 80 列或 30 行时，两个状态栏都使用紧凑布局：只有一行，依次为合为一项且不带标签的模型和 effort（`Opus 5.6 · high`）、context、branch 和 Diff，没有留白行。此时 context 只显示百分比，不显示进度条和容量。其他项（包括 btw）在紧凑布局中不显示。调整大小后，布局在下一次刷新时改变，约两秒之内。大小未知时显示两行。`CLAUDE_STATUSLINE_MIN_COLS`（默认 80）和 `CLAUDE_STATUSLINE_MIN_ROWS`（默认 30）用来修改界限；`0` 关闭对应的界限。请在启动 Claude Code 的 shell 中设置它们。
+
+两个脚本只使用终端的 16 种 ANSI 颜色，因此会跟随终端主题。禁用颜色时，它们仍会输出可读的无色内容。Claude 自定义状态栏没有 live-subagent 数量或树，因为 Claude Code 已有原生 subagent UI。Copilot 保留自定义 rows。
 
 btw 项读取 mermaid-tty 的标记 `~/.cache/mermaid-tty/btw-<session_id>`，按状态栏输入中顶层的 `session_id`（小写 UUID）区分会话；含其他字符的 id 没有标记，因此不区分大小写的磁盘也不会让两个会话共用一个文件。只读取这一个标记，因此无论过去的会话留下多少空标记，渲染开销都不变。当输入只出现一次 `session_id` 且没有转义时，直接从文本读取 id；否则先由 `jq` 解析出顶层 id，因此键的顺序不会决定读取哪个标记。一旦该标记表明正在回答 `/btw`，`jq` 还会确认这个 id 是顶层的那一个。标记内容恰好为 `1`（结尾换行除外）且在 300 秒内修改过时显示，并显示从那时起的秒数，否则隐藏。因此，会话崩溃后留下的标记最多五分钟后就不再显示。由于受管理的 `env` 设置了 `MERMAID_TTY_BTW_STATUS=file`，mermaid-tty 会写这个标记，而不是在提示符下方显示自己的状态行。`/btw` 不会产生回复，也就不会让状态栏重新运行，因此 `refreshInterval` 为 2 秒。Copilot 状态栏为保持共同布局也有同样的项，但 mermaid-tty 只在 Claude Code 中运行，所以在那里始终隐藏。
 

@@ -38,7 +38,7 @@ config/claude/statusline.sh
 config/copilot/statusline.sh
 ```
 
-保持相同两行布局（一行留白，然后两行内容）、ANSI 颜色和每目录 Git cache。Provider 字段保持不同：Copilot 显示 premium 请求和自定义 live-subagent rows；Claude 两者都不显示。
+保持相同的完整布局（一行留白，然后两行内容）、少于 80 列或 30 行时相同的单行紧凑布局（模型和 effort、context 百分比、branch、Diff）、ANSI 颜色和每目录 Git cache。完整布局的 Provider 字段保持不同：Copilot 显示 premium 请求和自定义 live-subagent rows；Claude 两者都不显示。
 
 保持这些模型路由：
 
