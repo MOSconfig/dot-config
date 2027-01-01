@@ -60,15 +60,21 @@ apollo server reload-config
 
 ## Agent hook
 
-Claude Code 在会话开始时运行 Apollo TUI 的会话 hook：
+Claude Code 在会话开始时以及每条消息时运行 Apollo 的会话 hook：
 
 ```sh
 [ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true
 ```
 
-在 Apollo pane 里，它把 Claude 会话 id 告诉 Apollo。停止、崩溃或重启电脑后，该 pane 会恢复并运行 `claude --resume <id>`。只有安装 hook 之后开始的会话才能恢复。在 Apollo 之外，或者脚本不存在时，它什么也不输出。
+在 Apollo pane 里，它做三件事：
 
-`install.sh` 用已安装的 `apollo integration install claude` 写出这个脚本，所以它和该 Apollo 版本一致。它让 Apollo 安装器写入一个临时目录，所以 Apollo 不会修改受管的 `settings.json`。`PATH` 上没有 `apollo` 时，这一步什么也不做。不要自己运行 `apollo integration install claude`：它会在受管文件里再加一条绝对路径的条目。升级 Apollo 后运行 `./install.sh`（或 `uu`）刷新脚本。之后 `apollo integration status` 会报告 `claude: current`。
+- 把 Claude 会话 id 告诉 Apollo。停止、崩溃或重启电脑后，该 pane 会恢复并运行 `claude --resume <id>`。只有安装 hook 之后开始的会话才能恢复。
+- 告诉 Claude 它运行在 Apollo 中、id 和名字是什么，以及对其他 agent 和持续运行的程序优先使用 `apc`。
+- 把你在 Apollo 里给该 agent 起的名字设为 Claude 会话的名字，效果与 `/rename` 相同。新名字随下一条消息到达。你没有起名时，Claude 保留自己的标题。
+
+后两项需要 Apollo TUI 1.0.3 或更高版本。在 Apollo 之外，或者脚本不存在时，它什么也不输出。
+
+`install.sh` 用已安装的 `apollo integration install claude` 写出这个脚本，所以它和该 Apollo 版本一致。它让 Apollo 安装器写入一个临时目录，所以 Apollo 不会修改受管的 `settings.json`。`PATH` 上没有 `apollo` 时，这一步什么也不做。不要自己运行 `apollo integration install claude`：它会在受管文件里再加一条绝对路径的条目。升级 Apollo 后运行 `./install.sh`（或 `uu`）刷新脚本：在这里 Apollo 不会自己更新它，因为受管文件里的命令不是 Apollo 写的那一条。出于同样的原因，`apollo integration status` 和 `apollo-app integration status` 会显示 `needs repair`，并在括号里给出版本。只需版本正确。
 
 ## 设置修改
 

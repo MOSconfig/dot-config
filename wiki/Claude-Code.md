@@ -83,6 +83,7 @@ Relay list and effort changes hot-reload. Start a new Claude Code session to pic
 | `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`; show image thumbnails in the fullscreen transcript. Claude Code turns them off for third-party providers, and the relay counts as one. Needs Claude Code 2.1.346 or later; without thumbnails a pasted image shows as `[Image #1]` text |
 | `autoCompactEnabled` | `true` |
 | `idleCompaction` | `true`; summarize a conversation of 200K+ tokens left idle for about 54 minutes, before its one-hour prompt cache expires. Needs Claude Code 2.1.290 or later |
+| `autoContinueAtUsageLimit` | `true`; a session that stopped at a usage limit goes on by itself once the limit is over |
 | `autoCompactWindow` | `770000`; retained configured window, not a measured trigger |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | `"100"`; retained percentage override |
 | `feedbackDrafts` | `off` |

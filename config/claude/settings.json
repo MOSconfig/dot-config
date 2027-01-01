@@ -62,6 +62,17 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -151,6 +162,7 @@
   "theme": "dark-ansi",
   "autoCompactEnabled": true,
   "idleCompaction": true,
+  "autoContinueAtUsageLimit": true,
   "crossSessionInbound": "accept",
   "skipAutoPermissionPrompt": true
 }

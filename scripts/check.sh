@@ -5350,6 +5350,9 @@ run_apollo_claude_hook_smoke() {
       | .hooks[] | select(.type == "command" and .command == $c and .timeout == 10)] | length == 1' \
       config/claude/settings.json >/dev/null \
       || { echo "apollo: config/claude/settings.json has no Apollo SessionStart hook" >&2; exit 1; }
+    jq -e --arg c "$cmd" '[.hooks.UserPromptSubmit[]? | .hooks[] | select(.type == "command" and .command == $c and .timeout == 10)]
+      | length == 1' config/claude/settings.json >/dev/null \
+      || { echo "apollo: config/claude/settings.json does not run the Apollo hook with each message" >&2; exit 1; }
     ! grep -q '/Users/\|/home/' config/claude/settings.json \
       || { echo "apollo: config/claude/settings.json names a home directory" >&2; exit 1; }
 

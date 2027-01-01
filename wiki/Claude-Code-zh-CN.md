@@ -83,6 +83,7 @@ Relay 列表和 effort 修改会热重载。修改别名后请启动新的 Claud
 | `CLAUDE_CODE_IMAGE_THUMBNAILS` | `"1"`；在全屏对话中显示图片缩略图。Claude Code 对第三方提供方关闭缩略图，relay 也算第三方。需要 Claude Code 2.1.346 或更新版本；没有缩略图时，粘贴的图片显示为文字 `[Image #1]` |
 | `autoCompactEnabled` | `true` |
 | `idleCompaction` | `true`；20 万 token 以上的会话闲置约 54 分钟后，在一小时提示缓存过期前压缩为摘要。需要 Claude Code 2.1.290 或更新版本 |
+| `autoContinueAtUsageLimit` | `true`；因用量限制而停止的会话，在限制解除后会自动继续 |
 | `autoCompactWindow` | `770000`；保留的配置窗口，不是实测触发阈值 |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | `"100"`；保留的百分比覆盖值 |
 | `feedbackDrafts` | `off` |

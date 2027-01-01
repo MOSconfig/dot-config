@@ -60,15 +60,21 @@ apollo server reload-config
 
 ## Agent hooks
 
-Claude Code runs Apollo TUI's session hook at session start:
+Claude Code runs Apollo's session hook at session start and with each message:
 
 ```sh
 [ -f ~/.claude/hooks/apollo-agent-state.sh ] && bash ~/.claude/hooks/apollo-agent-state.sh session || true
 ```
 
-Inside an Apollo pane, it tells Apollo the Claude session id. After a stop, a crash or a restart of the computer, the pane comes back and runs `claude --resume <id>`. Only sessions started after the hook was installed can resume. Outside Apollo, or without the script, it prints nothing.
+Inside an Apollo pane, it does three things:
 
-`install.sh` writes the script with the installed `apollo integration install claude`, so it matches that Apollo version. It runs the Apollo installer against a scratch folder, so Apollo never edits the tracked `settings.json`. Without `apollo` on `PATH`, the step does nothing. Do not run `apollo integration install claude` yourself: it adds a second, absolute-path entry to the tracked file. After an Apollo upgrade, run `./install.sh` (or `uu`) to refresh the script. `apollo integration status` then reports `claude: current`.
+- It tells Apollo the Claude session id. After a stop, a crash or a restart of the computer, the pane comes back and runs `claude --resume <id>`. Only sessions started after the hook was installed can resume.
+- It tells Claude that it runs in Apollo, with which id and name, and that it uses `apc` first for other agents and for programs that keep running.
+- It gives the Claude session the name that you gave the agent in Apollo, as `/rename` does. A new name arrives with the next message. Without a name of yours, Claude keeps its own title.
+
+The last two need Apollo TUI 1.0.3 or newer. Outside Apollo, or without the script, it prints nothing.
+
+`install.sh` writes the script with the installed `apollo integration install claude`, so it matches that Apollo version. It runs the Apollo installer against a scratch folder, so Apollo never edits the tracked `settings.json`. Without `apollo` on `PATH`, the step does nothing. Do not run `apollo integration install claude` yourself: it adds a second, absolute-path entry to the tracked file. After an Apollo upgrade, run `./install.sh` (or `uu`) to refresh the script: Apollo does not renew it by itself here, as the command in the tracked file is not its own. For the same reason `apollo integration status` and `apollo-app integration status` say `needs repair` with the version in brackets. Only the version has to be right.
 
 ## Settings edits
 
