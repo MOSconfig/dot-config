@@ -99,7 +99,7 @@ Remove any later `alias copilot=...` from `~/.zshrc`; it would override the mana
 
 The Copilot status line shares the two-line design and the terminal's ANSI colors with Claude. A padding row comes first, then:
 
-1. model, effort, requests, tasks (hidden when no subagent runs), venv, Session (the `wall` segment: how long the session has run, such as `1h23m`), and context last (a ten-cell bar, the percentage, and the capacity)
+1. model, effort, requests, tasks (hidden when no subagent runs), venv, Cache (the `cache_pct` segment: the share of this session's input read from the prompt cache, such as `88%`: green from 60%, yellow from 30%, red below), and context last (a ten-cell bar, the percentage, and the capacity)
 2. branch first, with its indicators (✓ clean or ● dirty, ahead/behind, and a stash icon with the count when there are stashes), then Worktrees (how many the repository has besides the main one, whoever made them; hidden at 0), then Diff (this session's `+added` in green and `-removed` in red, only the nonzero parts, hidden when both are 0), then btw (mermaid-tty's `/btw` item, shared with Claude's status line; hidden here, as mermaid-tty runs only in Claude Code), and the folder path at the right end
 
 Every item is an accent-colored Nerd Font icon, a muted label, and its value; a thin rule separates items, and an item without data is hidden. With `COLUMNS` known, the path is right-aligned and shortened from the left (`…/`) to fit; otherwise it follows the other items. Live-subagent rows stay below the two lines.
@@ -108,7 +108,7 @@ The layout follows the window or pane size. Below 80 columns or 30 rows, both st
 
 It reads session JSON with one `jq` call. Both provider status scripts use only the terminal's 16 ANSI colors, so they follow the terminal theme. Git data is cached for five seconds per working directory. GitHub auth data is cached for five minutes.
 
-The `waka` (WakaTime), `skills`, and `agent` segments are no longer in the default list; add them with `COPILOT_STATUSLINE_SEGMENTS`. `skills` and `agent` count user and project files plus the skills and agents of each enabled plugin. The script reads `installedPlugins[]` (`cache_path`, `enabled`) from `~/.copilot/config.json`, skipping its `//` comment lines, and counts `skills/*/SKILL.md` and `agents/*.md` there. The plugin counts are cached until that file changes.
+The `waka` (WakaTime), `wall` (session time), `skills`, and `agent` segments are not in the default list; add them with `COPILOT_STATUSLINE_SEGMENTS`. `skills` and `agent` count user and project files plus the skills and agents of each enabled plugin. The script reads `installedPlugins[]` (`cache_path`, `enabled`) from `~/.copilot/config.json`, skipping its `//` comment lines, and counts `skills/*/SKILL.md` and `agents/*.md` there. The plugin counts are cached until that file changes.
 
 Copilot uses one color that Claude's status line does not: bright white. Model, Effort, Path, and Branch print their values in the bright foreground role, so the identity of the session stands out from ordinary values. Labels use the inactive foreground role; the icon before each label carries its accent: Model and Path are aqua, Branch is orange (ANSI yellow), Context is blue. Segment separators, the empty context cells, and the context capacity suffix also use the inactive foreground role rather than the plain dim attribute. The live-subagent rows and their separator are unchanged. Labels are bright black, the ANSI gray.
 

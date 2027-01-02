@@ -214,7 +214,7 @@ Do not restore the old lifecycle counter hook.
 
 Claude and Copilot status lines share the same two-line design, the terminal's ANSI colors, and five-second per-directory Git cache. A padding row comes first, then:
 
-1. model, effort, venv, Session (how long the session has run, such as `1h23m`), and context last (a ten-cell bar, the percentage, and the capacity, such as `45% of 1.0M`)
+1. model, effort, venv, Cache (the share of this session's input read from the prompt cache, such as `88%`: green from 60%, yellow from 30%, red below; hidden when the provider does not report caching), and context last (a ten-cell bar, the percentage, and the capacity, such as `45% of 1.0M`)
 2. branch first, with its indicators (✓ clean or ● dirty, ahead/behind, and a stash icon with the count when there are stashes), then Worktrees (how many the repository has besides the main one, whoever made them; hidden at 0), then Diff (this session's `+added` in green and `-removed` in red, only the nonzero parts, hidden when both are 0), then btw (`answering Ns` while mermaid-tty answers a `/btw` in this session), and the folder path at the right end
 
 Every item is an accent-colored Nerd Font icon, a muted label, and its value; a thin rule separates items, and an item without data is hidden. With `COLUMNS` known, the path is right-aligned and shortened from the left (`…/`) to fit; otherwise it follows the other items. `CLAUDE_STATUSLINE_PAD_TOP` sets the padding rows (default 1, or 0 in the compact layout).
