@@ -14,14 +14,16 @@
 #                                               MODEL_REASONING_EFFORT)
 #   .context_window.used_percentage          -> Context bar (color-graded)
 #   .context_window.context_window_size      -> Context capacity
-#   .cost.total_duration_ms                 -> Session time
+#   .prompt_cache.hit_ratio                  -> Cache (hidden when
+#                                               .caching_observed is false)
 #   .cost.total_lines_added/removed          -> Diff (+a -r)
 #   .session_id                              -> btw (mermaid-tty's marker)
 #
 # Layout: a padding row, then two lines.
-#   L1: Model (aqua), Effort (purple), Venv (green), Session time (purple),
-#       and Context last (blue): a ten-cell bar, the percentage in
-#       green/yellow/red, and the capacity, e.g. "45% of 1.0M".
+#   L1: Model (aqua), Effort (purple), Venv (green), Cache (aqua): the
+#       session's prompt cache hit rate in green/yellow/red, and Context last
+#       (blue): a ten-cell bar, the percentage in green/yellow/red, and the
+#       capacity, e.g. "45% of 1.0M".
 #   L2: Branch (orange) with its indicators (✓ clean or ● dirty, aqua
 #       ahead/behind, and a purple stash icon with the count only when
 #       there are stashes), then Worktrees (purple): how many the repo has
@@ -69,7 +71,7 @@ file_mtime() {
 # --- Configuration ---------------------------------------------------------
 # A literal `\n` token in SEGMENTS starts the next line. `path` is placed at
 # the right end of its line. Segments without data take no space.
-SEGMENTS="model effort venv session ctx \n branch worktrees diff btw path"
+SEGMENTS="model effort venv cache ctx \n branch worktrees diff btw path"
 SEP=' │ '
 PAD_TOP=1
 COMPACT=0
@@ -99,7 +101,7 @@ ICONS_ON=1
 #
 #   U+F2DB microchip        = EF 8B 9B   Model
 #   U+F0E4 dashboard        = EF 83 A4   Effort
-#   U+F254 hourglass        = EF 89 94   Session
+#   U+F021 refresh          = EF 80 A1   Cache
 #   U+F1AE flask            = EF 86 AE   Venv
 #   U+F1C0 database         = EF 87 80   Context
 #   U+F126 code-fork        = EF 84 A6   Branch
@@ -110,7 +112,7 @@ ICONS_ON=1
 #   U+F07C folder-open      = EF 81 BC   Path
 ICON_MODEL=$'\xef\x8b\x9b'
 ICON_EFFORT=$'\xef\x83\xa4'
-ICON_SESSION=$'\xef\x89\x94'
+ICON_CACHE=$'\xef\x80\xa1'
 ICON_VENV=$'\xef\x86\xae'
 ICON_CTX=$'\xef\x87\x80'
 ICON_BRANCH=$'\xef\x84\xa6'
@@ -168,7 +170,7 @@ if [ "${1:-}" = "--test" ]; then
   done <<TEST_ICONS_EOF
 f2db|${ICON_MODEL}|Model
 f0e4|${ICON_EFFORT}|Effort
-f254|${ICON_SESSION}|Session
+f021|${ICON_CACHE}|Cache
 f1ae|${ICON_VENV}|Venv
 f1c0|${ICON_CTX}|Context
 f126|${ICON_BRANCH}|Branch
@@ -196,7 +198,7 @@ cwd=""
 effort_level=""
 ctx_pct=""
 ctx_size=""
-total_ms="0"
+cache_pct=""
 lines_added="0"
 lines_removed="0"
 
@@ -223,9 +225,24 @@ if [ -n "$session_json" ]; then
   jget_str "level";                     effort_level="$__JV"
   jget_num "used_percentage";           ctx_pct="$__JV"
   jget_num "context_window_size";       ctx_size="$__JV"
-  jget_num "total_duration_ms";         total_ms="${__JV%%.*}"
   jget_num "total_lines_added";         lines_added="${__JV:-0}"
   jget_num "total_lines_removed";       lines_removed="${__JV:-0}"
+  # Read only inside prompt_cache, which may hold one level of nested objects.
+  # The ratio is a plain decimal from 0 to 1; its first two decimals are the
+  # whole percent. Anything else, such as null, leaves the item hidden.
+  if [[ "$session_json" =~ \"prompt_cache\"[[:space:]]*:[[:space:]]*\{([^{}]|\{[^{}]*\})*\} ]]; then
+    prompt_cache="${BASH_REMATCH[0]#*\{}"
+    # Drop the nested objects, so that only its own fields are left.
+    while [[ "$prompt_cache" =~ \{[^{}]*\} ]]; do
+      prompt_cache="${prompt_cache/"${BASH_REMATCH[0]}"/}"
+    done
+    if [[ ! "$prompt_cache" =~ \"caching_observed\"[[:space:]]*:[[:space:]]*false ]] &&
+      [[ "$prompt_cache" =~ \"hit_ratio\"[[:space:]]*:[[:space:]]*(0(\.([0-9]+))?|1(\.0+)?)[[:space:]]*[,}] ]]; then
+      frac="${BASH_REMATCH[3]}00"
+      cache_pct=$((10#${frac:0:2}))
+      case "${BASH_REMATCH[1]}" in 1*) cache_pct=100 ;; esac
+    fi
+  fi
 fi
 
 # Report the Git state of the workspace, not of wherever Claude Code was
@@ -285,19 +302,6 @@ is_pos_int() {
     0) return 1 ;;
     *) return 0 ;;
   esac
-}
-
-# Format milliseconds as "1h23m", "23m" or "45s".
-fmt_ms() {
-  local ms=${1:-0}
-  local s=$((ms / 1000))
-  if [ "$s" -ge 3600 ]; then
-    printf '%dh%dm' $((s / 3600)) $(((s % 3600) / 60))
-  elif [ "$s" -ge 60 ]; then
-    printf '%dm' $((s / 60))
-  else
-    printf '%ds' "$s"
-  fi
 }
 
 # Format a token count for the Context capacity: 200000 -> 200k, 1000000 -> 1.0M.
@@ -416,11 +420,18 @@ seg_effort() {
   printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$lvl" "$C_RESET"
 }
 
-# Session time — how long this session has run, as Claude Code counts it.
-seg_session() {
-  is_pos_int "$total_ms" || return 0
-  label "$C_PURPLE" "$ICON_SESSION" 'Session'
-  printf -v __SEG '%s%s%s%s' "$__LBL" "$C_FG" "$(fmt_ms "$total_ms")" "$C_RESET"
+# Cache — the share of this session's input read from the prompt cache. Higher
+# is better, so it is graded red → yellow → green.
+seg_cache() {
+  [ -n "$cache_pct" ] || return 0
+  local color="$C_GREEN"
+  if [ "$cache_pct" -lt 30 ]; then
+    color="$C_RED"
+  elif [ "$cache_pct" -lt 60 ]; then
+    color="$C_YELLOW"
+  fi
+  label "$C_AQUA" "$ICON_CACHE" 'Cache'
+  printf -v __SEG '%s%s%d%%%s' "$__LBL" "$color" "$cache_pct" "$C_RESET"
 }
 
 # Context — a ten-cell bar, the used percentage graded green → yellow → red,

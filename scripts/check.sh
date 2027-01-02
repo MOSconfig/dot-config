@@ -208,7 +208,7 @@ run_statusline_layout_smoke() (
   printf '{"sessionId":"s1","toolCallId":"c1","agentDisplayName":"Explorer","agentDescription":"look around"}' |
     bash config/copilot/subagent-state.sh start
   layout_payload() {
-    printf '{"session_id":"s1","model":{"display_name":"%s"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000},"cost":{"total_duration_ms":4980000,"total_lines_added":12,"total_lines_removed":3},"cwd":"/","workspace":{"current_dir":"/"}}' "$1"
+    printf '{"session_id":"s1","model":{"display_name":"%s"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000,"total_input_tokens":1000,"total_cache_read_tokens":885},"prompt_cache":{"caching_observed":true,"miss_causes":{"ttl":1},"hit_ratio":0.885},"cost":{"total_duration_ms":4980000,"total_lines_added":12,"total_lines_removed":3},"cwd":"/","workspace":{"current_dir":"/"}}' "$1"
   }
 
   # $1 claude or copilot, $2 COLUMNS, $3 LINES; the rest are extra VAR=value settings.
@@ -239,7 +239,7 @@ subprocess.run(["bash", "config/copilot/statusline.sh"], preexec_fn=attach, chec
   bar='Context ▰▰▰▰▰▱▱▱▱▱ 45% of 1.0M'
   rule='----------------------------------------'
   line1='Model Opus │ Effort high │'
-  time='Session 1h23m │'
+  cache='Cache 88% │'
   line2='Diff +12 -3 │ Path /'
   # $1 what, $2 claude or copilot, $3 full or compact, $4 output. Path is right-aligned
   # when the columns are known, so the gap before it is compared as a rule.
@@ -248,10 +248,10 @@ subprocess.run(["bash", "config/copilot/statusline.sh"], preexec_fn=attach, chec
     got="$(printf '%s\n' "$4" | sed -E 's/^(Diff [+]12 -3) +Path /\1 │ Path /')"
     case "$2 $3" in
       *compact) want='Opus · high │ Context 45% │ Diff +12 -3' ;;
-      claude*) want="$(printf '\302\240\n%s %s\n%s' "$line1" "$time $bar" "$line2")" ;;
+      claude*) want="$(printf '\302\240\n%s %s\n%s' "$line1" "$cache $bar" "$line2")" ;;
       # The subagent rows end in a running time, so only their start is compared.
       copilot*)
-        want="$(printf '\n%s Tasks 1 │ %s\n%s\n%s' "$line1" "$time $bar" "$line2" "$rule")"
+        want="$(printf '\n%s Tasks 1 │ %s\n%s\n%s' "$line1" "$cache $bar" "$line2" "$rule")"
         case "$got" in *"$rule"*"Explorer: look around"*) got="${got%%"$rule"*}$rule" ;; esac
         ;;
     esac
@@ -281,7 +281,7 @@ subprocess.run(["bash", "config/copilot/statusline.sh"], preexec_fn=attach, chec
     [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] ||
       { echo "$cli: an explicit PAD_TOP should hold in the compact layout: $out" >&2; exit 1; }
     out="$(layout_render "$cli" 120 30 "${p}_PAD_TOP=0")"
-    [ "$(printf '%s\n' "$out" | sed -n 1p)" = "$line1 $([ "$cli" = claude ] || printf 'Tasks 1 │ ')$time $bar" ] ||
+    [ "$(printf '%s\n' "$out" | sed -n 1p)" = "$line1 $([ "$cli" = claude ] || printf 'Tasks 1 │ ')$cache $bar" ] ||
       { echo "$cli: an explicit PAD_TOP should hold in the full layout: $out" >&2; exit 1; }
   done
 
@@ -330,14 +330,14 @@ SIZES
   mkdir -p "$HOME/.cache/mermaid-tty"
   printf 1 >"$HOME/.cache/mermaid-tty/btw-s1"
   export CLAUDE_STATUSLINE_MIN_COLS=0 CLAUDE_STATUSLINE_MIN_ROWS=0 COPILOT_STATUSLINE_MIN_COLS=0 COPILOT_STATUSLINE_MIN_ROWS=0
-  everything='{"session_id":"s1","model":{"display_name":"Opus (high)"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000},"cost":{"total_duration_ms":59000,"total_lines_added":3,"total_premium_requests":5}}'
+  everything='{"session_id":"s1","model":{"display_name":"Opus (high)"},"effort":{"level":"high"},"context_window":{"used_percentage":45,"context_window_size":1000000,"total_input_tokens":1000,"total_cache_read_tokens":885},"prompt_cache":{"caching_observed":true,"miss_causes":{"ttl":1},"hit_ratio":0.885},"cost":{"total_duration_ms":59000,"total_lines_added":3,"total_premium_requests":5}}'
   for cli in claude copilot; do
     script="$PWD/config/$cli/statusline.sh"
     for dir in "$repo" "$root/wt-a"; do
       full_lines() { (cd "$dir" && printf '%s' "$everything" | env -u COLUMNS -u LINES VIRTUAL_ENV=/x/env bash "$script" | tr -d '\r'); }
       # The first word of each item on lines 2 and 3; line 1 is the padding row.
       order="$(full_lines | sed -n 2,3p | sed 's/ │ /|/g' | awk -F'|' '{for (i = 1; i <= NF; i++) {split($i, w, " "); printf "%s ", w[1]}; print ""}')"
-      want="$([ "$cli" = claude ] && echo 'Model Effort Venv Session Context ' || echo 'Model Effort Req Tasks Venv Session Context ')"
+      want="$([ "$cli" = claude ] && echo 'Model Effort Venv Cache Context ' || echo 'Model Effort Req Tasks Venv Cache Context ')"
       [ "$order" = "$want"$'\n''Branch Worktrees Diff btw Path ' ] ||
         { echo "$cli: wrong item order in $dir: $order" >&2; exit 1; }
       branch=plain
@@ -358,16 +358,73 @@ SIZES
   done
   unset CLAUDE_STATUSLINE_MIN_COLS CLAUDE_STATUSLINE_MIN_ROWS COPILOT_STATUSLINE_MIN_COLS COPILOT_STATUSLINE_MIN_ROWS
 
-  # A session with no time yet hides the item.
-  for cli in claude copilot; do
-    out="$(printf '{"model":{"display_name":"Opus"},"cost":{"total_duration_ms":0}}' |
-      env COLUMNS=120 LINES=30 bash "config/$cli/statusline.sh")"
+  # The cache hit rate: rounded down, green from 60%, yellow from 30%, red below.
+  cache_render() {
+    local cli="$1" payload="$2"
+    printf '{"model":{"display_name":"Opus"},%s}' "$payload" |
+      env -u CLAUDE_STATUSLINE_NO_COLOR -u COPILOT_STATUSLINE_NO_COLOR \
+        -u CLAUDE_STATUSLINE_NO_ICONS -u COPILOT_STATUSLINE_NO_ICONS \
+        COLUMNS=120 LINES=30 bash "config/$cli/statusline.sh"
+  }
+  while read -r ratio read_tokens pct color; do
+    want="$(printf '\033[36m\357\200\241 \033[90mCache\033[0m \033[%sm%s%%\033[0m' "$color" "$pct")"
+    for cli in claude copilot; do
+      out="$(cache_render "$cli" "\"prompt_cache\":{\"caching_observed\":true,\"hit_ratio\":$ratio},\"context_window\":{\"total_input_tokens\":1000,\"total_cache_read_tokens\":$read_tokens}")"
+      case "$out" in *"$want"*) ;; *) echo "$cli: a cache hit rate of $ratio should show $pct% in color $color: $out" >&2; exit 1 ;; esac
+    done
+  done <<RATES
+0 0 0 31
+0.05 50 5 31
+0.299 299 29 31
+0.3 300 30 33
+0.599 599 59 33
+0.6 600 60 32
+0.999 999 99 32
+1 1000 100 32
+RATES
+
+  # Without a usable rate the item hides and the rest of the line stays.
+  cache_hidden() {
+    local out
+    out="$(cache_render "$1" "$2")"
     case "$out" in
-      *Session*) echo "$cli: a zero session time should hide Session: $out" >&2; exit 1 ;;
-      *"Model Opus"*) ;;
-      *) echo "$cli: the line should still render with a zero session time: $out" >&2; exit 1 ;;
+      *Cache*) echo "$1: Cache should hide for $2: $out" >&2; exit 1 ;;
+      *Model*Opus*) ;;
+      *) echo "$1: the line should still render for $2: $out" >&2; exit 1 ;;
     esac
-  done
+  }
+  while IFS= read -r payload; do
+    cache_hidden claude "$payload"
+  done <<'PAYLOADS'
+"cost":{"total_duration_ms":4980000}
+"prompt_cache":null
+"prompt_cache":{"caching_observed":true}
+"prompt_cache":{"caching_observed":true,"hit_ratio":null}
+"prompt_cache":{"caching_observed":true,"hit_ratio":"0.5"}
+"prompt_cache":{"caching_observed":true,"hit_ratio":-0.5}
+"prompt_cache":{"caching_observed":true,"hit_ratio":{"hit_ratio":0.88}}
+"prompt_cache":{"caching_observed":true,"hit_ratio":1.5}
+"prompt_cache":{"caching_observed":true,"hit_ratio":5e-7}
+"prompt_cache":{"caching_observed":false,"hit_ratio":0}
+"prompt_cache":{"hit_ratio":null,"caching_observed":true},"workspace":{"hit_ratio":0.88}
+"workspace":{"hit_ratio":0.88},"prompt_cache":{"caching_observed":true,"hit_ratio":null}
+PAYLOADS
+  cache_hidden copilot '"context_window":{"total_input_tokens":0,"total_cache_read_tokens":0}'
+
+  # Copilot sends no cache reads until the first hit, which is a rate of 0%.
+  out="$(cache_render copilot '"context_window":{"total_input_tokens":1000}')"
+  case "$out" in *Cache*"31m0%"*) ;; *) echo "copilot: no cache reads should show 0%: $out" >&2; exit 1 ;; esac
+
+  # Copilot still offers the session time by name, hidden at zero.
+  out="$(layout_render copilot 120 30 'COPILOT_STATUSLINE_SEGMENTS=model wall')"
+  case "$out" in *"Model Opus │ Session 1h23m"*) ;; *) echo "copilot: the wall segment should still work by name: $out" >&2; exit 1 ;; esac
+  out="$(printf '{"model":{"display_name":"Opus"},"cost":{"total_duration_ms":0}}' |
+    env COLUMNS=120 LINES=30 'COPILOT_STATUSLINE_SEGMENTS=model wall' bash config/copilot/statusline.sh)"
+  case "$out" in
+    *Session*) echo "copilot: a zero session time should hide Session: $out" >&2; exit 1 ;;
+    *"Model Opus"*) ;;
+    *) echo "copilot: the line should still render with a zero session time: $out" >&2; exit 1 ;;
+  esac
 
   # Copilot still offers WakaTime by name.
   out="$(layout_render copilot 120 30 COPILOT_STATUSLINE_SEGMENTS=waka)"

@@ -35,7 +35,8 @@
 # ~/.claude/statusline.sh). Every item is an accent-colored icon, a muted
 # label and its value; items are separated by a thin rule.
 #   L1: Model (aqua), Effort (purple), Req (yellow), Tasks (orange; hidden at
-#       0), Venv (green), Session time (purple; segment `wall`), and Context
+#       0), Venv (green), Cache (aqua; segment `cache_pct`): the session's
+#       prompt cache hit rate in green/yellow/red, and Context
 #       last (blue): a ten-cell bar, the percentage in green/yellow/red, and
 #       the capacity.
 #   L2: Branch (orange) with its indicators (✓ clean or ● dirty, aqua
@@ -57,7 +58,7 @@
 # COPILOT_STATUSLINE_SEGMENTS turns this layout off.
 #
 # More segments stay available via COPILOT_STATUSLINE_SEGMENTS: waka, time, timer,
-# api, cache_pct, last_call, mcp, skills, agent, repo, stash,
+# wall (session time), api, last_call, mcp, skills, agent, repo, stash,
 # worktree, gh_account, ext_count.
 #
 # Env overrides (mirror the Claude one for muscle memory):
@@ -98,7 +99,7 @@ file_mtime() {
 # --- Configuration ---------------------------------------------------------
 # A literal `\n` token in SEGMENTS starts the next line. `path` is placed
 # at the right end of its line. Segments without data take no space.
-SEGMENTS="${COPILOT_STATUSLINE_SEGMENTS:-model effort premium subagents venv wall ctx \n branch worktrees diff btw path}"
+SEGMENTS="${COPILOT_STATUSLINE_SEGMENTS:-model effort premium subagents venv cache_pct ctx \n branch worktrees diff btw path}"
 SEP=' │ '
 PAD_TOP=1
 COMPACT=0
